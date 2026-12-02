@@ -20,6 +20,18 @@ import { AppHeader } from "../ui/AppHeader";
 import { Icon, type IconName } from "../ui/Icon";
 import { ProfileChart } from "../ui/ProfileChart";
 import type { useTheme } from "../ui/useTheme";
+import { HelpTip } from "../ui/help/HelpTip";
+import { HelpDrawer } from "../ui/help/HelpDrawer";
+import { Tour, type TourStep } from "../ui/help/Tour";
+import { Welcome } from "../ui/help/Welcome";
+
+const SEEN_KEY = "harbor-onboarded-v1";
+function firstVisit() {
+  try { return !localStorage.getItem(SEEN_KEY); } catch { return true; }
+}
+function markSeen() {
+  try { localStorage.setItem(SEEN_KEY, "1"); } catch { /* 保存できなくても続ける */ }
+}
 
 type Role = "admin" | "collect" | "fisher";
 type Tab = "zones" | "boats" | "records";
@@ -66,6 +78,10 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [records, setRecords] = useState<HarborRecord[]>([]);
   const [log, setLog] = useState<ApiLog[]>([]);
   const [unitPrice, setUnitPrice] = useState(6000);
+  // はじめての人への案内：初回の案内 → 立場ごとのツアー。使い方はいつでも開ける
+  const [welcome, setWelcome] = useState(firstVisit);
+  const [tourRole, setTourRole] = useState<Role | null>(null);
+  const [help, setHelp] = useState(false);
 
   // ---- 業務の数値（区画ごとの判定） ----
   const baseDepth = useMemo(() => makeHarborDepth(STATS_N), []);
@@ -156,12 +172,44 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const changeRole = (r: Role) => { setRole(r); setTab(ROLES.find((x) => x.id === r)!.tab); setSel(null); setColorMode(r === "fisher" ? "depth" : "need"); };
 
   const zoneName = (id: string) => ZONES.find((z) => z.id === id)?.name ?? "—";
+
+  const startTour = (r: Role) => {
+    markSeen(); setWelcome(false); setHelp(false);
+    changeRole(r); setYears(0); setOverlay(true);
+    setTourRole(r);
+  };
+  const tourSteps: Record<Role, TourStep[]> = {
+    admin: [
+      { target: "browser", title: "区画の一覧", body: "港を管理の単位（区画）に分けています。対応を急ぐ順に並び、アイコンと文字で判定を示します。時計の印はデータが古い区画です。", before: () => { setTab("zones"); setSel(null); sceneRef.current?.resetCamera(); } },
+      { target: "view", title: "3Dの地図", body: "ドラッグで回転、ホイールで拡大できます。区画の名札かその場所をクリックすると、その区画を選べます。緑の線は協力漁船の航跡です。" },
+      { target: "legend", title: "色の意味", body: "赤は必要水深より浅い所、橙は余裕が1m未満の所です。上の「1年後」「3年後」で、浅くなる見込みに切り替えられます。" },
+      { target: "detail", title: "区画の詳細", body: "いちばん急ぐ「東側の通り道」を選びました。浅いところ・下回る面積・下回る時期と、区画を通る断面を確かめます。数値の横の「？」で言葉の意味が出ます。", before: () => setSel({ type: "zone", id: "z-east" }) },
+      { target: "estimate", title: "見積もり", body: "必要水深まで掘る砂や泥の量（土量）と概算費用です。単価は仮の値で、ここで変えられます。" },
+      { target: "actions", title: "次にできること", body: "選んだ区画でできる操作がここに出ます。管理者は「しゅんせつ要望を作る」。押すと、数値の入った下書きができます。" },
+      { target: "flow", title: "業務の流れ", body: "今どの段階にいるかを示します。番号を押すと、その段階の画面に移れます。" },
+      { target: "roles", title: "立場の切り替え", body: "立場を変えると、最初に開く一覧と、出てくる操作が変わります。使い方はいつでも右上から開けます。" },
+    ],
+    collect: [
+      { target: "browser", title: "協力漁船の一覧", body: "漁の行き帰りに魚群探知機で水深を測ってくれる船です。最後の航海が古い船は橙で示します。", before: () => { setTab("boats"); setSel(null); sceneRef.current?.resetCamera(); } },
+      { target: "view", title: "航跡と区画", body: "緑の線が各船の航跡です。航跡が通らない区画は、年1回の測量船のデータのままになります。" },
+      { target: "detail", title: "漁船の詳細", body: "「大漁丸」を選びました。通った区画と、次の航海で通ってほしい区画が分かります。連絡文はコピーしてそのまま使えます。", before: () => setSel({ type: "boat", id: "b-3" }) },
+      { target: "detail", title: "データが古い区画", body: "「西岸壁の前」は240日前のデータです。データの欄の時計の印が目印です。", before: () => { setTab("zones"); setSel({ type: "zone", id: "z-berth" }); } },
+      { target: "actions", title: "再測深を頼む", body: "データ収集の立場では、ここに「再測深を頼む」が出ます。押すと依頼の下書きができ、記録の一覧で進み具合を追えます。" },
+      { target: "flow", title: "業務の流れ", body: "今どの段階にいるかを示します。番号を押すと、その段階の画面に移れます。" },
+    ],
+    fisher: [
+      { target: "browser", title: "区画と漁場", body: "通り道の区画と、沖の漁場が並びます。漁業者の立場では、地図の色は水深（浅い＝黄〜深い＝紺）になります。", before: () => { setTab("zones"); setSel(null); sceneRef.current?.resetCamera(); } },
+      { target: "view", title: "3Dの地図", body: "ドラッグで回転、ホイールで拡大。地形に重ねると、左下にその地点の水深が出ます。" },
+      { target: "detail", title: "漁場の断面", body: "「沖の漁場」を選びました。漁場を横切る断面で、駆け上がり（急に浅くなる所）などの地形を確かめられます。", before: () => setSel({ type: "zone", id: "z-ground" }) },
+      { target: "actions", title: "操業メモを残す", body: "気づいたことを、区画にひも付けてメモに残せます。記録の一覧から、あとで見返せます。" },
+    ],
+  };
   const hoverZone = hover && !Number.isNaN(hover.depth) ? zoneAt(hover.x / 10 + 0.5, hover.z / 10 + 0.5) : undefined;
 
   return (
     <div className="app ops">
-      <AppHeader page="ops" choice={theme.choice} setChoice={theme.setChoice}>
-        <div className="seg roles" role="group" aria-label="使う人の立場">
+      <AppHeader page="ops" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)}>
+        <div className="seg roles" role="group" aria-label="使う人の立場" data-tour="roles">
           {ROLES.map((r) => (
             <button key={r.id} type="button" aria-pressed={role === r.id} onClick={() => changeRole(r.id)}>
               <Icon name={r.icon} /><span>{r.label}</span>
@@ -170,7 +218,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
         </div>
       </AppHeader>
 
-      <nav className="flow" aria-label="業務の流れ">
+      <nav className="flow" aria-label="業務の流れ" data-tour="flow">
         {FLOW[role].map((label, i) => (
           <button key={label} type="button" aria-current={i === step ? "step" : undefined} className={i < step ? "done" : undefined} onClick={() => onFlow(i)}>
             <span className="num">{i + 1}</span><span className="lbl">{label}</span>
@@ -181,7 +229,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
       <main className="ops-layout">
         {/* 左：対象物の一覧 */}
-        <aside className="browser" aria-label="対象物の一覧">
+        <aside className="browser" aria-label="対象物の一覧" data-tour="browser">
           <div className="otabs" role="tablist" aria-label="対象物の種類">
             {([["zones", "zone", "区画", rows.length], ["boats", "ship", "協力漁船", BOATS.length], ["records", "file", "記録", records.length]] as [Tab, IconName, string, number][]).map(([t, icon, label, n]) => (
               <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
@@ -231,7 +279,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
         </aside>
 
         {/* 中：3D */}
-        <section className="view" aria-label="3D表示">
+        <section className="view" aria-label="3D表示" data-tour="view">
           {failed ? (
             <div className="fallback">この環境ではWebGLが使えないため、3Dを表示できません。左右の一覧と詳細はそのまま使えます。</div>
           ) : (
@@ -254,7 +302,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             </button>
             <button type="button" className="icon-btn" onClick={goHome} aria-label="全体に戻す" title="全体に戻す"><Icon name="home" /></button>
           </div>
-          <div className="glass legend2" aria-label="色の凡例">
+          <div className="glass legend2" aria-label="色の凡例" data-tour="legend">
             {colorMode === "need" ? (
               <>
                 <span><i style={{ background: STATUS_COLOR.danger }} />必要水深より浅い</span>
@@ -274,8 +322,8 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
         </section>
 
         {/* 右：選んだ対象物の詳細と操作 */}
-        <aside className="detail" aria-label="詳細">
-          {sel === null && <Overview rows={rows} records={records} role={role} onZone={(id) => setSel({ type: "zone", id })} />}
+        <aside className="detail" aria-label="詳細" data-tour="detail">
+          {sel === null && <Overview rows={rows} records={records} role={role} onZone={(id) => setSel({ type: "zone", id })} onTour={() => startTour(role)} />}
           {sel?.type === "zone" && rowOf(sel.id) && (
             <ZoneDetail
               row={rowOf(sel.id)!} role={role} profile={profile} years={years} unitPrice={unitPrice} setUnitPrice={setUnitPrice}
@@ -301,6 +349,9 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           )}
         </aside>
       </main>
+      {welcome && <Welcome onStart={startTour} onSkip={() => { markSeen(); setWelcome(false); }} />}
+      {help && <HelpDrawer page="ops" onClose={() => setHelp(false)} onTour={startTour} />}
+      {tourRole && <Tour key={tourRole} steps={tourSteps[tourRole]} onClose={() => setTourRole(null)} />}
     </div>
   );
 }
@@ -313,7 +364,7 @@ function makeDraft(kind: RecordKind, row: ZoneRow, unitPrice: number): Omit<Harb
 }
 
 // ---- 何も選んでいないとき：全体のまとめ ----
-function Overview({ rows, records, role, onZone }: { rows: ZoneRow[]; records: HarborRecord[]; role: Role; onZone: (id: string) => void }) {
+function Overview({ rows, records, role, onZone, onTour }: { rows: ZoneRow[]; records: HarborRecord[]; role: Role; onZone: (id: string) => void; onTour: () => void }) {
   const danger = rows.filter((r) => r.stats.status === "danger").length;
   const caution = rows.filter((r) => r.stats.status === "caution").length;
   const stale = rows.filter((r) => r.fresh.days > STALE_DAYS).length;
@@ -334,14 +385,19 @@ function Overview({ rows, records, role, onZone }: { rows: ZoneRow[]; records: H
         <Icon name="arrow" />
       </button>
       <p className="muted">一覧か3Dの区画を選ぶと、ここに詳しい値と、その区画でできる操作が出ます。</p>
+      <button type="button" className="tourcard" onClick={onTour}>
+        <Icon name="book" size={18} />
+        <span><b>はじめての方へ</b><small>画面の見かたを順に案内します（1分ほど）</small></span>
+        <Icon name="arrow" />
+      </button>
     </div>
   );
 }
 
-function Kpi({ icon, label, value, tone, sub }: { icon: IconName; label: string; value: string; tone?: string; sub?: string }) {
+function Kpi({ icon, label, value, tone, sub, help }: { icon: IconName; label: string; value: string; tone?: string; sub?: string; help?: string }) {
   return (
     <div className={`kpi${tone ? ` t-${tone}` : ""}`}>
-      <span className="kl"><Icon name={icon} size={14} />{label}</span>
+      <span className="kl"><Icon name={icon} size={14} />{label}{help && <HelpTip id={help} />}</span>
       <b>{value}</b>
       {sub && <small>{sub}</small>}
     </div>
@@ -361,19 +417,19 @@ function ZoneDetail({ row, role, profile, years, unitPrice, setUnitPrice, record
         <span className={`sicon s-${s.status}`}><Icon name={STATUS_ICON[s.status]} /></span>
         <div>
           <h2>{z.name}</h2>
-          <p className="sub">{ZONE_KIND[z.kind]}{z.need !== null && <> ・必要水深 {z.need}m</>}{years > 0 && <> ・{years}年後の見込み</>}</p>
+          <p className="sub">{ZONE_KIND[z.kind]}{z.need !== null && <> ・必要水深 {z.need}m<HelpTip id="need" /></>}{years > 0 && <> ・{years}年後の見込み</>}</p>
         </div>
         <span className={`badge s-${s.status}`}>{ZONE_STATUS[s.status]}</span>
       </div>
 
       <div className="kpis">
-        <Kpi icon="droplet" label="浅いところ" value={m(s.shallow)} sub="浅い方から5%の値" />
+        <Kpi icon="droplet" label="浅いところ" value={m(s.shallow)} sub="浅い方から5%の値" help="shallow" />
         <Kpi icon="droplet" label="平均" value={m(s.mean)} />
         {z.need !== null && <>
-          <Kpi icon="zone" label="下回る面積" value={`${(s.shortRatio * 100).toFixed(1)}%`} tone={s.shortRatio > 0 ? "danger" : undefined} />
-          <Kpi icon="clock" label="下回る時期" value={yearsText(s.yearsLeft)} tone={s.status === "danger" ? "danger" : s.status === "caution" ? "caution" : undefined} sub={`堆積 ${Math.round(z.sedimentPerYear * 100)}cm/年`} />
+          <Kpi icon="zone" label="下回る面積" value={`${(s.shortRatio * 100).toFixed(1)}%`} tone={s.shortRatio > 0 ? "danger" : undefined} help="short" />
+          <Kpi icon="clock" label="下回る時期" value={yearsText(s.yearsLeft)} tone={s.status === "danger" ? "danger" : s.status === "caution" ? "caution" : undefined} sub={`堆積 ${Math.round(z.sedimentPerYear * 100)}cm/年`} help="years" />
         </>}
-        <Kpi icon="calendar" label="データ" value={`${fresh.days}日前`} tone={fresh.days > STALE_DAYS ? "caution" : undefined} sub={fresh.source === "boat" ? "協力漁船" : "測量船（年1回）"} />
+        <Kpi icon="calendar" label="データ" value={`${fresh.days}日前`} tone={fresh.days > STALE_DAYS ? "caution" : undefined} sub={fresh.source === "boat" ? "協力漁船" : "測量船（年1回）"} help="fresh" />
       </div>
 
       <section className="dsec">
@@ -382,10 +438,10 @@ function ZoneDetail({ row, role, profile, years, unitPrice, setUnitPrice, record
       </section>
 
       {role === "admin" && z.need !== null && (
-        <section className="dsec">
-          <h3><Icon name="calc" />しゅんせつの見積もり</h3>
+        <section className="dsec" data-tour="estimate">
+          <h3><Icon name="calc" />しゅんせつの見積もり<HelpTip id="dredge" /></h3>
           <dl className="est">
-            <div><dt>土量（余掘り{OVERDIG}m込み）</dt><dd>{m3(s.volume)}</dd></div>
+            <div><dt>土量（余掘り{OVERDIG}m込み）<HelpTip id="overdig" /></dt><dd>{m3(s.volume)}</dd></div>
             <div><dt><label htmlFor="unit">単価（仮）</label></dt><dd><input id="unit" type="number" min={0} step={500} value={unitPrice} onChange={(e) => setUnitPrice(Math.max(0, Number(e.target.value) || 0))} /> 円/m³</dd></div>
             <div className="total"><dt>概算</dt><dd>{yen(cost)}</dd></div>
           </dl>
@@ -410,7 +466,7 @@ function ZoneDetail({ row, role, profile, years, unitPrice, setUnitPrice, record
         ) : <p className="muted">まだありません</p>}
       </section>
 
-      <div className="actions">
+      <div className="actions" data-tour="actions">
         {role === "admin" && z.need !== null && <button type="button" className="btn primary" onClick={() => onCreate("dredge")}><Icon name="plus" />しゅんせつ要望を作る</button>}
         {role === "collect" && <button type="button" className={`btn${fresh.days > STALE_DAYS ? " primary" : ""}`} onClick={() => onCreate("resurvey")}><Icon name="plus" />再測深を頼む</button>}
         {role === "fisher" && <button type="button" className="btn primary" onClick={() => onCreate("memo")}><Icon name="plus" />操業メモを残す</button>}
@@ -436,7 +492,7 @@ function BoatDetail({ boat, rows, onZone }: { boat: Boat; rows: ZoneRow[]; onZon
       </div>
       <div className="kpis">
         <Kpi icon="pin" label="測深点" value={`${boat.soundings.toLocaleString("ja-JP")}点`} />
-        <Kpi icon="calendar" label="最後の航海" value={`${boat.lastVoyageDaysAgo}日前`} tone={boat.lastVoyageDaysAgo > STALE_DAYS ? "caution" : undefined} />
+        <Kpi icon="calendar" label="最後の航海" value={`${boat.lastVoyageDaysAgo}日前`} tone={boat.lastVoyageDaysAgo > STALE_DAYS ? "caution" : undefined} help="boat" />
       </div>
       <section className="dsec">
         <h3><Icon name="zone" />通った区画</h3>

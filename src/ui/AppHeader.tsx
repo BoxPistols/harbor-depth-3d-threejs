@@ -5,10 +5,11 @@ import type { ThemeChoice } from "./useTheme";
 
 export type Page = "ops" | "guide";
 
-export function AppHeader({ page, choice, setChoice, children }: {
+export function AppHeader({ page, choice, setChoice, onHelp, children }: {
   page: Page;
   choice: ThemeChoice;
   setChoice: (c: ThemeChoice) => void;
+  onHelp: () => void;
   children?: ReactNode;
 }) {
   return (
@@ -19,6 +20,7 @@ export function AppHeader({ page, choice, setChoice, children }: {
         <a href="#/guide" aria-current={page === "guide" ? "page" : undefined}><Icon name="book" />技術ガイド</a>
       </nav>
       <div className="grow">{children}</div>
+      <button type="button" className="btn help-btn" onClick={onHelp} data-tour="help"><Icon name="info" />使い方</button>
       <div className="seg" role="group" aria-label="表示テーマ">
         {([["auto", "monitor", "自動"], ["light", "sun", "ライト"], ["dark", "moon", "ダーク"]] as [ThemeChoice, IconName, string][]).map(([v, icon, label]) => (
           <button key={v} type="button" aria-pressed={choice === v} onClick={() => setChoice(v)} title={label}>
