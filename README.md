@@ -1,6 +1,6 @@
 # 港の水深管理（海底地形3Dビューア）
 
-デモ: https://harbor-depth-ops.netlify.app
+デモ: https://harbor-depth-3d-threejs.netlify.app
 
 架空の漁港の水深を3Dで見ながら、管理の業務を進める画面の試作です。React と Three.js で作っています。データはすべてモックデータで、実在の港・測量データ・業務とは関係ありません。
 
