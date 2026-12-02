@@ -79,8 +79,12 @@ body {
   color: var(--fg);
   font: 14px/1.6 "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
   font-feature-settings: "palt" 0;
+  /* macOSのChromeで文字が太って見えるのを防ぐ（font-weightの見え方をブラウザ間でそろえる） */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
-button, input { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .app { display: flex; flex-direction: column; height: 100dvh; }
@@ -219,7 +223,7 @@ a.btn { text-decoration: none; color: inherit; }
 .ops-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr) 380px; min-height: 0; }
 .browser { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--bg); }
 .otabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); background: var(--surface); }
-.otabs button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; background: none; padding: 10px 4px; font-size: 13px; cursor: pointer; color: var(--muted); }
+.otabs button { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; background: none; padding: 10px 4px; font-size: 13px; cursor: pointer; color: var(--muted); }
 .otabs button + button { border-left: 1px solid var(--line); }
 .otabs button[aria-selected="true"] { color: var(--fg); font-weight: 600; background: var(--bg); }
 .otabs button[aria-selected="true"] svg { color: var(--accent); }
@@ -231,6 +235,7 @@ a.btn { text-decoration: none; color: inherit; }
 .otext { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .otext b { font-size: 14px; }
 .otext small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.otext small .nw { white-space: nowrap; }
 .sicon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--sunken); color: var(--muted); }
 .s-danger.sicon { background: var(--danger-soft); color: var(--danger); }
 .s-caution.sicon { background: var(--caution-soft); color: var(--caution); }
@@ -258,11 +263,14 @@ a.btn { text-decoration: none; color: inherit; }
 .zlabel.s-danger span { color: var(--danger); font-weight: 600; }
 .zlabel.s-caution span { color: var(--caution); font-weight: 600; }
 .zlabel.is-selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.vbar { left: 12px; top: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: transparent; border: 0; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.vtop { position: absolute; left: 12px; top: 12px; right: 12px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+.vtop > * { pointer-events: auto; }
+.vtop .glass { position: static; }
+.vbar { align-self: stretch; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: transparent; border: 0; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .vbar .seg, .vbar .toggle, .icon-btn { background: var(--glass); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .vbar .seg button { font-size: 12px; }
 .icon-btn { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; margin-left: auto; }
-.legend2 { left: 12px; top: 56px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; max-width: calc(100% - 24px); }
+.legend2 { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; max-width: calc(100% - 24px); }
 .legend2 span { display: inline-flex; align-items: center; gap: 5px; }
 .legend2 i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .legend2 .ramp { width: 140px; height: 10px; border-radius: 3px; }
@@ -319,6 +327,8 @@ kbd { font: inherit; font-size: 12px; opacity: 0.8; margin-left: 2px; }
 .err { color: var(--danger); font-size: 12px; }
 .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .fld input, .fld select, .fld textarea { width: 100%; min-width: 0; }
+.fld input, .fld select { height: 38px; }
+.actions .push { margin-left: auto; }
 .apilog summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: var(--muted); }
 .apilog ol { list-style: none; margin: 6px 0; padding: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
 .apilog li { display: grid; grid-template-columns: 64px 54px 1fr auto; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--line); }
@@ -329,9 +339,11 @@ kbd { font: inherit; font-size: 12px; opacity: 0.8; margin-left: 2px; }
 .icon-btn.plain { margin-left: 0; background: none; border-color: transparent; }
 .helptip { display: inline-flex; margin-left: 4px; vertical-align: middle; }
 .helptip > button {
-  width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface);
+  width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface);
+  position: relative;
   font-size: 12px; line-height: 1; color: var(--muted); cursor: pointer; display: grid; place-items: center; padding: 0;
 }
+.helptip > button::after { content: ""; position: absolute; inset: -6px; } /* 押せる範囲を32pxに広げる */
 .helptip > button[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .tipcard {
   position: fixed; z-index: 40; width: 260px; display: flex; flex-direction: column; gap: 2px;
@@ -423,10 +435,10 @@ dialog::backdrop { background: oklch(0.2 0 0 / 0.45); }
 .h-terms dt { font-weight: 700; }
 .h-terms dd { color: var(--muted); }
 
-@media (max-width: 1100px) { .bar .lead { display: none; } }
+@media (max-width: 1100px) { .bar .lead { display: none; } .roles button span { display: none; } }
 @media (max-width: 1440px) {
   .ops-layout { grid-template-columns: 260px minmax(0, 1fr) 340px; }
-  .roles button span, .bar > .seg button span { display: none; }
+  .bar > .seg button span { display: none; }
   .tabs a { padding: 6px 8px; }
 }
 @media (max-width: 900px) {
