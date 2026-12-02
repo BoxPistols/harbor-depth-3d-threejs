@@ -67,7 +67,7 @@ body {
 button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-.app { display: grid; grid-template-rows: auto 1fr; height: 100dvh; }
+.app { display: grid; grid-template-rows: auto auto 1fr; height: 100dvh; }
 .bar {
   display: flex; align-items: center; gap: 16px;
   padding: 10px 20px; border-bottom: 1px solid var(--line); background: var(--surface);
@@ -158,6 +158,24 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .profile figcaption { display: flex; gap: 14px; font-size: 12px; color: var(--muted); }
 .profile figcaption b { color: var(--fg); font-variant-numeric: tabular-nums; }
 
+.badge { right: 12px; top: 44px; color: var(--muted); }
+.stepper { display: flex; gap: 4px; padding: 8px 20px; border-bottom: 1px solid var(--line); background: var(--surface); overflow-x: auto; }
+.stepper button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; background: none; border-radius: 6px; padding: 4px 10px 4px 6px; font-size: 13px; cursor: pointer; white-space: nowrap; color: var(--muted); }
+.stepper .num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line); font-size: 12px; font-variant-numeric: tabular-nums; }
+.stepper button.done .num { background: var(--sunken); color: var(--fg); }
+.stepper button[aria-current="step"] { border-color: var(--line); background: var(--accent-soft); color: var(--fg); font-weight: 600; }
+.stepper button[aria-current="step"] .num { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.guide p { margin: 0; }
+.guide-head { display: flex; align-items: baseline; gap: 10px; }
+.guide-head .count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.guide-head h2 { font-size: 16px; }
+.guide .try { display: flex; gap: 6px; align-items: flex-start; background: var(--sunken); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+.guide .try svg { flex: none; margin-top: 3px; color: var(--accent); }
+.guide details summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; }
+.guide details .file { margin-left: auto; font-size: 12px; color: var(--muted); font-family: ui-monospace, Menlo, monospace; }
+.guide pre { margin: 8px 0 0; background: var(--sunken); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow-x: auto; font-size: 12px; line-height: 1.55; }
+.guide .nav { justify-content: space-between; }
+
 @media (max-width: 1100px) { .bar .lead { display: none; } }
 @media (max-width: 900px) {
   .app { height: auto; }
@@ -166,5 +184,6 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   .panel { border-left: 0; border-top: 1px solid var(--line); }
   .bar { flex-wrap: wrap; }
   .seg button span { display: none; }
+  .stepper .lbl { display: none; }
   .hint { display: none; }
 }

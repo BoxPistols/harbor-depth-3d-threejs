@@ -13,6 +13,9 @@ const PATHS = {
   plus: "M12 5v14M5 12h14",
   pin: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
   x: "M6 6l12 12M18 6L6 18",
+  book: "M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5zM4 21a2 2 0 0 1 2-2h13",
+  hand: "M8 13V5a1.5 1.5 0 0 1 3 0v6M11 11V4a1.5 1.5 0 0 1 3 0v7M14 11V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-.5A6.5 6.5 0 0 1 4 15.5V12a1.5 1.5 0 0 1 3 0v2",
+  code: "M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14",
 } as const;
 
 export type IconName = keyof typeof PATHS;
