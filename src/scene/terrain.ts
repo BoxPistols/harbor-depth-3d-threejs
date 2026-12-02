@@ -24,7 +24,10 @@ export const LEGEND = STOPS.map((c) => `#${c.getHexString()}`);
  * - 面：格子の四角1つを三角形2つに分ける。並べる順（巻き方向）で表と裏が決まる
  * - 法線：computeVertexNormals()で、周りの面の向きから求める。光の当たり方はこれで決まる
  */
-export function buildTerrainGeometry(depth: Float32Array, n: number, exag: number): THREE.BufferGeometry {
+/** 頂点の色を決める関数。nx・nzは格子の割合（0〜1）。省略すると水深の色 */
+export type ColorFn = (d: number, nx: number, nz: number, target: THREE.Color) => THREE.Color;
+
+export function buildTerrainGeometry(depth: Float32Array, n: number, exag: number, colorFn?: ColorFn): THREE.BufferGeometry {
   const pos = new Float32Array(n * n * 3);
   const col = new Float32Array(n * n * 3);
   const c = new THREE.Color();
@@ -34,7 +37,8 @@ export function buildTerrainGeometry(depth: Float32Array, n: number, exag: numbe
       pos[i * 3] = (ix / (n - 1) - 0.5) * SIZE;
       pos[i * 3 + 1] = heightOf(d, exag);
       pos[i * 3 + 2] = (iz / (n - 1) - 0.5) * SIZE;
-      depthColor(d, c);
+      if (colorFn) colorFn(d, ix / (n - 1), iz / (n - 1), c);
+      else depthColor(d, c);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
   }

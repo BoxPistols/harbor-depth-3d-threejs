@@ -3,8 +3,9 @@ import type { ProfilePoint } from "../scene/depth";
 
 const W = 320, H = 150, PAD = { l: 34, r: 8, t: 10, b: 22 };
 
-export function ProfileChart({ profile }: { profile: ProfilePoint[] }) {
-  const maxD = Math.max(10, ...profile.map((p) => (Number.isNaN(p.depth) ? 0 : p.depth)));
+/** need を渡すと、必要水深の線を点線で重ねる */
+export function ProfileChart({ profile, need }: { profile: ProfilePoint[]; need?: number | null }) {
+  const maxD = Math.max(10, need ?? 0, ...profile.map((p) => (Number.isNaN(p.depth) ? 0 : p.depth)));
   const maxX = profile.at(-1)?.distance ?? 1;
   const sx = (d: number) => PAD.l + (d / maxX) * (W - PAD.l - PAD.r);
   const sy = (d: number) => PAD.t + (d / maxD) * (H - PAD.t - PAD.b);
@@ -39,6 +40,12 @@ export function ProfileChart({ profile }: { profile: ProfilePoint[] }) {
             <path className="line" d={r.map((p, j) => `${j ? "L" : "M"}${sx(p.distance)},${sy(p.depth)}`).join(" ")} />
           </g>
         ))}
+        {need != null && (
+          <g>
+            <line x1={PAD.l} x2={W - PAD.r} y1={sy(need)} y2={sy(need)} className="need" />
+            <text x={W - PAD.r - 2} y={sy(need) - 4} textAnchor="end" className="tick need-tick">必要 {need}m</text>
+          </g>
+        )}
         {deepest && <circle cx={sx(deepest.distance)} cy={sy(deepest.depth)} r={3.5} className="mark" />}
       </svg>
       {water.length > 0 && (
@@ -46,6 +53,7 @@ export function ProfileChart({ profile }: { profile: ProfilePoint[] }) {
           <span>長さ <b>{Math.round(maxX)}m</b></span>
           <span>最浅 <b>{shallowest.depth.toFixed(1)}m</b></span>
           <span>最深 <b>{deepest.depth.toFixed(1)}m</b></span>
+          {need != null && <span className="need-cap">点線は必要水深</span>}
         </figcaption>
       )}
     </figure>

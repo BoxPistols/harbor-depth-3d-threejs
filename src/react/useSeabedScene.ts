@@ -11,12 +11,15 @@ export interface SceneCallbacks {
   onHover?: (p: PickResult | null) => void;
   /** WebGLが使えないなど、作成に失敗したときに呼ぶ */
   onError?: (error: unknown) => void;
+  /** 区画の名札を押したとき */
+  onSelectZone?: (id: string) => void;
 }
 
 export function useSeabedScene(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   options: SeabedOptions,
   callbacks: SceneCallbacks,
+  labelHostRef?: RefObject<HTMLElement | null>,
 ): RefObject<SeabedScene | null> {
   const sceneRef = useRef<SeabedScene | null>(null);
   // 最新の値をrefに写しておく。作成のeffectは依存を増やしたくないので、ここから読む
@@ -28,7 +31,7 @@ export function useSeabedScene(
     if (!canvas) return;
     let scene: SeabedScene;
     try {
-      scene = new SeabedScene(canvas, latest.current.options);
+      scene = new SeabedScene(canvas, latest.current.options, labelHostRef?.current ?? undefined);
     } catch (error) {
       latest.current.callbacks.onError?.(error);
       return;
@@ -37,17 +40,18 @@ export function useSeabedScene(
     scene.onStats = (s) => latest.current.callbacks.onStats?.(s);
     scene.onPick = (p) => latest.current.callbacks.onPick?.(p);
     scene.onHover = (p) => latest.current.callbacks.onHover?.(p);
+    scene.onSelectZone = (id) => latest.current.callbacks.onSelectZone?.(id);
     sceneRef.current = scene;
     return () => {
       scene.dispose();
       sceneRef.current = null;
     };
-  }, [canvasRef]);
+  }, [canvasRef, labelHostRef]);
 
-  const { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored } = options;
+  const { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years } = options;
   useEffect(() => {
-    sceneRef.current?.update({ resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored });
-  }, [resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored]);
+    sceneRef.current?.update({ resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years });
+  }, [resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years]);
 
   return sceneRef;
 }

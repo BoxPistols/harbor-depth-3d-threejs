@@ -3,8 +3,12 @@
 // 断面の始点・終点を渡す（setSection）だけを呼ぶ
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { MAX_DEPTH, depthAt, gridToWorld, heightOf, makeHarborDepth, sampleProfile, worldToGrid, type ProfilePoint } from "./depth";
-import { buildTerrainGeometry } from "./terrain";
+import { buildTerrainGeometry, depthColor, type ColorFn } from "./terrain";
+import { Overlays, type ZoneView } from "./overlays";
+import { ZONES, applySediment, zoneAt } from "../domain/zones";
+import type { Boat } from "../domain/boats";
 import { makeWaterSurface, makeWaterUniforms, patchUnderwater, type WaterUniforms } from "./water";
 
 export interface SeabedOptions {
@@ -20,7 +24,21 @@ export interface SeabedOptions {
   dark: boolean;
   /** 水深で色を付けるか。false なら灰色の地形（形と陰影だけを見る） */
   colored: boolean;
+  /** 色の意味。depth は水深、need は区画の必要水深との差 */
+  colorMode?: "depth" | "need";
+  /** 何年後の見込みを表示するか（堆積を反映）。0 は現在 */
+  years?: number;
 }
+
+/** 必要水深との差で色を付ける。区画の外と漁場は、水深の色を薄くして背景にする */
+const NEED = { short: new THREE.Color("#e0577e"), near: new THREE.Color("#e8973a"), safe: new THREE.Color("#7fb3cf") };
+const GRAY = new THREE.Color("#b9bfc2");
+export const needColor: ColorFn = (d, nx, nz, c) => {
+  const z = zoneAt(nx, nz);
+  if (Number.isNaN(d) || !z || z.need === null) return depthColor(d, c).lerp(GRAY, 0.6);
+  const diff = d - z.need;
+  return c.copy(diff < 0 ? NEED.short : diff < 1 ? NEED.near : NEED.safe);
+};
 
 export interface SeabedStats {
   /** 計測した条件。画面の選択ではなく、この値で記録する */
@@ -73,8 +91,16 @@ export class SeabedScene {
   private last = performance.now();
   private down = { x: 0, y: 0 };
   private disposed = false;
+  private labelRenderer: CSS2DRenderer | null = null;
+  private overlays = new Overlays(() => ({ depth: this.depth, n: this.opts.resolution, exag: this.opts.exag }));
+  private overlayArgs: Parameters<Overlays["set"]> | null = null;
+  /** カメラを目標へ動かしている途中の状態 */
+  private tween: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; start: number; ms: number } | null = null;
 
-  constructor(private canvas: HTMLCanvasElement, opts: SeabedOptions) {
+  set onSelectZone(fn: (id: string) => void) { this.overlays.onSelectZone = fn; }
+
+  /** labelHost を渡すと、区画の名札をHTMLで重ねる（業務画面で使う） */
+  constructor(private canvas: HTMLCanvasElement, opts: SeabedOptions, labelHost?: HTMLElement) {
     this.opts = opts;
     // WebGLが使えない環境では、ここで例外になる。呼ぶ側（hook）で受けて代わりの表示にする
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -99,7 +125,13 @@ export class SeabedScene {
     this.scene.add(this.sun);
 
     patchUnderwater(this.floorMat, this.uniforms);
-    this.scene.add(this.water, this.section);
+    this.scene.add(this.water, this.section, this.overlays.group);
+    if (labelHost) {
+      this.labelRenderer = new CSS2DRenderer();
+      Object.assign(this.labelRenderer.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+      this.labelRenderer.domElement.className = "labels";
+      labelHost.append(this.labelRenderer.domElement);
+    }
 
     this.buildTerrain();
     this.applyAll();
@@ -119,9 +151,10 @@ export class SeabedScene {
   update(next: SeabedOptions) {
     const prev = this.opts;
     this.opts = next;
-    if (next.resolution !== prev.resolution || next.exag !== prev.exag) {
+    if (next.resolution !== prev.resolution || next.exag !== prev.exag || next.years !== prev.years || next.colorMode !== prev.colorMode) {
       this.buildTerrain();
       this.section.clear(); // 古い高さの断面線は捨てる（形は呼ぶ側が渡し直す）
+      if (this.overlayArgs) this.overlays.set(...this.overlayArgs); // 区画の面も新しい高さに沿わせ直す
     }
     this.applyAll(prev);
     this.resetCounters(); // 前の条件の数値を混ぜない
@@ -134,9 +167,27 @@ export class SeabedScene {
 
   /** カメラを指定の位置と注視点に置く（ガイドの各段階で見せたい角度に合わせる） */
   setView(position: [number, number, number], target: [number, number, number]) {
+    this.tween = null;
     this.camera.position.set(...position);
     this.controls.target.set(...target);
     this.controls.update();
+  }
+
+  /** 区画を選んだときなどに、カメラを滑らかに寄せる。動きを減らす設定なら一度に移す */
+  flyTo(x: number, z: number, distance = 4.5) {
+    const t1 = new THREE.Vector3(x, -0.5, z);
+    const p1 = new THREE.Vector3(x + distance * 0.45, distance * 0.75, z - distance * 0.8);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      this.setView(p1.toArray() as [number, number, number], t1.toArray() as [number, number, number]);
+      return;
+    }
+    this.tween = { p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1, t1, start: performance.now(), ms: 600 };
+  }
+
+  /** 区画と航跡を重ねる。visible=false で消す */
+  setOverlays(views: ZoneView[], boats: Boat[], selectedZone: string | null, selectedBoat: string | null, visible = true) {
+    this.overlayArgs = [views, boats, selectedZone, selectedBoat, visible];
+    this.overlays.set(views, boats, selectedZone, selectedBoat, visible);
   }
 
   /** 断面の2点を描き、断面の値を返す。nullを渡すと消す */
@@ -146,16 +197,16 @@ export class SeabedScene {
     const marker = (p: { x: number; z: number }, color: number) => {
       const { gx, gz } = worldToGrid(p.x, p.z, this.opts.resolution);
       const y = heightOf(depthAt(this.depth, this.opts.resolution, gx, gz), this.opts.exag);
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), new THREE.MeshBasicMaterial({ color }));
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color }));
       m.position.set(p.x, y + 0.08, p.z);
       this.section.add(m);
     };
-    marker(a, 0xf2a03d);
+    marker(a, 0xf4f4f2);
     if (!b) return [];
-    marker(b, 0xe8577e);
+    marker(b, 0xf4f4f2);
     const profile = sampleProfile(this.depth, this.opts.resolution, a, b, 160);
     const pts = profile.map((p) => new THREE.Vector3(p.x, heightOf(p.depth, this.opts.exag) + 0.03, p.z));
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf2a03d }));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf4f4f2 }));
     line.renderOrder = 2;
     this.section.add(line);
     return profile;
@@ -173,6 +224,8 @@ export class SeabedScene {
     c.removeEventListener("pointermove", this.handleMove);
     c.removeEventListener("pointerleave", this.handleLeave);
     c.removeEventListener("webglcontextlost", this.handleLost);
+    this.overlays.clear();
+    this.labelRenderer?.domElement.remove();
     this.disposeGroup(this.scene);
     this.renderer.dispose();
   }
@@ -185,8 +238,9 @@ export class SeabedScene {
       this.terrain.geometry.dispose(); // 古い形はGPUから消す。忘れると解像度を変えるたびにメモリが増える
     }
     const n = this.opts.resolution;
-    this.depth = makeHarborDepth(n);
-    this.terrain = new THREE.Mesh(buildTerrainGeometry(this.depth, n, this.opts.exag), this.floorMat);
+    this.depth = applySediment(makeHarborDepth(n), n, this.opts.years ?? 0, ZONES);
+    const colorFn = this.opts.colorMode === "need" ? needColor : undefined;
+    this.terrain = new THREE.Mesh(buildTerrainGeometry(this.depth, n, this.opts.exag, colorFn), this.floorMat);
     this.terrain.castShadow = this.terrain.receiveShadow = true;
     this.scene.add(this.terrain);
     this.uniforms.uMaxY.value = heightOf(MAX_DEPTH, this.opts.exag);
@@ -217,6 +271,7 @@ export class SeabedScene {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
+    this.labelRenderer?.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -240,7 +295,7 @@ export class SeabedScene {
     return { x: snapped.x, z: snapped.z, depth: depthAt(this.depth, n, gx, gz) };
   }
 
-  private handleDown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; };
+  private handleDown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; this.tween = null; };
   // ドラッグ（カメラ操作）とクリックを分ける。動きが小さいときだけ地点の指定にする
   private handleUp = (e: PointerEvent) => {
     if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 4) return;
@@ -266,11 +321,19 @@ export class SeabedScene {
     if (this.disposed) return;
     const t0 = performance.now();
     this.uniforms.uTime.value = this.clock.getElapsedTime();
+    if (this.tween) {
+      const tw = this.tween, k = Math.min(1, (performance.now() - tw.start) / tw.ms);
+      const e = 1 - (1 - k) ** 3; // 終わりに向けてゆっくり
+      this.camera.position.lerpVectors(tw.p0, tw.p1, e);
+      this.controls.target.lerpVectors(tw.t0, tw.t1, e);
+      if (k >= 1) this.tween = null;
+    }
     this.controls.update();
     // カメラが水中に入ったら霧で霞ませる
     const under = this.camera.position.y < 0 && this.opts.water;
     this.scene.fog = under ? this.fog : null;
     this.renderer.render(this.scene, this.camera);
+    this.labelRenderer?.render(this.scene, this.camera);
     this.acc += performance.now() - t0;
     this.frames++;
     const now = performance.now();
