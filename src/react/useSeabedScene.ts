@@ -1,0 +1,53 @@
+// 第8章 Reactとの分担：Reactと3Dの境目になるhook。
+// 3Dの物（レンダラー・シーン）はReactの状態に入れず、refで1つだけ持つ。
+// - 1つ目のeffect：画面に出たら作り、消えるときに捨てる（依存はcanvasのrefだけ）
+// - 2つ目のeffect：表示の設定が変わったら、作り直さずに値だけを渡す
+import { useEffect, useRef, type RefObject } from "react";
+import { SeabedScene, type PickResult, type SeabedOptions, type SeabedStats } from "../scene/SeabedScene";
+
+export interface SceneCallbacks {
+  onStats?: (s: SeabedStats) => void;
+  onPick?: (p: PickResult | null) => void;
+  onHover?: (p: PickResult | null) => void;
+  /** WebGLが使えないなど、作成に失敗したときに呼ぶ */
+  onError?: (error: unknown) => void;
+}
+
+export function useSeabedScene(
+  canvasRef: RefObject<HTMLCanvasElement | null>,
+  options: SeabedOptions,
+  callbacks: SceneCallbacks,
+): RefObject<SeabedScene | null> {
+  const sceneRef = useRef<SeabedScene | null>(null);
+  // 最新の値をrefに写しておく。作成のeffectは依存を増やしたくないので、ここから読む
+  const latest = useRef({ options, callbacks });
+  latest.current = { options, callbacks };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let scene: SeabedScene;
+    try {
+      scene = new SeabedScene(canvas, latest.current.options);
+    } catch (error) {
+      latest.current.callbacks.onError?.(error);
+      return;
+    }
+    // コールバックは「その時点の最新」を呼ぶ。作成時の関数を閉じ込めない
+    scene.onStats = (s) => latest.current.callbacks.onStats?.(s);
+    scene.onPick = (p) => latest.current.callbacks.onPick?.(p);
+    scene.onHover = (p) => latest.current.callbacks.onHover?.(p);
+    sceneRef.current = scene;
+    return () => {
+      scene.dispose();
+      sceneRef.current = null;
+    };
+  }, [canvasRef]);
+
+  const { resolution, exag, shadows, wireframe, water, caustics, dim, dark } = options;
+  useEffect(() => {
+    sceneRef.current?.update({ resolution, exag, shadows, wireframe, water, caustics, dim, dark });
+  }, [resolution, exag, shadows, wireframe, water, caustics, dim, dark]);
+
+  return sceneRef;
+}
