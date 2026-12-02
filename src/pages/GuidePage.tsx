@@ -10,6 +10,7 @@ import { Icon } from "../ui/Icon";
 import { ProfileChart } from "../ui/ProfileChart";
 import type { useTheme } from "../ui/useTheme";
 import { AppHeader } from "../ui/AppHeader";
+import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { STEPS } from "../ui/guide";
 import { ZONES, zoneStats } from "../domain/zones";
 import { BOATS } from "../domain/boats";
@@ -42,6 +43,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [notice, setNotice] = useState("");
 
   const [needColors, setNeedColors] = useState(false);
+  const [help, setHelp] = useState(false);
   const options: SeabedOptions = { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode: needColors ? "need" : "depth", years: 0 };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
@@ -99,7 +101,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   return (
     <div className="app">
-      <AppHeader page="guide" choice={choice} setChoice={setChoice}>
+      <AppHeader page="guide" choice={choice} setChoice={setChoice} onHelp={() => setHelp(true)}>
         <div className="seg" role="group" aria-label="見かた">
           <button type="button" aria-pressed={mode === "guide"} onClick={() => setMode("guide")}><Icon name="book" /><span>章ごとに読む</span></button>
           <button type="button" aria-pressed={mode === "free"} onClick={() => setMode("free")}><Icon name="hand" /><span>自由に触る</span></button>
@@ -239,6 +241,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           )}
         </aside>
       </main>
+      {help && <HelpDrawer page="guide" onClose={() => setHelp(false)} />}
     </div>
   );
 }
