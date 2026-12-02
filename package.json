@@ -1,5 +1,5 @@
 {
-  "name": "seabed-3d-viewer",
+  "name": "harbor-depth-3d-threejs",
   "private": true,
   "version": "1.0.0",
   "type": "module",
