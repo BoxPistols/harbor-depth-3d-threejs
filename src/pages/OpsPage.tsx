@@ -231,7 +231,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
         {/* 左：対象物の一覧 */}
         <aside className="browser" aria-label="対象物の一覧" data-tour="browser">
           <div className="otabs" role="tablist" aria-label="対象物の種類">
-            {([["zones", "zone", "区画", rows.length], ["boats", "ship", "協力漁船", BOATS.length], ["records", "file", "記録", records.length]] as [Tab, IconName, string, number][]).map(([t, icon, label, n]) => (
+            {([["zones", "zone", "区画", rows.length], ["boats", "ship", "漁船", BOATS.length], ["records", "file", "記録", records.length]] as [Tab, IconName, string, number][]).map(([t, icon, label, n]) => (
               <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
                 <Icon name={icon} />{label}<span className="cnt">{n}</span>
               </button>
@@ -243,7 +243,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
                 <span className={`sicon s-${r.stats.status}`}><Icon name={STATUS_ICON[r.stats.status]} /></span>
                 <span className="otext">
                   <b>{r.zone.name}</b>
-                  <small>{r.zone.need !== null ? <>必要 {r.zone.need}m・浅い所 {m(r.stats.shallow)}</> : <>漁場・平均 {m(r.stats.mean)}</>}</small>
+                  <small>{r.zone.need !== null ? <><span className="nw">必要 {r.zone.need}m</span>・<span className="nw">浅い所 {m(r.stats.shallow)}</span></> : <><span className="nw">漁場</span>・<span className="nw">平均 {m(r.stats.mean)}</span></>}</small>
                   {r.zone.need !== null && <small className={`st s-${r.stats.status}`}>{ZONE_STATUS[r.stats.status]}</small>}
                 </span>
                 {r.fresh.days > STALE_DAYS && <span className="stale" title={`データは${r.fresh.days}日前`}><Icon name="clock" size={14} />{r.fresh.days}日前</span>}
@@ -286,6 +286,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <canvas ref={canvasRef} aria-label="港の海底地形の3D表示。ドラッグで回転、ホイールで拡大、区画をクリックで選択" />
           )}
           <div ref={labelRef} className="label-host" />
+          <div className="vtop">
           <div className="glass vbar">
             <div className="seg" role="group" aria-label="色の意味">
               <button type="button" aria-pressed={colorMode === "need"} onClick={() => setColorMode("need")}><Icon name="alert" />必要水深との差</button>
@@ -313,6 +314,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             ) : (
               <><span>0m</span><span className="ramp" style={{ background: `linear-gradient(90deg, ${LEGEND.join(",")})` }} /><span>26m</span></>
             )}
+          </div>
           </div>
           <div className="glass readout" aria-live="polite">
             <Icon name="pin" />
@@ -598,7 +600,7 @@ function RecordEditor({ record, draft, call, log, onSaved, onDeleted, onZone }: 
       <div className="actions">
         <button type="submit" className="btn primary" disabled={busy}><Icon name="save" />保存<kbd>⌘ Enter</kbd></button>
         <button type="button" className="btn" onClick={() => onZone(zoneId)}><Icon name="target" />区画を見る</button>
-        {record && <button type="button" className={`btn${armed ? " danger" : ""}`} onClick={remove} disabled={busy}><Icon name="trash" />{armed ? "もう一度押すと削除" : "削除"}</button>}
+        {record && <button type="button" className={`btn push${armed ? " danger" : ""}`} onClick={remove} disabled={busy}><Icon name="trash" />{armed ? "もう一度押すと削除" : "削除"}</button>}
       </div>
       <p className="status" role="status">{message}</p>
       <details className="apilog">
