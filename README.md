@@ -5,7 +5,7 @@
 [Dev Album](https://dev-album.vercel.app)のThree.jsマニュアル「データ可視化編」で1章ずつ作る部品を、1つのアプリにまとめた完成形です。
 
 - デモ: https://boxpistols.github.io/seabed-3d-viewer/
-- データは合成です。実在の港・測量データではありません
+- データはモックデータです。実在の港・測量データではありません
 
 ## できること
 
