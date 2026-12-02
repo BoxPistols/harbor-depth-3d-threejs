@@ -18,6 +18,8 @@ export interface SeabedOptions {
   caustics: boolean;
   dim: boolean;
   dark: boolean;
+  /** 水深で色を付けるか。false なら灰色の地形（形と陰影だけを見る） */
+  colored: boolean;
 }
 
 export interface SeabedStats {
@@ -41,7 +43,7 @@ export interface PickResult {
 }
 
 const BG = { light: 0xdfe4e6, dark: 0x2b2c27 };
-const HOME = new THREE.Vector3(8.5, 7, 8.5);
+const HOME = new THREE.Vector3(6, 7, -9);
 const TARGET = new THREE.Vector3(0, -0.8, 0);
 
 export class SeabedScene {
@@ -127,8 +129,13 @@ export class SeabedScene {
 
   /** カメラを最初の位置へ戻す */
   resetCamera() {
-    this.camera.position.copy(HOME);
-    this.controls.target.copy(TARGET);
+    this.setView(HOME.toArray(), TARGET.toArray());
+  }
+
+  /** カメラを指定の位置と注視点に置く（ガイドの各段階で見せたい角度に合わせる） */
+  setView(position: [number, number, number], target: [number, number, number]) {
+    this.camera.position.set(...position);
+    this.controls.target.set(...target);
     this.controls.update();
   }
 
@@ -188,6 +195,12 @@ export class SeabedScene {
   private applyAll(prev?: SeabedOptions) {
     const o = this.opts;
     this.floorMat.wireframe = o.wireframe;
+    if (!prev || prev.colored !== o.colored) {
+      // 頂点色はマテリアルの色に掛け算されるので、色を付けるときは白、付けないときは灰色にする
+      this.floorMat.vertexColors = o.colored;
+      this.floorMat.color.set(o.colored ? 0xffffff : 0xc9cdd0);
+      this.floorMat.needsUpdate = true;
+    }
     this.water.visible = o.water;
     this.uniforms.uCaustics.value = o.caustics ? 1 : 0; // uniformの書き換えだけ。シェーダーは作り直さない
     this.uniforms.uDim.value = o.dim ? 1 : 0;

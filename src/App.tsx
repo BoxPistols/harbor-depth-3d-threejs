@@ -8,6 +8,7 @@ import { describeEnv, rowsToMarkdown, toRow, type MeasureRow } from "./lib/measu
 import { Icon, type IconName } from "./ui/Icon";
 import { ProfileChart } from "./ui/ProfileChart";
 import { useTheme, type ThemeChoice } from "./ui/useTheme";
+import { STEPS } from "./ui/guide";
 
 const RESOLUTIONS = [128, 256, 512] as const;
 
@@ -22,6 +23,10 @@ export default function App() {
   const [water, setWater] = useState(true);
   const [caustics, setCaustics] = useState(true);
   const [dim, setDim] = useState(true);
+  const [colored, setColored] = useState(true);
+  // 「ガイド」は段階ごとに設定とカメラを切り替える。「自由に触る」はすべての操作を開く
+  const [mode, setMode] = useState<"guide" | "free">("guide");
+  const [step, setStep] = useState(0);
 
   const [stats, setStats] = useState<SeabedStats | null>(null);
   const [hover, setHover] = useState<PickResult | null>(null);
@@ -31,7 +36,7 @@ export default function App() {
   const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState("");
 
-  const options: SeabedOptions = { resolution, exag, shadows, wireframe, water, caustics, dim, dark };
+  const options: SeabedOptions = { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useSeabedScene(canvasRef, options, {
     onStats: setStats,
@@ -43,6 +48,18 @@ export default function App() {
     },
     onError: () => setFailed(true),
   });
+
+  // ガイドの段階を開いたら、その段階の表示とカメラにそろえる
+  useEffect(() => {
+    if (mode !== "guide") return;
+    const g = STEPS[step], d = g.display;
+    setResolution(d.resolution); setExag(d.exag); setShadows(d.shadows); setWireframe(d.wireframe);
+    setWater(d.water); setCaustics(d.caustics); setDim(d.dim); setColored(d.colored);
+    setPoints(g.section ? { a: { x: -3.2, z: -2.6 }, b: { x: 3.4, z: 2.2 } } : { a: null, b: null });
+    // 設定を反映した次の描画でカメラを動かす
+    const id = requestAnimationFrame(() => sceneRef.current?.setView(g.view.position, g.view.target));
+    return () => cancelAnimationFrame(id);
+  }, [mode, step, sceneRef]);
 
   // 断面は、2点か地形の形が変わったら描き直す
   useEffect(() => {
@@ -67,6 +84,10 @@ export default function App() {
       <header className="bar">
         <h1>海底地形3Dビューア</h1>
         <p className="lead">格子の水深データ（合成）を、色・陰影・水中の表現で読む</p>
+        <div className="seg" role="group" aria-label="見かた">
+          <button type="button" aria-pressed={mode === "guide"} onClick={() => setMode("guide")}><Icon name="book" /><span>ガイド</span></button>
+          <button type="button" aria-pressed={mode === "free"} onClick={() => setMode("free")}><Icon name="hand" /><span>自由に触る</span></button>
+        </div>
         <div className="seg" role="group" aria-label="表示テーマ">
           {([["auto", "monitor", "自動"], ["light", "sun", "ライト"], ["dark", "moon", "ダーク"]] as [ThemeChoice, IconName, string][]).map(([v, icon, label]) => (
             <button key={v} type="button" aria-pressed={choice === v} onClick={() => setChoice(v)}>
@@ -75,6 +96,16 @@ export default function App() {
           ))}
         </div>
       </header>
+
+      {mode === "guide" && (
+        <nav className="stepper" aria-label="ガイドの段階">
+          {STEPS.map((g, i) => (
+            <button key={g.id} type="button" aria-current={i === step ? "step" : undefined} className={i < step ? "done" : undefined} onClick={() => setStep(i)}>
+              <span className="num">{i + 1}</span><span className="lbl">{g.title}</span>
+            </button>
+          ))}
+        </nav>
+      )}
 
       <main className="layout">
         <section className="view" aria-label="3D表示">
@@ -94,9 +125,27 @@ export default function App() {
           </div>
           <p className="glass hint">ドラッグで回転・ホイールで拡大・クリック2回で断面</p>
           <p className="glass exag">高さは{exag}倍に強調して表示</p>
+          <p className="glass badge">個人開発の試作・データは合成</p>
         </section>
 
         <aside className="panel">
+          {mode === "guide" && (
+            <section className="card guide" aria-live="polite">
+              <div className="guide-head"><span className="count">{step + 1} / {STEPS.length}</span><h2>{STEPS[step].title}</h2></div>
+              <p>{STEPS[step].body}</p>
+              <p className="try"><Icon name="pin" />{STEPS[step].tryIt}</p>
+              <details>
+                <summary><Icon name="code" />コードの要点<span className="file">{STEPS[step].file}</span></summary>
+                <pre><code>{STEPS[step].code}</code></pre>
+              </details>
+              <div className="row nav">
+                <button type="button" className="btn" disabled={step === 0} onClick={() => setStep((v) => v - 1)}>前へ</button>
+                {step < STEPS.length - 1
+                  ? <button type="button" className="btn primary" onClick={() => setStep((v) => v + 1)}>次へ</button>
+                  : <button type="button" className="btn primary" onClick={() => setMode("free")}>自由に触る</button>}
+              </div>
+            </section>
+          )}
           <section className="card">
             <h2><Icon name="layers" />表示</h2>
             <div className="field">
@@ -112,6 +161,7 @@ export default function App() {
               <input type="range" min={2} max={12} step={1} value={exag} onChange={(e) => setExag(Number(e.target.value))} />
             </label>
             <div className="toggles">
+              <Toggle label="水深の色" on={colored} set={setColored} />
               <Toggle label="影" on={shadows} set={setShadows} />
               <Toggle label="網目" on={wireframe} set={setWireframe} />
               <Toggle label="水面" on={water} set={setWater} />
@@ -123,6 +173,7 @@ export default function App() {
             </button>
           </section>
 
+          {(mode === "free" || STEPS[step].section) && (
           <section className="card">
             <h2><Icon name="section" />断面</h2>
             {points.a && points.b ? (
@@ -137,6 +188,9 @@ export default function App() {
             )}
           </section>
 
+          )}
+
+          {(mode === "free" || STEPS[step].measure || STEPS[step].id === "react") && (
           <section className="card">
             <h2><Icon name="gauge" />計測</h2>
             <dl className="stats">
@@ -169,6 +223,7 @@ export default function App() {
             )}
             <p className="status" role="status">{notice}</p>
           </section>
+          )}
         </aside>
       </main>
     </div>

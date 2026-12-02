@@ -44,10 +44,10 @@ export function useSeabedScene(
     };
   }, [canvasRef]);
 
-  const { resolution, exag, shadows, wireframe, water, caustics, dim, dark } = options;
+  const { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored } = options;
   useEffect(() => {
-    sceneRef.current?.update({ resolution, exag, shadows, wireframe, water, caustics, dim, dark });
-  }, [resolution, exag, shadows, wireframe, water, caustics, dim, dark]);
+    sceneRef.current?.update({ resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored });
+  }, [resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored]);
 
   return sceneRef;
 }
