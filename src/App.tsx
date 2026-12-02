@@ -83,7 +83,7 @@ export default function App() {
     <div className="app">
       <header className="bar">
         <h1>海底地形3Dビューア</h1>
-        <p className="lead">格子の水深データ（合成）を、色・陰影・水中の表現で読む</p>
+        <p className="lead">格子の水深データ（モックデータ）を、色・陰影・水中の表現で読む</p>
         <div className="seg" role="group" aria-label="見かた">
           <button type="button" aria-pressed={mode === "guide"} onClick={() => setMode("guide")}><Icon name="book" /><span>ガイド</span></button>
           <button type="button" aria-pressed={mode === "free"} onClick={() => setMode("free")}><Icon name="hand" /><span>自由に触る</span></button>
@@ -125,7 +125,7 @@ export default function App() {
           </div>
           <p className="glass hint">ドラッグで回転・ホイールで拡大・クリック2回で断面</p>
           <p className="glass exag">高さは{exag}倍に強調して表示</p>
-          <p className="glass badge">個人開発の試作・データは合成</p>
+          <p className="glass badge">個人開発の試作・モックデータ</p>
         </section>
 
         <aside className="panel">
