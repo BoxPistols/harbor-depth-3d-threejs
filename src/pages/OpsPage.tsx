@@ -383,7 +383,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
               </div>
             )}
             <span className="vtools">
-              <button type="button" className="icon-btn" onClick={() => setShowcase(true)} aria-label="展示会モード" title="展示会モード（自動で見どころを案内）"><Icon name="monitor" /></button>
+              <button type="button" className="icon-btn text-btn" onClick={() => setShowcase(true)} aria-label="展示会モード" title="展示会モード（5つの場面を自動で案内。画面に触れると止まる）"><Icon name="presentation" /><span className="lbl">展示会モード</span></button>
               <button type="button" className="icon-btn" onClick={goHome} aria-label="全体に戻す" title="全体に戻す"><Icon name="home" /></button>
             </span>
           </div>
