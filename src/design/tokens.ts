@@ -1,5 +1,5 @@
-// 色のトークンの唯一の定義。画面（CSS 変数）はここから生成した tokens.css を読む。
-// 3D（Three.js）もここを参照するように順に移す（docs/design-system.md の手順2）
+// 色のトークンの唯一の定義。画面（CSS 変数）はここから生成した tokens.css を読み、
+// 3D（Three.js）は src/design/three.ts の threeColor() でここの値を THREE.Color にする
 // 値を変えたら UPDATE_TOKENS=1 npm test で tokens.css を作り直す
 
 /** ライトとダークの値の組 */
@@ -60,6 +60,44 @@ export const semantic = {
   },
 } satisfies Record<string, SemanticColor>;
 
+/**
+ * 3D の印の色：区画の面と枠、航跡、選択の印。凡例の色見本もこれを使う（3D を説明する見本なので）。
+ * 光が当たる面に塗るので、画面の文字の色（semantic の fg）より明るい。
+ * CSS には --danger-mark のように出る。今はライトとダークで同じ値（ダーク用の調整は別の PR）
+ */
+export const mark = {
+  danger: { light: "#e0577e", dark: "#e0577e" },
+  caution: { light: "#e8973a", dark: "#e8973a" },
+  /** 問題なし・漁場の区画 */
+  ok: { light: "#a7b4bc", dark: "#a7b4bc" },
+  /** 必要水深に対して余裕あり（地形の色分け） */
+  safe: { light: "#7fb3cf", dark: "#7fb3cf" },
+  boat: { light: "#7cc35a", dark: "#7cc35a" },
+  selected: { light: "#37c2e3", dark: "#37c2e3" },
+} satisfies Record<string, ThemePair>;
+
+/** 水深の色。浅い→深いの順の段階と、陸。テーマで変えない */
+export const depth = {
+  ramp: ["#f2e2b0", "#9fdccb", "#45b0cc", "#2577b3", "#1b4a86", "#162f5c"],
+  land: "#cfcfcc",
+};
+
+/** 3D の場面の色（背景・霧・光・線）。CSS には出さない */
+export const scene = {
+  bg: { light: "#dfe4e6", dark: "#2b2c27" } satisfies ThemePair,
+  /** 水中の霧 */
+  fog: "#0b4f5f",
+  /** 断面の線と端の印 */
+  sectionLine: "#f4f4f2",
+  /** 色を付けない表示の地形 */
+  floorPlain: "#c9cdd0",
+  /** 必要水深との差の表示で、区画の外を薄めるときに混ぜる灰色 */
+  unknown: "#b9bfc2",
+  sunLight: "#ffffff",
+  skyLight: "#ffffff",
+  groundLight: "#334455",
+};
+
 export type Theme = keyof ThemePair;
 
 /** CSS 変数の名前と値の一覧（テーマごと） */
@@ -70,6 +108,7 @@ export function cssVariables(theme: Theme): [string, string][] {
       [`--${k}`, v.fg[theme]],
       [`--${k}-soft`, v.soft[theme]],
     ]),
+    ...Object.entries(mark).map(([k, v]): [string, string] => [`--${k}-mark`, v[theme]]),
   ];
 }
 

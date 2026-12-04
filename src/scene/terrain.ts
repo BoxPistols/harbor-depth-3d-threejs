@@ -2,10 +2,12 @@
 // 第3章 色：水深に応じた頂点色を付ける
 import * as THREE from "three";
 import { MAX_DEPTH, SIZE, heightOf } from "./depth";
+import { depth as DEPTH_TOKENS } from "../design/tokens";
+import { threeColor } from "../design/three";
 
-// 浅い→深いの順。文字列から作ったColorは、Three.jsが色空間を自動で直す（sRGB→リニア）
-const STOPS = ["#f2e2b0", "#9fdccb", "#45b0cc", "#2577b3", "#1b4a86", "#162f5c"].map((h) => new THREE.Color(h));
-const LAND = new THREE.Color("#cfcfcc");
+// 浅い→深いの順（色は src/design/tokens.ts）。16進から作ったColorは、Three.jsが色空間を自動で直す（sRGB→リニア）
+const STOPS = DEPTH_TOKENS.ramp.map((h) => threeColor(h));
+const LAND = threeColor(DEPTH_TOKENS.land);
 
 /** 水深を色にする。値を0〜1に直し、隣り合う2色の間を補間する */
 export function depthColor(d: number, target = new THREE.Color()): THREE.Color {

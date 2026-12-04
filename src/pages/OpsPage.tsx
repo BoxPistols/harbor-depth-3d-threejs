@@ -5,7 +5,6 @@ import { useSeabedScene } from "../react/useSeabedScene";
 import type { PickResult, SeabedOptions, TrackState } from "../scene/SeabedScene";
 import { makeHarborDepth, type ProfilePoint } from "../scene/depth";
 import { LEGEND } from "../scene/terrain";
-import { STATUS_COLOR } from "../scene/overlays";
 import {
   ZONES, KIND_LABEL as ZONE_KIND, STATUS_LABEL as ZONE_STATUS, OVERDIG,
   applySediment, byUrgency, zoneAt, zoneAxis, zoneCenter, zoneStats, type Zone, type ZoneStats, type ZoneStatus,
@@ -390,9 +389,9 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
           <div className="glass legend2" aria-label="色の凡例" data-tour="legend">
             {colorMode === "need" ? (
               <>
-                <span><i style={{ background: STATUS_COLOR.danger }} />必要水深より浅い</span>
-                <span><i style={{ background: STATUS_COLOR.caution }} />余裕1m未満</span>
-                <span><i style={{ background: "#7fb3cf" }} />余裕あり</span>
+                <span><i style={{ background: "var(--danger-mark)" }} />必要水深より浅い</span>
+                <span><i style={{ background: "var(--caution-mark)" }} />余裕1m未満</span>
+                <span><i style={{ background: "var(--safe-mark)" }} />余裕あり</span>
                 <span><i className="boat-swatch" />漁船の航跡</span>
               </>
             ) : (

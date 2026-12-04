@@ -6,15 +6,19 @@ import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { SIZE, depthAt, heightOf } from "./depth";
 import type { Zone, ZoneStatus } from "../domain/zones";
 import type { Boat } from "../domain/boats";
+import { mark } from "../design/tokens";
 
 export interface ZoneView { zone: Zone; status: ZoneStatus }
 
-/** 状態ごとの色（sRGB）。画面のCSSのトークンと意味をそろえる */
+/**
+ * 状態ごとの色（sRGB の16進）。値は src/design/tokens.ts の mark（3D の印の色）。
+ * 3D の印は今ライトとダークで同じ値なので、ライトの値を使う
+ */
 export const STATUS_COLOR: Record<ZoneStatus, string> = {
-  danger: "#e0577e", caution: "#e8973a", ok: "#a7b4bc", fishing: "#a7b4bc",
+  danger: mark.danger.light, caution: mark.caution.light, ok: mark.ok.light, fishing: mark.ok.light,
 };
-const SELECTED = "#37c2e3";
-const BOAT = "#7cc35a";
+const SELECTED = mark.selected.light;
+const BOAT = mark.boat.light;
 /** 航跡を何区間に分けて描くか。再生はこの区間の単位で伸びる */
 const TRACK_SEGMENTS = 120;
 const SHORT: Record<ZoneStatus, string> = { danger: "下回る", caution: "注意", ok: "問題なし", fishing: "漁場" };

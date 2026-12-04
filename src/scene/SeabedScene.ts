@@ -6,6 +6,8 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { MAX_DEPTH, depthAt, gridToWorld, heightOf, makeHarborDepth, sampleProfile, worldToGrid, type ProfilePoint } from "./depth";
 import { buildTerrainGeometry, depthColor, type ColorFn } from "./terrain";
+import { mark, scene as SCENE } from "../design/tokens";
+import { themeColor, threeColor } from "../design/three";
 import { Overlays, type ZoneView } from "./overlays";
 import { ZONES, applySediment, zoneAt } from "../domain/zones";
 import type { Boat } from "../domain/boats";
@@ -38,8 +40,12 @@ export interface SeabedOptions {
 export interface TrackState { t: number; playing: boolean }
 
 /** 必要水深との差で色を付ける。区画の外と漁場は、水深の色を薄くして背景にする */
-const NEED = { short: new THREE.Color("#e0577e"), near: new THREE.Color("#e8973a"), safe: new THREE.Color("#7fb3cf") };
-const GRAY = new THREE.Color("#b9bfc2");
+const NEED = { short: threeColor(mark.danger.light), near: threeColor(mark.caution.light), safe: threeColor(mark.safe.light) };
+const GRAY = threeColor(SCENE.unknown);
+const SECTION_LINE = threeColor(SCENE.sectionLine);
+const FLOOR_PLAIN = threeColor(SCENE.floorPlain);
+/** 頂点色をそのまま出すときのマテリアルの色（掛け算しても変わらない白） */
+const NO_TINT = new THREE.Color(1, 1, 1);
 export const needColor: ColorFn = (d, nx, nz, c) => {
   const z = zoneAt(nx, nz);
   if (Number.isNaN(d) || !z || z.need === null) return depthColor(d, c).lerp(GRAY, 0.6);
@@ -67,7 +73,6 @@ export interface PickResult {
   depth: number;
 }
 
-const BG = { light: 0xdfe4e6, dark: 0x2b2c27 };
 /** 航跡を最初から最後まで再生する秒数 */
 const TRACK_SECONDS = 14;
 const HOME = new THREE.Vector3(6, 7, -9);
@@ -84,7 +89,7 @@ export class SeabedScene {
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
   private controls: OrbitControls;
-  private sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  private sun = new THREE.DirectionalLight(threeColor(SCENE.sunLight), 2.4);
   private uniforms: WaterUniforms = makeWaterUniforms();
   private floorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
   private terrain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
@@ -92,7 +97,7 @@ export class SeabedScene {
   private snow = makeMarineSnow(this.uniforms);
   private rays: ReturnType<typeof makeLightRays>;
   private track: TrackState & { notified: number } = { t: 1, playing: false, notified: 0 };
-  private fog = new THREE.FogExp2(0x0b4f5f, 0.3);
+  private fog = new THREE.FogExp2(threeColor(SCENE.fog), 0.3);
   private section = new THREE.Group();
   private depth: Float32Array = new Float32Array(0);
   private opts: SeabedOptions;
@@ -134,7 +139,7 @@ export class SeabedScene {
     this.controls.minDistance = 1.5;
     this.controls.maxDistance = 30;
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.3));
+    this.scene.add(new THREE.HemisphereLight(threeColor(SCENE.skyLight), threeColor(SCENE.groundLight), 1.3));
     this.sun.position.set(-6, 7, 3);
     // 影を描く範囲を地形に合わせて絞る。広すぎると影がぼやけ、狭すぎると欠ける
     Object.assign(this.sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 24 });
@@ -252,19 +257,19 @@ export class SeabedScene {
   setSection(a: { x: number; z: number } | null, b: { x: number; z: number } | null): ProfilePoint[] {
     this.disposeGroup(this.section);
     if (!a) return [];
-    const marker = (p: { x: number; z: number }, color: number) => {
+    const marker = (p: { x: number; z: number }, color: THREE.Color) => {
       const { gx, gz } = worldToGrid(p.x, p.z, this.opts.resolution);
       const y = heightOf(depthAt(this.depth, this.opts.resolution, gx, gz), this.opts.exag);
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color }));
       m.position.set(p.x, y + 0.08, p.z);
       this.section.add(m);
     };
-    marker(a, 0xf4f4f2);
+    marker(a, SECTION_LINE);
     if (!b) return [];
-    marker(b, 0xf4f4f2);
+    marker(b, SECTION_LINE);
     const profile = sampleProfile(this.depth, this.opts.resolution, a, b, 160);
     const pts = profile.map((p) => new THREE.Vector3(p.x, heightOf(p.depth, this.opts.exag) + 0.03, p.z));
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf4f4f2 }));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: SECTION_LINE }));
     line.renderOrder = 2;
     this.section.add(line);
     return profile;
@@ -311,7 +316,7 @@ export class SeabedScene {
     if (!prev || prev.colored !== o.colored) {
       // 頂点色はマテリアルの色に掛け算されるので、色を付けるときは白、付けないときは灰色にする
       this.floorMat.vertexColors = o.colored;
-      this.floorMat.color.set(o.colored ? 0xffffff : 0xc9cdd0);
+      this.floorMat.color.copy(o.colored ? NO_TINT : FLOOR_PLAIN);
       this.floorMat.needsUpdate = true;
     }
     this.water.visible = o.water;
@@ -319,7 +324,7 @@ export class SeabedScene {
     this.rays.visible = !!o.rays;
     this.uniforms.uCaustics.value = o.caustics ? 1 : 0; // uniformの書き換えだけ。シェーダーは作り直さない
     this.uniforms.uDim.value = o.dim ? 1 : 0;
-    this.scene.background = new THREE.Color(o.dark ? BG.dark : BG.light);
+    this.scene.background = themeColor(SCENE.bg, o.dark);
     if (!prev || prev.shadows !== o.shadows) {
       this.renderer.shadowMap.enabled = o.shadows;
       this.sun.castShadow = o.shadows;

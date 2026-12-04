@@ -203,7 +203,7 @@ a.btn { text-decoration: none; color: inherit; }
 .legend2 span { display: inline-flex; align-items: center; gap: 5px; }
 .legend2 i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .legend2 .ramp { width: 140px; height: 10px; border-radius: 3px; }
-.legend2 .boat-swatch { height: 3px; width: 16px; background: #7cc35a; border-radius: 2px; }
+.legend2 .boat-swatch { height: 3px; width: 16px; background: var(--boat-mark); border-radius: 2px; }
 .when { right: 12px; bottom: 12px; display: flex; gap: 6px; align-items: center; }
 
 /* 航跡の再生：ボタンとつまみ */
