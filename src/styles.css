@@ -297,6 +297,9 @@ a.btn { text-decoration: none; color: inherit; }
 .is-showcase .readout { display: none; }
 .vtools { display: inline-flex; gap: 6px; margin-left: auto; }
 .vtools .icon-btn { margin-left: 0; }
+/* 文字つきの道具ボタン。狭い幅では文字を隠してアイコンだけにする */
+.icon-btn.text-btn { display: inline-flex; gap: 6px; width: auto; padding: 0 10px; font-size: 12px; color: inherit; }
+@media (max-width: 720px) { .icon-btn.text-btn { width: 32px; padding: 0; justify-content: center; } .icon-btn.text-btn .lbl { display: none; } }
 
 .detail { overflow: auto; border-left: 1px solid var(--line); background: var(--bg); }
 .dcard { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
