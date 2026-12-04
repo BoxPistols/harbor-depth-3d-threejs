@@ -7,7 +7,7 @@ export const s7: OceanStep = {
   summary: "大きな形は頂点の Gerstner波、細かいさざ波は画素ごとの fBm の傾きで法線だけを揺らす。頂に泡、遠くは霧で空になじませる",
   lookAt: "昼と夜（uNight）を切り替えて2枚で見比べる。さざ波（uDetail）を0にすると、面がのっぺりする",
   size: 120,
-  segments: 384,
+  segments: 256,
   camera: [0, 2.4, 10],
   target: [0, 0.3, -6],
   uniforms: wavesUniforms,
@@ -34,18 +34,22 @@ export const s7: OceanStep = {
 
     // さざ波の高さ。2つの向きに流れる fBm を足す
     float ripple(vec2 p) {
-      return fbm(p * 1.3 + vec2(uTime * 0.25, uTime * 0.1), 4.0) + 0.5 * fbm(p * 2.1 - vec2(uTime * 0.12, -uTime * 0.2), 3.0);
+      return fbm(p * 1.3 + vec2(uTime * 0.25, uTime * 0.1), 3.0) + 0.5 * fbm(p * 2.1 - vec2(uTime * 0.12, -uTime * 0.2), 2.0);
     }
 
     void main() {
       float dist = length(cameraPosition - vWorld);
       // 細かい波は遠くでちらつくので、遠いほど弱める
-      float detail = uDetail * (1.0 - smoothstep(10.0, 45.0, dist));
-      // 差分法で fBm の傾きを出し、大きな波の法線に足す（形は変えず、光り方だけを変える）
-      float e = 0.03;
-      vec2 s = vec2(ripple(vWorld.xz + vec2(e, 0.0)) - ripple(vWorld.xz - vec2(e, 0.0)),
-                    ripple(vWorld.xz + vec2(0.0, e)) - ripple(vWorld.xz - vec2(0.0, e))) / (2.0 * e);
-      vec3 n = normalize(normalize(vNormal) + vec3(-s.x, 0.0, -s.y) * 0.08 * detail);
+      float detail = uDetail * (1.0 - smoothstep(8.0, 30.0, dist));
+      // 差分法で fBm の傾きを出し、大きな波の法線に足す（形は変えず、光り方だけを変える）。
+      // 画素ごとのノイズは重いので、前進差分（3回）にし、効かない遠くでは計算しない
+      vec3 n = normalize(vNormal);
+      if (detail > 0.001) {
+        float e = 0.03;
+        float r0 = ripple(vWorld.xz);
+        vec2 s = vec2(ripple(vWorld.xz + vec2(e, 0.0)) - r0, ripple(vWorld.xz + vec2(0.0, e)) - r0) / e;
+        n = normalize(n + vec3(-s.x, 0.0, -s.y) * 0.08 * detail);
+      }
 
       vec3 v = normalize(cameraPosition - vWorld);
       // 昼は太陽、夜は低い月。光の色と空の色を入れ替える
