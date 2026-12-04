@@ -89,6 +89,19 @@ describe("記録の作成", () => {
     expect((await recordsApi.list()).length).toBe(3);
   });
 
+  it("入力が不正なら、APIに送らずその場で理由を出す（「保存しています」で待たせない）", async () => {
+    const user = userEvent.setup();
+    const create = vi.spyOn(recordsApi, "create");
+    render(<Harness start={{ type: "new", draft }} />);
+    await user.clear(titleInput());
+    await user.click(saveButton());
+    // 送る前に知らせるので、待たずにすぐ出る
+    expect(screen.getByText("件名を入れてください")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("入力を確認してください");
+    expect(create).not.toHaveBeenCalled();
+    create.mockRestore();
+  });
+
   it("値を空にすると値なしで保存できる", async () => {
     const user = userEvent.setup();
     render(<Harness start={{ type: "new", draft }} />);
