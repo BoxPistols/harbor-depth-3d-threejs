@@ -1,0 +1,54 @@
+// 展示会に向けた見せ方：航跡の再生と、展示会モード（自動で見どころを順に見せる）
+import { test, expect, ui, waitForScene } from "./fixtures";
+
+test.beforeEach(() => { test.slow(); });
+
+test("航跡を再生すると、再生位置が進み、つまみで位置を決めると止まる", async ({ page }) => {
+  const u = ui(page);
+  await page.goto("/");
+  await waitForScene(page);
+  const player = u.view.getByRole("group", { name: "航跡の再生" });
+  const play = player.getByRole("button");
+  const pos = player.getByRole("slider", { name: "航跡の再生位置" });
+  // いつもは航海の終わり（全部の航跡）を出している
+  await expect(pos).toHaveValue("100");
+  await play.click();
+  await expect(play).toHaveAttribute("aria-pressed", "true");
+  await expect(play).toHaveText("一時停止");
+  // 最初から再生し、少しずつ進む
+  await expect.poll(async () => Number(await pos.inputValue()), { timeout: 15_000 }).toBeGreaterThan(0);
+  await pos.fill("40");
+  await expect(play).toHaveAttribute("aria-pressed", "false");
+  await expect(play).toHaveText("航跡を再生");
+  await expect(pos).toHaveValue("40");
+  // 区画と航跡を消すと、再生の操作も消える
+  await u.view.getByRole("button", { name: "区画と航跡" }).click();
+  await expect(player).toBeHidden();
+});
+
+test("展示会モード：見どころの説明が順に替わり、画面に触れると操作に戻る", async ({ page }) => {
+  const u = ui(page);
+  await page.goto("/");
+  await waitForScene(page);
+  await u.view.getByRole("button", { name: "展示会モード" }).click();
+  const show = page.getByRole("status", { name: "展示会モード" });
+  await expect(show).toContainText("見えない海の底を、3Dで。");
+  // 次の場面（漁船の航跡の再生）へ自動で進む
+  await expect(show).toContainText("漁船の魚探が、毎日の測量船になる。", { timeout: 20_000 });
+  await expect(u.view.getByRole("group", { name: "航跡の再生" }).getByRole("button")).toHaveAttribute("aria-pressed", "true");
+  // 画面に触れたら終わり、ふだんの表示（必要水深との差・現在）に戻る
+  await page.mouse.click(700, 500);
+  await expect(show).toBeHidden();
+  await expect(u.view.getByRole("button", { name: "必要水深との差" })).toHaveAttribute("aria-pressed", "true");
+  await expect(u.view.getByRole("button", { name: "現在" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test.describe("ブース用の画面（#/showcase）", () => {
+  test.use({ firstVisit: true });
+  test("初回の案内を出さず、開くとすぐ展示会モードになる", async ({ page }) => {
+    await page.goto("/#/showcase");
+    await waitForScene(page);
+    await expect(page.getByRole("status", { name: "展示会モード" })).toContainText("見えない海の底を、3Dで。");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});

@@ -35,6 +35,8 @@ const PATHS = {
   edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
   refresh: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  play: "M7 4.5l12 7.5-12 7.5z",
+  pause: "M8 5v14M16 5v14",
 } as const;
 
 export type IconName = keyof typeof PATHS;

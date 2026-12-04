@@ -52,7 +52,7 @@ const meta: Meta<Args> = {
   component: Viewer,
   parameters: { layout: "fullscreen" },
   args: {
-    resolution: 256, exag: 6, shadows: true, wireframe: false, water: true, caustics: false, dim: true, colored: true,
+    resolution: 256, exag: 6, shadows: true, wireframe: false, water: true, caustics: false, dim: true, colored: true, snow: false, rays: false,
     colorMode: "depth", years: 0, overlays: true, selectedZone: "なし", section: false, height: 560,
   },
   argTypes: {
@@ -74,6 +74,8 @@ export const 区画を選んだところ: Story = { args: { colorMode: "need", s
 export const 断面線: Story = { args: { section: true, overlays: false } };
 export const 形だけ: Story = { name: "形だけ（色なし・網目）", args: { colored: false, wireframe: true, water: false, overlays: false } };
 export const 水中の表現: Story = { args: { caustics: true, dim: true, water: true } };
+/** 漂う粒（マリンスノー）と差し込む光の筋を足した、展示会モードの水中の見え方 */
+export const 水中の質感: Story = { args: { caustics: true, dim: true, water: true, snow: true, rays: true, overlays: false } };
 
 /** 断面図（3Dの外の部品）。3Dの断面線と同じデータから描く */
 export const 断面図: StoryObj = {

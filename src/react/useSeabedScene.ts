@@ -3,7 +3,7 @@
 // - 1つ目のeffect：画面に出たら作り、消えるときに捨てる（依存はcanvasのrefだけ）
 // - 2つ目のeffect：表示の設定が変わったら、作り直さずに値だけを渡す
 import { useEffect, useRef, type RefObject } from "react";
-import { SeabedScene, type PickResult, type SeabedOptions, type SeabedStats } from "../scene/SeabedScene";
+import { SeabedScene, type PickResult, type SeabedOptions, type SeabedStats, type TrackState } from "../scene/SeabedScene";
 
 export interface SceneCallbacks {
   onStats?: (s: SeabedStats) => void;
@@ -13,6 +13,8 @@ export interface SceneCallbacks {
   onError?: (error: unknown) => void;
   /** 区画の名札を押したとき */
   onSelectZone?: (id: string) => void;
+  /** 航跡の再生位置が変わったとき */
+  onTrack?: (s: TrackState) => void;
 }
 
 export function useSeabedScene(
@@ -41,6 +43,7 @@ export function useSeabedScene(
     scene.onPick = (p) => latest.current.callbacks.onPick?.(p);
     scene.onHover = (p) => latest.current.callbacks.onHover?.(p);
     scene.onSelectZone = (id) => latest.current.callbacks.onSelectZone?.(id);
+    scene.onTrack = (s) => latest.current.callbacks.onTrack?.(s);
     sceneRef.current = scene;
     return () => {
       scene.dispose();
@@ -48,10 +51,10 @@ export function useSeabedScene(
     };
   }, [canvasRef, labelHostRef]);
 
-  const { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years } = options;
+  const { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years, snow, rays } = options;
   useEffect(() => {
-    sceneRef.current?.update({ resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years });
-  }, [resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years]);
+    sceneRef.current?.update({ resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years, snow, rays });
+  }, [resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years, snow, rays]);
 
   return sceneRef;
 }
