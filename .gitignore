@@ -4,3 +4,6 @@ dist
 .DS_Store
 *.tsbuildinfo
 .netlify
+storybook-static
+test-results
+playwright-report

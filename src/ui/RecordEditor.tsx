@@ -12,7 +12,10 @@ import { Icon, type IconName } from "./Icon";
 export const REC_ICON: Record<RecordKind, IconName> = { dredge: "anchor", resurvey: "ship", memo: "fish" };
 
 /** 右の欄に出す対象：既存の記録か、作りかけの下書きか */
-export type RecordTarget = { type: "record"; id: string } | { type: "new"; draft: RecordInput };
+export type RecordTarget =
+  /** notice：開いたときに出す知らせ（作成の直後に「保存しました」を残すため） */
+  | { type: "record"; id: string; notice?: string }
+  | { type: "new"; draft: RecordInput };
 
 /**
  * 選んだ記録を一覧から引いて編集フォームを出す。
@@ -35,7 +38,7 @@ export function RecordPanel({ target, store, onSaved, onDeleted, onZone, onClose
   if (!record) return <RecordMissing loading={!store.loaded} onClose={onClose} />;
   return (
     <RecordEditor
-      initial={record} record={record} call={store.call} log={store.log}
+      initial={record} record={record} call={store.call} log={store.log} notice={target.notice}
       onSaved={(r) => { store.saved(r); onSaved(r); }}
       onDeleted={() => { store.removed(record.id); onDeleted(); }}
       onRemoteDeleted={() => store.removed(record.id)}
@@ -57,8 +60,9 @@ function RecordMissing({ loading, onClose }: { loading: boolean; onClose: () => 
   );
 }
 
-export function RecordEditor({ initial, record, call, log, onSaved, onDeleted, onRemoteDeleted, onZone }: {
+export function RecordEditor({ initial, record, call, log, notice = "", onSaved, onDeleted, onRemoteDeleted, onZone }: {
   initial: RecordInput;
+  notice?: string;
   record: HarborRecord | null;
   call: ApiCall;
   log: ApiLog[];
@@ -74,7 +78,7 @@ export function RecordEditor({ initial, record, call, log, onSaved, onDeleted, o
   const [memo, setMemo] = useState(initial.memo);
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(notice);
   const [armed, setArmed] = useState(false);
   const [version, setVersion] = useState(record?.version ?? 0);
 

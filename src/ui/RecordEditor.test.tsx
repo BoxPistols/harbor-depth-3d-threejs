@@ -18,7 +18,7 @@ function Harness({ start }: { start: RecordTarget }) {
         <RecordPanel
           key={sel.type === "record" ? sel.id : "new"}
           target={sel} store={store}
-          onSaved={(r) => setSel({ type: "record", id: r.id })}
+          onSaved={(r) => { if (sel.type === "new") setSel({ type: "record", id: r.id, notice: "保存しました" }); }}
           onDeleted={() => setSel(null)}
           onZone={() => undefined}
           onClose={() => setSel(null)}
@@ -56,6 +56,7 @@ describe("記録の作成", () => {
     await user.click(saveButton());
     expect(await screen.findByRole("heading", { name: "しゅんせつ要望" })).toBeTruthy();
     expect(screen.getByText(/版 1/)).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("保存しました");
     expect((titleInput() as HTMLInputElement).value).toBe(draft.title);
     await waitFor(() => expect(within(list()).getByText(draft.title)).toBeTruthy());
     expect((await recordsApi.list()).filter((r) => r.title === draft.title)).toHaveLength(1);

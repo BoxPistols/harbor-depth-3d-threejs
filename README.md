@@ -46,3 +46,17 @@
 | 計測 | fps・描画の処理時間・ドローコール・三角形数・GPU上の形の数。条件ごとに記録し、Markdownの表でコピー |
 | 表示テーマ | 自動・ライト・ダーク |
 
+
+## 開発とテスト
+
+```bash
+npm run dev            # 開発サーバー
+npm test               # 単体テスト（Vitest：計算・モックAPI・記録の編集）
+npm run e2e            # 全画面・全ユースケースのE2E（Playwright：デスクトップと携帯幅）
+npm run storybook      # Storybook（色とアイコン・基本部品・案内・記録の編集・3D）
+npm run e2e:storybook  # Storybookをビルドし、全ストーリーの描画と play を確かめる
+```
+
+- E2E は本番と同じビルドを配信して動かす。3D は WebGL をソフトウェア（SwiftShader）で描くので、ヘッドレスでも動く
+- 手元の Chromium を使うときは `PW_CHROMIUM_PATH` にパスを入れる
+- 3D を含むデザインシステムの検討は [docs/design-system.md](docs/design-system.md)

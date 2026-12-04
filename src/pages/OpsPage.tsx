@@ -37,7 +37,7 @@ function markSeen() {
 type Role = "admin" | "collect" | "fisher";
 type Tab = "zones" | "boats" | "records";
 type Selection =
-  | { type: "zone"; id: string } | { type: "boat"; id: string } | { type: "record"; id: string }
+  | { type: "zone"; id: string } | { type: "boat"; id: string } | { type: "record"; id: string; notice?: string }
   | { type: "new"; kind: RecordKind; zoneId: string } | null;
 type ZoneRow = { zone: Zone; stats: ZoneStats; fresh: ReturnType<typeof freshness> };
 
@@ -326,7 +326,10 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               key={sel.type === "record" ? sel.id : `new-${sel.kind}-${sel.zoneId}`}
               target={sel.type === "record" ? sel : { type: "new", draft: makeDraft(sel.kind, rowOf(sel.zoneId)!, unitPrice) }}
               store={store}
-              onSaved={(r) => { setTab("records"); setSel({ type: "record", id: r.id }); }}
+              onSaved={(r) => {
+                // 作成のあとは編集のフォームに切り替わるので、知らせを引き継ぐ
+                if (sel.type === "new") { setTab("records"); setSel({ type: "record", id: r.id, notice: "保存しました" }); }
+              }}
               onDeleted={() => setSel(null)}
               onZone={(id) => { setTab("zones"); setSel({ type: "zone", id }); }}
               onClose={() => setSel(null)}
