@@ -1,0 +1,24 @@
+// WebGLが使えない環境：3Dの代わりに案内を出し、一覧・詳細・記録はそのまま使える
+import { test, expect, ui } from "./fixtures";
+
+// Three.js は WebGL を作れなかったことを console.error で報告する。画面はそれを受けて案内に切り替える
+test.use({ expectedErrors: [/THREE\.WebGLRenderer: .*WebGL context/] });
+test.use({ launchOptions: { args: ["--disable-webgl", "--disable-webgl2", "--disable-3d-apis"], executablePath: process.env.PW_CHROMIUM_PATH || undefined } });
+
+test("業務の画面：案内が出て、区画の選択と記録の保存ができる", async ({ page }) => {
+  const u = ui(page);
+  await page.goto("/");
+  await expect(page.getByText("この環境ではWebGLが使えないため、3Dを表示できません")).toBeVisible();
+  await u.item(/東側の通り道/).click();
+  await expect(u.detail.getByText("3Dが使えないため断面は出せません")).toBeVisible();
+  await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
+  await u.detail.getByRole("button", { name: /保存/ }).click();
+  await expect(u.heading()).toHaveText("しゅんせつ要望");
+});
+
+test("技術ガイド：案内が出て、章は読める", async ({ page }) => {
+  await page.goto("/#/guide");
+  await expect(page.getByText("この環境ではWebGLが使えないため、3Dを表示できません。")).toBeVisible();
+  await page.locator("aside.panel").getByRole("button", { name: "次へ" }).click();
+  await expect(page.locator(".card.guide h2")).toHaveText("高さを強調する");
+});

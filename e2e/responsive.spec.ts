@@ -1,0 +1,22 @@
+// 携帯の幅：はみ出さずに、区画の確認から記録の保存まで進められる
+import { test, expect, ui } from "./fixtures";
+
+test("業務の画面：横にはみ出さず、主な流れを進められる", async ({ page }) => {
+  const u = ui(page);
+  await page.goto("/");
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await overflow()).toBeLessThanOrEqual(1);
+  await u.item(/東側の通り道/).click();
+  await expect(u.heading()).toHaveText("東側の通り道");
+  await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
+  await u.detail.getByRole("button", { name: /保存/ }).click();
+  await expect(u.heading()).toHaveText("しゅんせつ要望");
+  expect(await overflow()).toBeLessThanOrEqual(1);
+});
+
+test("技術ガイド：横にはみ出さず、章を進められる", async ({ page }) => {
+  await page.goto("/#/guide");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.locator("aside.panel").getByRole("button", { name: "次へ" }).click();
+  await expect(page.locator(".card.guide h2")).toHaveText("高さを強調する");
+});

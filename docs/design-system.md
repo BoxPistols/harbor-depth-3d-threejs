@@ -1,0 +1,63 @@
+# 3Dを含むデザインシステムの検討
+
+画面（HTML/CSS）と3D（Three.js）の両方で、同じ意味に同じ色・同じ振る舞いを使えるようにするための検討メモ。
+Storybook はその置き場所であり、確認の場所でもある。
+
+## 1. 今の状態と困りごと
+
+| 層 | 今どこにあるか | 困りごと |
+|---|---|---|
+| 色のトークン（画面） | `src/styles.css` の CSS 変数（oklch） | ダークの値が `@media` と `[data-theme="dark"]` の2か所に重複 |
+| 色（3D） | `scene/overlays.ts` の `STATUS_COLOR`・`SELECTED`・`BOAT`、`scene/SeabedScene.ts` の `NEED`・`GRAY`・`BG`、`scene/terrain.ts` の `STOPS` | 16進の直書き。画面の `--danger` などと**意味は同じなのに値が別管理**。「余裕あり」の `#7fb3cf` は `OpsPage.tsx` の凡例にも直書き |
+| 部品（画面） | `.btn`・`.seg`・`.toggle`・`.chip`・`.badge` などの CSS クラスと、`OpsPage.tsx` 内の `Kpi`・`ZoneDetail` など | ページの中にあり、単体で見たり試したりできない |
+| 部品（3D） | `SeabedScene` が地形・水面・区画・航跡・名札・断面線をまとめて持つ | 1つの部品だけを条件を変えて見る場所がない |
+
+## 2. 方針
+
+### 2.1 トークンを1か所にし、CSS と 3D の両方へ出す
+
+```
+src/design/tokens.ts   ← 唯一の定義（意味の名前 → ライト／ダークの値）
+  ├─ CSS 変数を生成（:root / [data-theme="dark"] / prefers-color-scheme）
+  └─ THREE.Color を生成（oklch → sRGB → リニア。3D は色空間に注意）
+```
+
+- 意味の名前で持つ：`status.danger`・`status.caution`・`status.ok`・`boat`・`selected`・`depth.ramp[]`・`land`・`scene.bg` など
+- 3D 側の色も「ライト／ダーク」を持つ（今は背景と霧だけが切り替わる）
+- 凡例・名札・3D の面が**同じトークン**を参照するので、色の食い違いが構造上起きない
+- コントラストの確認（文字色と地の色、3D の上に重ねるガラス面）は、トークンに対して単体テストで機械的に行う
+
+### 2.2 部品を3つの層に分ける
+
+| 層 | 例 | 置き場所 |
+|---|---|---|
+| Foundations | 色（意味・水深の段階）・文字・間隔・角丸・アイコン | `src/design/` |
+| 2D 部品 | Button・Segmented・Toggle・Field・Kpi・Chip/Badge・HelpTip・Dialog（Welcome／HelpDrawer）・Tour・ProfileChart・RecordEditor | `src/ui/` |
+| 3D 部品 | Terrain（色の付け方）・Water・ZoneOverlay（面と枠）・BoatTrack・ZoneLabel（HTML の名札）・SectionLine・CameraPreset | `src/scene/` を部品ごとに分ける |
+| 組み合わせ | SeabedViewer（3D 部品＋凡例＋読み取り表示）・各ページ | `src/pages/` |
+
+3D 部品は「Three.js の `Object3D` を作って返す関数／クラス」と「受け取る設定（色はトークン）」に分け、
+React からは `useSeabedScene` の境界を保ったまま組み合わせる（React の状態に3Dの物は入れない、という今の方針を維持）。
+
+### 2.3 Storybook の使い方
+
+- `@storybook/react-vite`。テーマ（自動／ライト／ダーク）はツールバーの切り替えで `data-theme` を付け替える
+- **3D のストーリー**：`canvas` を持つラッパーで `SeabedScene` を作り、Controls（args）で格子の細かさ・高さの強調・色の意味・見込みの年・水面・影などを変える。
+  WebGL が無い場合の表示もストーリーにする
+- **操作の確かめ**：`play` 関数で、保存・入力エラー・競合などの操作をストーリーの上で再生する
+- **見た目の確かめ**：Playwright でストーリーを撮り、前回の画像と比べる。3D は SwiftShader で描き、比較の許容差を少し広めにとる
+- **アクセシビリティ**：`@storybook/addon-a11y` でストーリーごとに確認する
+
+## 3. 進め方
+
+1. **土台（このPR）**：Storybook を入れる。Foundations（色・水深の段階・アイコン、画面と3Dの色の並べ比べ）、2D 部品（RecordEditor・ProfileChart・HelpTip・Welcome・HelpDrawer・Tour）、3D（SeabedScene を Controls で操作）のストーリーを置く
+2. **トークンの一本化**：`src/design/tokens.ts` を作り、`styles.css` と `scene/*` の直書きを置き換える。並べ比べのストーリーで差が無くなることを確かめる
+3. **部品の切り出し**：`OpsPage.tsx` 内の `Kpi`・`ZoneDetail`・`BoatDetail`・`Overview` と、`.btn`・`.seg` などを React 部品にする
+4. **3D 部品の分割**：`SeabedScene` から ZoneOverlay・BoatTrack・SectionLine を分け、それぞれのストーリーを作る
+5. **見た目の回帰テスト**：ストーリーの撮影を CI に入れる
+
+## 4. MUI を使う場合
+
+このリポジトリは素の CSS で軽く保っている。MUI に寄せる場合も、2.1 のトークンを
+`createTheme({ palette, colorSchemes })` に流し込めば、MUI の部品と 3D が同じ色を参照できる。
+3D 側は MUI とは独立なので、トークンを経由する形にしておけば移行の影響を受けない。
