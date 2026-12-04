@@ -28,6 +28,13 @@ export class ConflictError extends Error {
 export class ValidationError extends Error {
   constructor(public fields: Partial<Record<keyof HarborRecord, string>>) { super("入力を確認してください"); }
 }
+export class NotFoundError extends Error {
+  constructor(public id: string) { super("記録が見つかりません"); }
+}
+
+export type RecordInput = Omit<HarborRecord, "id" | "updatedAt" | "version">;
+/** 更新で変えてよい項目。id・種類・版・更新日はサーバーが決める */
+export type RecordPatch = Partial<Pick<HarborRecord, "zoneId" | "title" | "value" | "status" | "memo">>;
 
 const KEY = "harbor-records-v1";
 const today = () => new Date().toISOString().slice(0, 10);
@@ -38,10 +45,25 @@ const SEED: HarborRecord[] = [
   { id: "r-3", kind: "memo", zoneId: "z-ground", title: "南西の駆け上がりで反応あり", value: 18, status: "done", memo: "", updatedAt: "2026-11-30", version: 1 },
 ];
 
+const KINDS: RecordKind[] = ["dredge", "resurvey", "memo"];
+const STATUSES: RecordStatus[] = ["draft", "submitted", "in_progress", "done"];
+function isRecord(v: unknown): v is HarborRecord {
+  if (!v || typeof v !== "object") return false;
+  const r = v as Record<string, unknown>;
+  return typeof r.id === "string" && typeof r.title === "string" && typeof r.zoneId === "string"
+    && KINDS.includes(r.kind as RecordKind) && STATUSES.includes(r.status as RecordStatus)
+    && (r.value === null || typeof r.value === "number") && typeof r.memo === "string"
+    && typeof r.updatedAt === "string" && typeof r.version === "number";
+}
+
 function load(): HarborRecord[] {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as HarborRecord[];
+    if (raw) {
+      const parsed: unknown = JSON.parse(raw);
+      // 古い形や壊れた値が混ざっていても、読める記録だけを使う
+      if (Array.isArray(parsed)) return parsed.filter(isRecord);
+    }
   } catch { /* 読めないときは初期値で始める */ }
   return SEED.map((r) => ({ ...r }));
 }
@@ -50,6 +72,8 @@ function save(rows: HarborRecord[]) {
 }
 
 let rows = load();
+let seq = 0;
+const newId = () => `r-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 const wait = (ms = 220) => new Promise((r) => setTimeout(r, ms));
 
 export function validate(r: Pick<HarborRecord, "title" | "value" | "kind">) {
@@ -65,21 +89,29 @@ export const recordsApi = {
     await wait(120);
     return rows.map((r) => ({ ...r }));
   },
-  async create(input: Omit<HarborRecord, "id" | "updatedAt" | "version">): Promise<HarborRecord> {
+  async get(id: string): Promise<HarborRecord> {
+    await wait(80);
+    const cur = rows.find((r) => r.id === id);
+    if (!cur) throw new NotFoundError(id);
+    return { ...cur };
+  },
+  async create(input: RecordInput): Promise<HarborRecord> {
     await wait();
     const f = validate(input);
     if (Object.keys(f).length) throw new ValidationError(f);
-    const rec: HarborRecord = { ...input, id: `r-${Date.now().toString(36)}`, updatedAt: today(), version: 1 };
+    const { kind, zoneId, title, value, status, memo } = input;
+    const rec: HarborRecord = { kind, zoneId, title: title.trim(), value, status, memo, id: newId(), updatedAt: today(), version: 1 };
     rows = [rec, ...rows];
     save(rows);
     return { ...rec };
   },
-  async update(id: string, patch: Partial<HarborRecord>, version: number): Promise<HarborRecord> {
+  async update(id: string, patch: RecordPatch, version: number): Promise<HarborRecord> {
     await wait();
     const cur = rows.find((r) => r.id === id);
-    if (!cur) throw new Error("記録が見つかりません");
+    if (!cur) throw new NotFoundError(id);
     if (cur.version !== version) throw new ConflictError({ ...cur });
-    const next = { ...cur, ...patch, id, version: cur.version + 1, updatedAt: today() };
+    const { zoneId, title, value, status, memo } = { ...cur, ...patch };
+    const next: HarborRecord = { ...cur, zoneId, title: title.trim(), value, status, memo, version: cur.version + 1, updatedAt: today() };
     const f = validate(next);
     if (Object.keys(f).length) throw new ValidationError(f);
     rows = rows.map((r) => (r.id === id ? next : r));
@@ -88,6 +120,7 @@ export const recordsApi = {
   },
   async remove(id: string): Promise<void> {
     await wait();
+    if (!rows.some((r) => r.id === id)) throw new NotFoundError(id);
     rows = rows.filter((r) => r.id !== id);
     save(rows);
   },
@@ -101,3 +134,12 @@ export const recordsApi = {
     save(rows);
   },
 };
+
+// ---- 画面が持つ一覧の写しを、APIの結果に合わせて直す（再読み込みを待たずに使えるように） ----
+/** 同じidがあれば置き換え、なければ先頭に入れる */
+export function upsertRecord(list: HarborRecord[], rec: HarborRecord): HarborRecord[] {
+  return list.some((r) => r.id === rec.id) ? list.map((r) => (r.id === rec.id ? rec : r)) : [rec, ...list];
+}
+export function dropRecord(list: HarborRecord[], id: string): HarborRecord[] {
+  return list.filter((r) => r.id !== id);
+}

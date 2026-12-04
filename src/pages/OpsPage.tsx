@@ -1,6 +1,6 @@
 // 業務の画面。対象物（区画・漁船・記録）を選び、その対象物に対してできる操作を並べる（OOUI）。
 // 左：対象物の一覧　中：3D（選んだ対象物を強調）　右：選んだ対象物の詳細と操作
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSeabedScene } from "../react/useSeabedScene";
 import type { PickResult, SeabedOptions } from "../scene/SeabedScene";
 import { makeHarborDepth, type ProfilePoint } from "../scene/depth";
@@ -12,10 +12,11 @@ import {
 } from "../domain/zones";
 import { BOATS, STALE_DAYS, freshness, zonesOfBoat, type Boat } from "../domain/boats";
 import {
-  ConflictError, ValidationError, recordsApi,
-  KIND_LABEL as REC_KIND, STATUS_LABEL as REC_STATUS, VALUE_LABEL,
-  type HarborRecord, type RecordKind, type RecordStatus,
+  KIND_LABEL as REC_KIND, STATUS_LABEL as REC_STATUS,
+  type HarborRecord, type RecordInput, type RecordKind,
 } from "../domain/records";
+import { useRecords } from "../react/useRecords";
+import { REC_ICON, RecordPanel } from "../ui/RecordEditor";
 import { AppHeader } from "../ui/AppHeader";
 import { Icon, type IconName } from "../ui/Icon";
 import { ProfileChart } from "../ui/ProfileChart";
@@ -51,7 +52,6 @@ const FLOW: Record<Role, string[]> = {
   fisher: ["漁場と通り道を見る", "区画を確かめる", "断面を読む", "メモを残す", "メモを見返す"],
 };
 const STATUS_ICON: Record<ZoneStatus, IconName> = { danger: "alert", caution: "clock", ok: "check", fishing: "fish" };
-const REC_ICON: Record<RecordKind, IconName> = { dredge: "anchor", resurvey: "ship", memo: "fish" };
 const STATS_N = 128; // 業務の数値は表示の細かさによらず、この格子で求める
 
 const m = (v: number, digits = 1) => (Number.isNaN(v) ? "—" : `${v.toFixed(digits)}m`);
@@ -63,8 +63,6 @@ function yearsText(y: number | null) {
   return y < 1 ? `約${Math.max(1, Math.round(y * 12))}か月後` : `約${y.toFixed(1)}年後`;
 }
 
-interface ApiLog { at: string; method: string; path: string; result: string; ok: boolean }
-
 export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [role, setRole] = useState<Role>("admin");
   const [tab, setTab] = useState<Tab>("zones");
@@ -75,8 +73,6 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [hover, setHover] = useState<PickResult | null>(null);
   const [profile, setProfile] = useState<ProfilePoint[]>([]);
   const [failed, setFailed] = useState(false);
-  const [records, setRecords] = useState<HarborRecord[]>([]);
-  const [log, setLog] = useState<ApiLog[]>([]);
   const [unitPrice, setUnitPrice] = useState(6000);
   // はじめての人への案内：初回の案内 → 立場ごとのツアー。使い方はいつでも開ける
   const [welcome, setWelcome] = useState(firstVisit);
@@ -91,22 +87,9 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   }, [baseDepth, years]);
   const rowOf = (id: string) => rows.find((r) => r.zone.id === id);
 
-  // ---- モックAPI（呼び出しを記録して、画面で見えるようにする） ----
-  const call = useCallback(async <T,>(method: string, path: string, fn: () => Promise<T>): Promise<T> => {
-    const t0 = performance.now();
-    const at = new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-    try {
-      const v = await fn();
-      setLog((l) => [{ at, method, path, result: `200 ${Math.round(performance.now() - t0)}ms`, ok: true }, ...l].slice(0, 12));
-      return v;
-    } catch (e) {
-      const code = e instanceof ConflictError ? "409" : e instanceof ValidationError ? "422" : "500";
-      setLog((l) => [{ at, method, path, result: code, ok: false }, ...l].slice(0, 12));
-      throw e;
-    }
-  }, []);
-  const reload = useCallback(() => call("GET", "/records", recordsApi.list).then(setRecords), [call]);
-  useEffect(() => { void reload(); }, [reload]);
+  // ---- 記録（モックAPIの呼び出しを記録して、画面で見えるようにする） ----
+  const store = useRecords();
+  const { records } = store;
 
   // ---- 3D ----
   const options: SeabedOptions = {
@@ -338,15 +321,15 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           {sel?.type === "boat" && (
             <BoatDetail boat={BOATS.find((b) => b.id === sel.id)!} rows={rows} onZone={(id) => { setTab("zones"); setSel({ type: "zone", id }); }} />
           )}
-          {(sel?.type === "record" || sel?.type === "new") && (
-            <RecordEditor
+          {(sel?.type === "record" || (sel?.type === "new" && rowOf(sel.zoneId))) && (
+            <RecordPanel
               key={sel.type === "record" ? sel.id : `new-${sel.kind}-${sel.zoneId}`}
-              record={sel.type === "record" ? records.find((r) => r.id === sel.id) ?? null : null}
-              draft={sel.type === "new" ? makeDraft(sel.kind, rowOf(sel.zoneId)!, unitPrice) : null}
-              call={call} log={log}
-              onSaved={(r) => { void reload(); setTab("records"); setSel({ type: "record", id: r.id }); }}
-              onDeleted={() => { void reload(); setSel(null); }}
+              target={sel.type === "record" ? sel : { type: "new", draft: makeDraft(sel.kind, rowOf(sel.zoneId)!, unitPrice) }}
+              store={store}
+              onSaved={(r) => { setTab("records"); setSel({ type: "record", id: r.id }); }}
+              onDeleted={() => setSel(null)}
               onZone={(id) => { setTab("zones"); setSel({ type: "zone", id }); }}
+              onClose={() => setSel(null)}
             />
           )}
         </aside>
@@ -358,7 +341,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   );
 }
 
-function makeDraft(kind: RecordKind, row: ZoneRow, unitPrice: number): Omit<HarborRecord, "id" | "updatedAt" | "version"> {
+function makeDraft(kind: RecordKind, row: ZoneRow, unitPrice: number): RecordInput {
   const z = row.zone;
   if (kind === "dredge") return { kind, zoneId: z.id, title: `${z.name}の掘り下げ`, value: Math.round((row.stats.volume * unitPrice) / 10000), status: "draft", memo: `浅いところ ${m(row.stats.shallow)}／必要 ${z.need}m／土量 ${m3(row.stats.volume)}（余掘り${OVERDIG}m込み）` };
   if (kind === "resurvey") return { kind, zoneId: z.id, title: `${z.name}を測り直したい`, value: 30, status: "draft", memo: `現在のデータは${row.fresh.days}日前` };
@@ -511,103 +494,5 @@ function BoatDetail({ boat, rows, onZone }: { boat: Boat; rows: ZoneRow[]; onZon
         </section>
       )}
     </div>
-  );
-}
-
-// ---- 記録（作成・編集・削除） ----
-function RecordEditor({ record, draft, call, log, onSaved, onDeleted, onZone }: {
-  record: HarborRecord | null;
-  draft: Omit<HarborRecord, "id" | "updatedAt" | "version"> | null;
-  call: <T>(method: string, path: string, fn: () => Promise<T>) => Promise<T>;
-  log: ApiLog[];
-  onSaved: (r: HarborRecord) => void; onDeleted: () => void; onZone: (id: string) => void;
-}) {
-  const base = record ?? draft!;
-  const [title, setTitle] = useState(base.title);
-  const [zoneId, setZoneId] = useState(base.zoneId);
-  const [value, setValue] = useState(base.value === null ? "" : String(base.value));
-  const [status, setStatus] = useState<RecordStatus>(base.status);
-  const [memo, setMemo] = useState(base.memo);
-  const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [armed, setArmed] = useState(false);
-  const [version, setVersion] = useState(record?.version ?? 0);
-
-  const save = async (e?: FormEvent) => {
-    e?.preventDefault();
-    if (busy) return;
-    setBusy(true); setMessage("保存しています"); setErrors({});
-    const body = { kind: base.kind, zoneId, title, value: value === "" ? null : Number(value), status, memo };
-    try {
-      const r = record
-        ? await call("PATCH", `/records/${record.id}`, () => recordsApi.update(record.id, body, version))
-        : await call("POST", "/records", () => recordsApi.create(body));
-      setVersion(r.version);
-      setMessage("保存しました");
-      onSaved(r);
-    } catch (err) {
-      if (err instanceof ValidationError) { setErrors(err.fields); setMessage("入力を確認してください"); }
-      else if (err instanceof ConflictError) {
-        setMessage("別の端末で先に更新されていました。最新の内容を読み込みました。自分の変更を入れ直して保存してください");
-        setMemo(err.latest.memo); setStatus(err.latest.status); setVersion(err.latest.version);
-      } else setMessage("保存できませんでした");
-    } finally { setBusy(false); }
-  };
-  const remove = async () => {
-    if (!record) return;
-    if (!armed) { setArmed(true); return; }
-    setBusy(true);
-    try { await call("DELETE", `/records/${record.id}`, () => recordsApi.remove(record.id)); onDeleted(); }
-    catch { setMessage("削除できませんでした"); setBusy(false); }
-  };
-  // Enterは日本語の変換確定に使うので送信しない。保存は ⌘/Ctrl + Enter
-  const onKey = (e: KeyboardEvent<HTMLFormElement>) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); }
-    else if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") e.preventDefault();
-  };
-
-  return (
-    <form className="dcard" onSubmit={save} onKeyDown={onKey} noValidate>
-      <div className="dhead">
-        <span className="sicon"><Icon name={REC_ICON[base.kind]} /></span>
-        <div><h2>{record ? REC_KIND[base.kind] : `${REC_KIND[base.kind]}を作る`}</h2>
-          <p className="sub">{record ? `更新 ${record.updatedAt}・版 ${version}` : "下書きから始めます"}</p></div>
-      </div>
-      <label className="fld">件名
-        <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!errors.title} placeholder="Enterでは保存されません（変換の確定に使うため）" />
-        {errors.title && <small className="err">{errors.title}</small>}
-      </label>
-      <div className="two">
-        <label className="fld">区画
-          <select value={zoneId} onChange={(e) => setZoneId(e.target.value)}>
-            {ZONES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}
-          </select>
-        </label>
-        <label className="fld">{VALUE_LABEL[base.kind]}
-          <input type="number" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={!!errors.value} />
-          {errors.value && <small className="err">{errors.value}</small>}
-        </label>
-      </div>
-      <label className="fld">状態
-        <select value={status} onChange={(e) => setStatus(e.target.value as RecordStatus)}>
-          {(Object.keys(REC_STATUS) as RecordStatus[]).map((s) => <option key={s} value={s}>{REC_STATUS[s]}</option>)}
-        </select>
-      </label>
-      <label className="fld">申し送り
-        <textarea rows={3} maxLength={500} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="Shift+Enterで改行。保存は ⌘+Enter（WindowsはCtrl+Enter）" />
-      </label>
-      <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy}><Icon name="save" />保存<kbd>⌘ Enter</kbd></button>
-        <button type="button" className="btn" onClick={() => onZone(zoneId)}><Icon name="target" />区画を見る</button>
-        {record && <button type="button" className={`btn push${armed ? " danger" : ""}`} onClick={remove} disabled={busy}><Icon name="trash" />{armed ? "もう一度押すと削除" : "削除"}</button>}
-      </div>
-      <p className="status" role="status">{message}</p>
-      <details className="apilog">
-        <summary><Icon name="api" />モックAPIの動き</summary>
-        <ol>{log.map((l, i) => <li key={i} className={l.ok ? "" : "ng"}><span>{l.at}</span><b>{l.method}</b><span>{l.path}</span><span>{l.result}</span></li>)}</ol>
-        {record && <button type="button" className="btn" onClick={() => { recordsApi.touch(record.id); setMessage("別の端末で更新されたことにしました。保存すると409になります"); }}><Icon name="refresh" />別の端末で更新されたことにする</button>}
-      </details>
-    </form>
   );
 }
