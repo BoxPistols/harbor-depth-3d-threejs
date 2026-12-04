@@ -44,6 +44,9 @@ export function useSeabedScene(
     scene.onHover = (p) => latest.current.callbacks.onHover?.(p);
     scene.onSelectZone = (id) => latest.current.callbacks.onSelectZone?.(id);
     scene.onTrack = (s) => latest.current.callbacks.onTrack?.(s);
+    // ?fps=2 のように付けると、1秒に描く回数を抑える（e2eで3Dを見ないテスト用。普段は付けない）
+    const fps = Number(new URLSearchParams(window.location.search).get("fps"));
+    if (fps > 0) scene.setMaxFps(fps);
     sceneRef.current = scene;
     return () => {
       scene.dispose();

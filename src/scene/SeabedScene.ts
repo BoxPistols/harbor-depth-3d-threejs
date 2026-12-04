@@ -102,6 +102,9 @@ export class SeabedScene {
   /** 水面と光の模様を動かす時刻。Timer は毎フレーム update() を呼んで進める（THREE.Clock の後継） */
   private timer = new THREE.Timer();
   private frames = 0;
+  /** 描画の間隔の下限（ミリ秒）。0 なら毎コマ描く。setMaxFps で決める */
+  private minFrameMs = 0;
+  private lastDraw = -Infinity;
   private acc = 0;
   private last = performance.now();
   private down = { x: 0, y: 0 };
@@ -183,6 +186,14 @@ export class SeabedScene {
     }
     this.applyAll(prev);
     this.resetCounters(); // 前の条件の数値を混ぜない
+  }
+
+  /**
+   * 1秒に描く回数の上限を決める。0 なら上限なし（毎コマ描く）。
+   * ソフトウェア描画のe2eで、3Dの見た目を確かめないテストがCPUを描画に取られないようにするために使う
+   */
+  setMaxFps(fps: number) {
+    this.minFrameMs = fps > 0 ? 1000 / fps : 0;
   }
 
   /** カメラを最初の位置へ戻す */
@@ -375,6 +386,8 @@ export class SeabedScene {
   private frame(time?: number) {
     if (this.disposed) return;
     const t0 = performance.now();
+    if (this.minFrameMs && t0 - this.lastDraw < this.minFrameMs) return;
+    this.lastDraw = t0;
     this.timer.update(time);
     const dt = Math.min(0.1, this.timer.getDelta()); // タブを離れた直後などに大きく飛ばない
     this.uniforms.uTime.value = this.timer.getElapsed();
