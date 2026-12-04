@@ -1,4 +1,5 @@
 // 業務の対象物を3Dに重ねる：区画（地形に沿わせた面と枠）と、漁船の航跡（水面の線）。
+// 航跡は再生でき、船の位置まで線を伸ばし、船の下に魚群探知機の輪を出す。
 // 名札はCSS2DRendererでHTMLとして重ねる。HTMLなので、クリック・フォーカス・読み上げがそのまま使える
 import * as THREE from "three";
 import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
@@ -14,6 +15,8 @@ export const STATUS_COLOR: Record<ZoneStatus, string> = {
 };
 const SELECTED = "#37c2e3";
 const BOAT = "#7cc35a";
+/** 航跡を何区間に分けて描くか。再生はこの区間の単位で伸びる */
+const TRACK_SEGMENTS = 120;
 const SHORT: Record<ZoneStatus, string> = { danger: "下回る", caution: "注意", ok: "問題なし", fishing: "漁場" };
 
 const world = (nx: number, nz: number) => ({ x: (nx - 0.5) * SIZE, z: (nz - 0.5) * SIZE });
@@ -22,6 +25,8 @@ export class Overlays {
   readonly group = new THREE.Group();
   onSelectZone: (id: string) => void = () => {};
   private labels: CSS2DObject[] = [];
+  private tracks: { curve: THREE.CatmullRomCurve3; line: THREE.Line; ghost: THREE.Line; head: THREE.Mesh; ping: THREE.Mesh }[] = [];
+  private progress = 1;
 
   constructor(private getDepth: () => { depth: Float32Array; n: number; exag: number }) {}
 
@@ -91,24 +96,59 @@ export class Overlays {
 
   private boatTrack(b: Boat, selected: boolean, anySelected: boolean) {
     const pts = b.track.map(([nx, nz]) => { const p = world(nx, nz); return new THREE.Vector3(p.x, 0.03, p.z); });
-    // 角を丸めて航跡らしくする
+    // 角を丸めて航跡らしくする。等間隔の点にして、再生の位置（距離の割合）と線の長さをそろえる
     const curve = new THREE.CatmullRomCurve3(pts);
-    const line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(curve.getPoints(80)),
-      new THREE.LineBasicMaterial({ color: BOAT, transparent: true, opacity: selected || !anySelected ? 1 : 0.3 }),
-    );
+    const opacity = selected || !anySelected ? 1 : 0.3;
+    const geo = new THREE.BufferGeometry().setFromPoints(curve.getSpacedPoints(TRACK_SEGMENTS));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: BOAT, transparent: true, opacity }));
     line.renderOrder = 3;
+    // 再生中だけ出す、これから通る道筋（薄い線）
+    const ghost = new THREE.Line(geo.clone(), new THREE.LineBasicMaterial({ color: BOAT, transparent: true, opacity: opacity * 0.25 }));
+    ghost.renderOrder = 3;
     const head = new THREE.Mesh(
       new THREE.ConeGeometry(0.06, 0.18, 12),
       new THREE.MeshBasicMaterial({ color: selected ? SELECTED : BOAT }),
     );
-    const last = pts[pts.length - 1], prev = pts[pts.length - 2];
-    head.position.copy(last).setY(0.1);
-    head.rotation.z = -Math.PI / 2;
-    head.rotation.y = -Math.atan2(last.z - prev.z, last.x - prev.x);
+    head.rotation.order = "YXZ";
+    // 魚群探知機の音の輪。再生中に船の下で広がる
+    const ping = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: BOAT, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    ping.renderOrder = 3;
     const g = new THREE.Group();
-    g.add(line, head);
+    g.add(ghost, line, head, ping);
+    this.tracks.push({ curve, line, ghost, head, ping });
     return g;
+  }
+
+  /** 航跡の再生位置（0〜1、距離の割合）。1は航海の終わりで、いつもの表示 */
+  setProgress(t: number) {
+    this.progress = Math.min(1, Math.max(0, t));
+    for (const tr of this.tracks) {
+      const k = Math.max(2, Math.round(this.progress * TRACK_SEGMENTS) + 1);
+      tr.line.geometry.setDrawRange(0, k);
+      tr.ghost.visible = this.progress < 1;
+      const at = Math.min(this.progress, 0.999);
+      const p = tr.curve.getPointAt(at), d = tr.curve.getTangentAt(at);
+      tr.head.position.copy(p).setY(0.1);
+      // 円錐の先を進む向きへ向ける
+      tr.head.rotation.set(0, -Math.atan2(d.z, d.x), -Math.PI / 2);
+      tr.ping.position.copy(p).setY(0.02);
+    }
+  }
+
+  /** 毎フレーム呼ぶ。再生中だけ、船の下の輪を広げる */
+  tick(seconds: number, playing: boolean) {
+    for (const tr of this.tracks) {
+      const m = tr.ping.material as THREE.MeshBasicMaterial;
+      // 再生中は船を大きくして、遠くからでも動きが追えるようにする
+      tr.head.scale.setScalar(playing ? 2.2 : 1);
+      if (!playing) { m.opacity = 0; continue; }
+      const k = (seconds * 0.9) % 1;
+      tr.ping.scale.setScalar(0.05 + k * 0.6);
+      m.opacity = (1 - k) * 0.9;
+    }
   }
 
   /** 表示し直す。選択が変わったときと、地形の形が変わったときに呼ぶ */
@@ -123,11 +163,13 @@ export class Overlays {
       this.group.add(this.zoneFill(v.zone, color, sel ? 0.12 : base), this.zoneOutline(v.zone, color), this.label(v, sel));
     }
     for (const b of boats) this.group.add(this.boatTrack(b, b.id === selectedBoat, !!selectedBoat));
+    this.setProgress(this.progress); // 描き直しても、再生の位置は保つ
   }
 
   clear() {
     for (const l of this.labels) l.element.remove();
     this.labels = [];
+    this.tracks = [];
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();

@@ -29,6 +29,8 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [water, setWater] = useState(true);
   const [caustics, setCaustics] = useState(true);
   const [dim, setDim] = useState(true);
+  const [snow, setSnow] = useState(true);
+  const [rays, setRays] = useState(true);
   const [colored, setColored] = useState(true);
   // 「ガイド」は段階ごとに設定とカメラを切り替える。「自由に触る」はすべての操作を開く
   const [mode, setMode] = useState<"guide" | "free">("guide");
@@ -44,7 +46,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   const [needColors, setNeedColors] = useState(false);
   const [help, setHelp] = useState(false);
-  const options: SeabedOptions = { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode: needColors ? "need" : "depth", years: 0 };
+  const options: SeabedOptions = { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode: needColors ? "need" : "depth", years: 0, snow, rays };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
   const sceneRef = useSeabedScene(canvasRef, options, {
@@ -74,7 +76,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     if (mode !== "guide") return;
     const g = STEPS[step], d = g.display;
     setResolution(d.resolution); setExag(d.exag); setShadows(d.shadows); setWireframe(d.wireframe);
-    setWater(d.water); setCaustics(d.caustics); setDim(d.dim); setColored(d.colored); setNeedColors(d.colorMode === "need");
+    setWater(d.water); setCaustics(d.caustics); setDim(d.dim); setSnow(!!d.snow); setRays(!!d.rays); setColored(d.colored); setNeedColors(d.colorMode === "need");
     setPoints(g.section ? { a: { x: -3.2, z: -2.6 }, b: { x: 3.4, z: 2.2 } } : { a: null, b: null });
     // 設定を反映した次の描画でカメラを動かす
     const id = requestAnimationFrame(() => sceneRef.current?.setView(g.view.position, g.view.target));
@@ -182,6 +184,8 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               <Toggle label="水面" on={water} set={setWater} />
               <Toggle label="光の揺らぎ" on={caustics} set={setCaustics} />
               <Toggle label="深さで暗く" on={dim} set={setDim} />
+              <Toggle label="漂う粒" on={snow} set={setSnow} />
+              <Toggle label="光の筋" on={rays} set={setRays} />
             </div>
             <button type="button" className="btn" onClick={() => sceneRef.current?.resetCamera()}>
               <Icon name="home" />カメラを戻す

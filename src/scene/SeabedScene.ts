@@ -9,7 +9,7 @@ import { buildTerrainGeometry, depthColor, type ColorFn } from "./terrain";
 import { Overlays, type ZoneView } from "./overlays";
 import { ZONES, applySediment, zoneAt } from "../domain/zones";
 import type { Boat } from "../domain/boats";
-import { makeWaterSurface, makeWaterUniforms, patchUnderwater, type WaterUniforms } from "./water";
+import { makeLightRays, makeMarineSnow, makeWaterSurface, makeWaterUniforms, patchUnderwater, type WaterUniforms } from "./water";
 
 export interface SeabedOptions {
   /** 格子の一辺の点の数 */
@@ -28,7 +28,14 @@ export interface SeabedOptions {
   colorMode?: "depth" | "need";
   /** 何年後の見込みを表示するか（堆積を反映）。0 は現在 */
   years?: number;
+  /** 水中を漂う粒（マリンスノー） */
+  snow?: boolean;
+  /** 水面から差し込む光の筋 */
+  rays?: boolean;
 }
+
+/** 航跡の再生の状態。t は航海の距離の割合（0〜1） */
+export interface TrackState { t: number; playing: boolean }
 
 /** 必要水深との差で色を付ける。区画の外と漁場は、水深の色を薄くして背景にする */
 const NEED = { short: new THREE.Color("#e0577e"), near: new THREE.Color("#e8973a"), safe: new THREE.Color("#7fb3cf") };
@@ -61,6 +68,8 @@ export interface PickResult {
 }
 
 const BG = { light: 0xdfe4e6, dark: 0x2b2c27 };
+/** 航跡を最初から最後まで再生する秒数 */
+const TRACK_SECONDS = 14;
 const HOME = new THREE.Vector3(6, 7, -9);
 const TARGET = new THREE.Vector3(0, -0.8, 0);
 
@@ -68,6 +77,8 @@ export class SeabedScene {
   onStats: (s: SeabedStats) => void = () => {};
   onPick: (p: PickResult | null) => void = () => {};
   onHover: (p: PickResult | null) => void = () => {};
+  /** 航跡の再生位置が変わったとき（再生中は約0.1秒ごと） */
+  onTrack: (s: TrackState) => void = () => {};
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -78,6 +89,9 @@ export class SeabedScene {
   private floorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
   private terrain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
   private water = makeWaterSurface(this.uniforms);
+  private snow = makeMarineSnow(this.uniforms);
+  private rays: ReturnType<typeof makeLightRays>;
+  private track: TrackState & { notified: number } = { t: 1, playing: false, notified: 0 };
   private fog = new THREE.FogExp2(0x0b4f5f, 0.3);
   private section = new THREE.Group();
   private depth: Float32Array = new Float32Array(0);
@@ -127,7 +141,14 @@ export class SeabedScene {
     this.scene.add(this.sun);
 
     patchUnderwater(this.floorMat, this.uniforms);
-    this.scene.add(this.water, this.section, this.overlays.group);
+    this.snow.material.uniforms.uPixel.value = this.renderer.getPixelRatio() * 2;
+    // 光の筋は、水深5mより深い開けた水の上にだけ置く（陸の形は格子の細かさによらないので、粗い格子で見る）
+    const mask = makeHarborDepth(64);
+    this.rays = makeLightRays(this.uniforms, 16, (x, z) => {
+      const { gx, gz } = worldToGrid(x, z, 64);
+      return depthAt(mask, 64, gx, gz) > 5;
+    });
+    this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group);
     if (labelHost) {
       this.labelRenderer = new CSS2DRenderer();
       Object.assign(this.labelRenderer.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
@@ -186,6 +207,28 @@ export class SeabedScene {
       return;
     }
     this.tween = { p0: this.camera.position.clone(), t0: this.controls.target.clone(), p1, t1, start: performance.now(), ms: 600 };
+  }
+
+  /** 航跡を再生する／止める。終わりまで再生していたら、最初から */
+  playTracks(playing: boolean) {
+    if (playing && this.track.t >= 1) this.track.t = 0;
+    this.track.playing = playing;
+    this.overlays.setProgress(this.track.t);
+    this.emitTrack();
+  }
+
+  /** 航跡の再生位置を決める（つまみを動かしたとき）。再生は止める */
+  setTrackProgress(t: number) {
+    this.track.t = Math.min(1, Math.max(0, t));
+    this.track.playing = false;
+    this.overlays.setProgress(this.track.t);
+    this.emitTrack();
+  }
+
+  /** 注視点のまわりをゆっくり回す（展示会モード）。動きを減らす設定なら回さない */
+  setAutoRotate(on: boolean) {
+    this.controls.autoRotate = on && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.controls.autoRotateSpeed = 0.7;
   }
 
   /** 区画と航跡を重ねる。visible=false で消す */
@@ -261,6 +304,8 @@ export class SeabedScene {
       this.floorMat.needsUpdate = true;
     }
     this.water.visible = o.water;
+    this.snow.visible = !!o.snow;
+    this.rays.visible = !!o.rays;
     this.uniforms.uCaustics.value = o.caustics ? 1 : 0; // uniformの書き換えだけ。シェーダーは作り直さない
     this.uniforms.uDim.value = o.dim ? 1 : 0;
     this.scene.background = new THREE.Color(o.dark ? BG.dark : BG.light);
@@ -322,11 +367,25 @@ export class SeabedScene {
     if (root !== this.scene) root.clear();
   }
 
+  private emitTrack() {
+    this.track.notified = performance.now();
+    this.onTrack({ t: this.track.t, playing: this.track.playing });
+  }
+
   private frame(time?: number) {
     if (this.disposed) return;
     const t0 = performance.now();
     this.timer.update(time);
+    const dt = Math.min(0.1, this.timer.getDelta()); // タブを離れた直後などに大きく飛ばない
     this.uniforms.uTime.value = this.timer.getElapsed();
+    if (this.track.playing) {
+      this.track.t = Math.min(1, this.track.t + dt / TRACK_SECONDS);
+      if (this.track.t >= 1) this.track.playing = false;
+      this.overlays.setProgress(this.track.t);
+      // Reactへ毎フレーム渡すと描き直しが多いので、0.1秒ごとと終わったときだけ知らせる
+      if (!this.track.playing || t0 - this.track.notified > 100) this.emitTrack();
+    }
+    this.overlays.tick(this.uniforms.uTime.value, this.track.playing);
     if (this.tween) {
       const tw = this.tween, k = Math.min(1, (performance.now() - tw.start) / tw.ms);
       const e = 1 - (1 - k) ** 3; // 終わりに向けてゆっくり
@@ -334,10 +393,12 @@ export class SeabedScene {
       this.controls.target.lerpVectors(tw.t0, tw.t1, e);
       if (k >= 1) this.tween = null;
     }
-    this.controls.update();
-    // カメラが水中に入ったら霧で霞ませる
+    this.controls.update(dt);
+    // カメラが水中に入ったら霧で霞ませ、粒と光の筋を濃くする
     const under = this.camera.position.y < 0 && this.opts.water;
     this.scene.fog = under ? this.fog : null;
+    this.snow.userData.uAlpha.value = under ? 0.85 : 0.35;
+    this.rays.userData.uAlpha.value = under ? 0.42 : 0.16;
     this.renderer.render(this.scene, this.camera);
     this.labelRenderer?.render(this.scene, this.camera);
     this.acc += performance.now() - t0;

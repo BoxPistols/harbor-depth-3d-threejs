@@ -2,7 +2,7 @@
 // 左：対象物の一覧　中：3D（選んだ対象物を強調）　右：選んだ対象物の詳細と操作
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSeabedScene } from "../react/useSeabedScene";
-import type { PickResult, SeabedOptions } from "../scene/SeabedScene";
+import type { PickResult, SeabedOptions, TrackState } from "../scene/SeabedScene";
 import { makeHarborDepth, type ProfilePoint } from "../scene/depth";
 import { LEGEND } from "../scene/terrain";
 import { STATUS_COLOR } from "../scene/overlays";
@@ -63,7 +63,13 @@ function yearsText(y: number | null) {
   return y < 1 ? `約${Math.max(1, Math.round(y * 12))}か月後` : `約${y.toFixed(1)}年後`;
 }
 
-export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
+/** 展示会モードの1場面。run で表示を切り替え、ms のあいだ見せる */
+type ShowScene = { caption: string; sub: string; ms: number; run: () => void };
+/** 展示会用の画面（#/showcase）で、操作が止まってから展示会モードに戻るまで */
+const KIOSK_IDLE_MS = 30_000;
+
+/** kiosk：展示会のブース用。開くとすぐ展示会モードになり、触られなくなったら戻る */
+export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof useTheme>; kiosk?: boolean }) {
   const [role, setRole] = useState<Role>("admin");
   const [tab, setTab] = useState<Tab>("zones");
   const [sel, setSel] = useState<Selection>(null);
@@ -75,7 +81,13 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [failed, setFailed] = useState(false);
   const [unitPrice, setUnitPrice] = useState(6000);
   // はじめての人への案内：初回の案内 → 立場ごとのツアー。使い方はいつでも開ける
-  const [welcome, setWelcome] = useState(firstVisit);
+  const [welcome, setWelcome] = useState(() => !kiosk && firstVisit());
+  // 航跡の再生（位置は3Dの側が持ち、ここには表示用に写す）
+  const [track, setTrack] = useState<TrackState>({ t: 1, playing: false });
+  // 展示会モード：説明する人がいなくても、見どころを自動で順に見せる
+  const [showcase, setShowcase] = useState(kiosk);
+  const [showStep, setShowStep] = useState(0);
+  const underwaterShow = showcase && showStep === 4;
   const [tourRole, setTourRole] = useState<Role | null>(null);
   const [help, setHelp] = useState(false);
 
@@ -93,7 +105,10 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   // ---- 3D ----
   const options: SeabedOptions = {
-    resolution: 256, exag: 6, shadows: true, wireframe: false, water: true, caustics: false, dim: true,
+    resolution: 256, exag: 6, shadows: true, wireframe: false, water: true, dim: true,
+    // 水中の質感（光の揺らぎ・漂う粒・光の筋）は、展示会モードの水中の場面で見せる。
+    // ほかの場面では光の模様が航跡や区画の色を邪魔するので出さない
+    caustics: underwaterShow, snow: underwaterShow, rays: underwaterShow,
     dark: theme.dark, colored: true, colorMode, years,
   };
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -107,6 +122,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
       select(z ? { type: "zone", id: z.id } : null);
     },
     onSelectZone: (id) => select({ type: "zone", id }),
+    onTrack: setTrack,
     onError: () => setFailed(true),
   }, labelRef);
 
@@ -137,6 +153,76 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   }, [sel, sceneRef]);
 
   const goHome = () => { setSel(null); sceneRef.current?.resetCamera(); };
+
+  // ---- 展示会モード ----
+  const urgentRef = useRef(rows[0].zone.id);
+  urgentRef.current = rows[0].zone.id;
+  const roleRef = useRef(role);
+  roleRef.current = role;
+  const showScenes: ShowScene[] = useMemo(() => [
+    {
+      caption: "見えない海の底を、3Dで。", sub: "港の海底地形（架空の漁港・モックデータ）", ms: 9000,
+      run: () => { setSel(null); setYears(0); setColorMode("depth"); setOverlay(true); sceneRef.current?.resetCamera(); sceneRef.current?.setTrackProgress(1); sceneRef.current?.setAutoRotate(true); },
+    },
+    {
+      caption: "漁船の魚探が、毎日の測量船になる。", sub: "協力漁船の航跡を再生しています", ms: 15000,
+      run: () => { sceneRef.current?.setAutoRotate(false); sceneRef.current?.setView([3, 9, -7], [0, -0.8, 0.5]); sceneRef.current?.playTracks(true); },
+    },
+    {
+      caption: "必要水深を下回る場所を、自動で判定。", sub: "赤：必要水深より浅い　橙：余裕1m未満", ms: 9000,
+      // 再生の途中でも航海の終わりの表示にして、区画の判定に目を向けてもらう
+      run: () => { sceneRef.current?.setTrackProgress(1); setColorMode("need"); setSel({ type: "zone", id: urgentRef.current }); },
+    },
+    {
+      caption: "3年後には、ここまで浅くなる。", sub: "砂や泥がたまる速さから見た見込み（モック）", ms: 8000,
+      run: () => setYears(3),
+    },
+    {
+      caption: "水の中から、航路を見る。", sub: "光の揺らぎ・漂う粒・差し込む光の筋", ms: 11000,
+      // 水中では区画の枠や名札が視界をふさぐので、地形と水だけにする
+      run: () => { setYears(0); setSel(null); setColorMode("depth"); setOverlay(false); sceneRef.current?.setView([2.2, -0.35, -3.6], [0, -1, 0.6]); sceneRef.current?.setAutoRotate(true); },
+    },
+  ], [sceneRef]);
+
+  useEffect(() => {
+    if (!showcase) return;
+    let i = 0, timer = 0;
+    const next = () => {
+      const k = i % showScenes.length;
+      setShowStep(k);
+      showScenes[k].run();
+      timer = window.setTimeout(() => { i++; next(); }, showScenes[k].ms);
+    };
+    next();
+    // 画面に触れたら、ふだんの操作に戻る。始めたときのクリックを拾わないよう、次の処理から見張る
+    const stop = () => setShowcase(false);
+    const events = ["pointerdown", "keydown", "wheel"] as const;
+    const arm = window.setTimeout(() => events.forEach((e) => window.addEventListener(e, stop, { once: true })), 0);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(arm);
+      events.forEach((e) => window.removeEventListener(e, stop));
+      const sc = sceneRef.current;
+      sc?.setAutoRotate(false);
+      sc?.setTrackProgress(1);
+      // どの場面で終えても、全体の表示から操作を始められるようにする（区画を選んだ場面や水中の場面で終えた場合も）
+      sc?.resetCamera();
+      setSel(null);
+      setYears(0);
+      setOverlay(true);
+      setColorMode(roleRef.current === "fisher" ? "depth" : "need");
+    };
+  }, [showcase, showScenes, sceneRef]);
+
+  // ブース用の画面では、しばらく触られなかったら展示会モードに戻る
+  useEffect(() => {
+    if (!kiosk || showcase) return;
+    let timer = window.setTimeout(() => setShowcase(true), KIOSK_IDLE_MS);
+    const reset = () => { window.clearTimeout(timer); timer = window.setTimeout(() => setShowcase(true), KIOSK_IDLE_MS); };
+    const events = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
+    events.forEach((e) => window.addEventListener(e, reset));
+    return () => { window.clearTimeout(timer); events.forEach((e) => window.removeEventListener(e, reset)); };
+  }, [kiosk, showcase]);
 
   // ---- 業務の流れ：今どの段階にいるか ----
   const roleDef = ROLES.find((r) => r.id === role)!;
@@ -190,7 +276,7 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const hoverZone = hover && !Number.isNaN(hover.depth) ? zoneAt(hover.x / 10 + 0.5, hover.z / 10 + 0.5) : undefined;
 
   return (
-    <div className="app ops">
+    <div className={`app ops${showcase ? " is-showcase" : ""}`}>
       <AppHeader page="ops" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)}>
         <div className="seg roles" role="group" aria-label="使う人の立場" data-tour="roles">
           {ROLES.map((r) => (
@@ -284,7 +370,22 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               <span className="box" aria-hidden="true">{overlay && <svg viewBox="0 0 16 16" width="12" height="12"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>
               区画と航跡
             </button>
-            <button type="button" className="icon-btn" onClick={goHome} aria-label="全体に戻す" title="全体に戻す"><Icon name="home" /></button>
+            {overlay && (
+              <div className="player" role="group" aria-label="航跡の再生">
+                <button type="button" aria-pressed={track.playing} onClick={() => sceneRef.current?.playTracks(!track.playing)}>
+                  <Icon name={track.playing ? "pause" : "play"} />{track.playing ? "一時停止" : "航跡を再生"}
+                </button>
+                <input
+                  type="range" min={0} max={100} step={1} value={Math.round(track.t * 100)} aria-label="航跡の再生位置"
+                  aria-valuetext={`航海の${Math.round(track.t * 100)}%`}
+                  onChange={(e) => sceneRef.current?.setTrackProgress(Number(e.target.value) / 100)}
+                />
+              </div>
+            )}
+            <span className="vtools">
+              <button type="button" className="icon-btn" onClick={() => setShowcase(true)} aria-label="展示会モード" title="展示会モード（自動で見どころを案内）"><Icon name="monitor" /></button>
+              <button type="button" className="icon-btn" onClick={goHome} aria-label="全体に戻す" title="全体に戻す"><Icon name="home" /></button>
+            </span>
           </div>
           <div className="glass legend2" aria-label="色の凡例" data-tour="legend">
             {colorMode === "need" ? (
@@ -303,7 +404,14 @@ export function OpsPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <Icon name="pin" />
             {hover ? (Number.isNaN(hover.depth) ? "陸" : <>水深 <b>{hover.depth.toFixed(1)}m</b>{hoverZone && <> ・{hoverZone.name}</>}</>) : "地形に重ねると水深を表示"}
           </div>
-          {years > 0 && <p className="glass when"><Icon name="calendar" />{years}年後の見込み（堆積の速さはモック）</p>}
+          {years > 0 && !showcase && <p className="glass when"><Icon name="calendar" />{years}年後の見込み（堆積の速さはモック）</p>}
+          {showcase && (
+            <div className="glass showcase" role="status" aria-label="展示会モード">
+              <p className="cap">{showScenes[showStep].caption}</p>
+              <p className="csub">{showScenes[showStep].sub}</p>
+              <p className="chint"><span className="dots" aria-hidden="true">{showScenes.map((_, i) => <i key={i} className={i === showStep ? "on" : undefined} />)}</span>画面に触れると操作できます</p>
+            </div>
+          )}
         </section>
 
         {/* 右：選んだ対象物の詳細と操作 */}
