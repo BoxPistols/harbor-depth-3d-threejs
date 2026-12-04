@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ConflictError, NotFoundError, ValidationError, dropRecord, recordsApi, upsertRecord, validate,
   type HarborRecord, type RecordInput,
@@ -120,6 +120,7 @@ describe("保存先（localStorage）からの読み込み", () => {
   };
   const fresh = async () => { vi.resetModules(); return (await import("./records")).recordsApi; };
   beforeEach(() => { store.clear(); vi.stubGlobal("localStorage", fake); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
 
   it("保存した記録を次に開いたときに読める", async () => {
     const a = await fresh();
