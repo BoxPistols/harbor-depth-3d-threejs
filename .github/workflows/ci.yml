@@ -1,9 +1,16 @@
 name: ci
 # 公開はNetlifyが行う（mainへのpushで自動デプロイ）。ここではテストとビルドが通ることだけを確かめる
+# Actionsの時間を節約する：文書だけの変更では動かさない。e2eはPRだけで回す（mainにはPRで通ったものだけが入る）
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
+    paths-ignore: ["**.md", "docs/**"]
+# 同じPRに新しいコミットが来たら、古い実行を止める
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -21,6 +28,7 @@ jobs:
 
   # 全画面・全ユースケース（業務の画面・技術ガイド・案内・テーマ・WebGLなし・携帯幅）と、Storybookの全ストーリー
   e2e:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
