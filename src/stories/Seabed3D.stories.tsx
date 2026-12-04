@@ -72,7 +72,8 @@ export const 必要水深との差: Story = { args: { colorMode: "need" } };
 export const 三年後の見込み: Story = { args: { colorMode: "need", years: 3 } };
 export const 区画を選んだところ: Story = { args: { colorMode: "need", selectedZone: "z-east" } };
 export const 断面線: Story = { args: { section: true, overlays: false } };
-export const 形だけ: Story = { name: "形だけ（色なし・網目）", args: { colored: false, wireframe: true, water: false, overlays: false } };
+/** 網目は格子が細かいと線が潰れて読めないので、128にして影も切る（描画も軽くなる） */
+export const 形だけ: Story = { name: "形だけ（色なし・網目）", args: { resolution: 128, shadows: false, colored: false, wireframe: true, water: false, overlays: false } };
 export const 水中の表現: Story = { args: { caustics: true, dim: true, water: true } };
 /** 漂う粒（マリンスノー）と差し込む光の筋を足した、展示会モードの水中の見え方 */
 export const 水中の質感: Story = { args: { caustics: true, dim: true, water: true, snow: true, rays: true, overlays: false } };
