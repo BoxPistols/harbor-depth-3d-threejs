@@ -2,7 +2,9 @@
 import { test, expect, ui } from "./fixtures";
 import type { Page } from "@playwright/test";
 
-test.beforeEach(async ({ page }) => { await page.goto("/"); });
+// 記録のCRUDだけを確かめるので、3Dの描画は1秒に2回に抑える。
+// CIのソフトウェア描画（SwiftShader）では毎コマ描くと画面の処理が遅れ、保存の応答を待つ間に期限を過ぎることがあった
+test.beforeEach(async ({ page }) => { await page.goto("/?fps=2"); });
 
 const form = (page: Page) => {
   const d = ui(page).detail;
