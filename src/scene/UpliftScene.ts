@@ -38,7 +38,8 @@ export interface SectionPoint { distance: number; before: number; after: number 
 /** 1単位を何mにするか */
 const M_PER_UNIT = 400;
 const HOME = new THREE.Vector3(-7.5, 6.5, 6.5);
-const BG = { light: 0xdfe4e6, dark: 0x2b2c27 };
+/** 背景：計測端末の地（DESIGN.md の6）。ダークは黒に近い紺、ライトは明るい灰青 */
+const BG = { light: 0xdde4ea, dark: 0x070c13 };
 
 // 地形の色：海は水深、陸は標高。離水した所は目立つ色
 const SEA = [new THREE.Color("#cfe8f3"), new THREE.Color("#5aa6cf"), new THREE.Color("#1d4f7a")];
@@ -74,6 +75,8 @@ export class UpliftScene {
   private coastBefore = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1d4f7a }));
   private coastAfter = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xc9553f }));
   private section = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xe8973a, depthTest: false }));
+  /** 地形の下の方眼（座標系があることを示す。DESIGN.md の6） */
+  private floor = new THREE.GridHelper(24, 48, 0x2fd3e6, 0x2fd3e6);
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
   private resizeObserver: ResizeObserver;
@@ -119,7 +122,7 @@ export class UpliftScene {
       new THREE.MeshStandardMaterial({ color: 0x3d8fbf, transparent: true, opacity: 0.35, roughness: 0.2, depthWrite: false }),
     );
     this.sea.renderOrder = 1;
-    this.scene.add(this.sea, this.coastBefore, this.coastAfter, this.section);
+    this.scene.add(this.sea, this.coastBefore, this.coastAfter, this.section, this.floor);
     this.section.renderOrder = 3;
 
     if (labelHost) {
@@ -129,6 +132,10 @@ export class UpliftScene {
       this.addLabel("鹿磯漁港", 136.7272, 37.2905);
     }
 
+    const fm = this.floor.material as THREE.LineBasicMaterial;
+    fm.transparent = true;
+    fm.opacity = 0.18;
+    fm.depthWrite = false;
     this.rebuild();
     canvas.addEventListener("pointerdown", this.handleDown);
     canvas.addEventListener("pointerup", this.handleUp);
@@ -248,6 +255,7 @@ export class UpliftScene {
       col.setXYZ(k, c.r, c.g, c.b);
     }
     pos.needsUpdate = col.needsUpdate = true;
+    this.floor.position.y = (-50 * o.exag) / M_PER_UNIT;
     this.mesh.geometry.computeVertexNormals();
     this.mesh.geometry.computeBoundingSphere();
     this.mesh.geometry.computeBoundingBox();

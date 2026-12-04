@@ -67,7 +67,8 @@ export interface PickResult {
   depth: number;
 }
 
-const BG = { light: 0xdfe4e6, dark: 0x2b2c27 };
+/** 背景：計測端末の地（DESIGN.md の6）。ダークは黒に近い紺、ライトは明るい灰青 */
+const BG = { light: 0xdde4ea, dark: 0x070c13 };
 /** 航跡を最初から最後まで再生する秒数 */
 const TRACK_SECONDS = 14;
 const HOME = new THREE.Vector3(6, 7, -9);
@@ -94,6 +95,8 @@ export class SeabedScene {
   private track: TrackState & { notified: number } = { t: 1, playing: false, notified: 0 };
   private fog = new THREE.FogExp2(0x0b4f5f, 0.3);
   private section = new THREE.Group();
+  /** 海底の下の方眼（座標系があることを示す。DESIGN.md の6） */
+  private floorGrid = new THREE.GridHelper(30, 60, 0x2fd3e6, 0x2fd3e6);
   private depth: Float32Array = new Float32Array(0);
   private opts: SeabedOptions;
   private raycaster = new THREE.Raycaster();
@@ -151,7 +154,11 @@ export class SeabedScene {
       const { gx, gz } = worldToGrid(x, z, 64);
       return depthAt(mask, 64, gx, gz) > 5;
     });
-    this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group);
+    const gm = this.floorGrid.material as THREE.LineBasicMaterial;
+    gm.transparent = true;
+    gm.opacity = 0.16;
+    gm.depthWrite = false;
+    this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group, this.floorGrid);
     if (labelHost) {
       this.labelRenderer = new CSS2DRenderer();
       Object.assign(this.labelRenderer.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
@@ -303,6 +310,7 @@ export class SeabedScene {
     this.terrain.castShadow = this.terrain.receiveShadow = true;
     this.scene.add(this.terrain);
     this.uniforms.uMaxY.value = heightOf(MAX_DEPTH, this.opts.exag);
+    this.floorGrid.position.y = heightOf(MAX_DEPTH, this.opts.exag) - 0.15;
   }
 
   private applyAll(prev?: SeabedOptions) {
