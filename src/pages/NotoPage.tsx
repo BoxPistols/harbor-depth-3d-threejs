@@ -3,6 +3,7 @@
 // 海底は推定。測量船やドローンの測深（CSV）を読み込むと、その範囲を置き換える
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { AppHeader } from "../ui/AppHeader";
+import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import type { useTheme } from "../ui/useTheme";
@@ -33,6 +34,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [coast, setCoast] = useState(true);
   const [slipScale, setSlipScale] = useState(100);
   const [hover, setHover] = useState<UpliftPick | null>(null);
+  const [heading, setHeading] = useState(0);
   const [picked, setPicked] = useState<UpliftPick | null>(null);
   const [sec, setSec] = useState<{ a: UpliftPick | null; b: UpliftPick | null }>({ a: null, b: null });
   const [profile, setProfile] = useState<SectionPoint[]>([]);
@@ -74,6 +76,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
       return;
     }
     scene.onHover = setHover;
+    scene.onHeading = setHeading;
     scene.onPick = (p) => {
       if (!p) return;
       setPicked(p);
@@ -145,6 +148,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               </>
             )}
           </div>
+          {!failed && <Compass heading={heading} />}
           <div className="glass readout" aria-live="polite">
             <Icon name="pin" />
             {info ? <>{elevText(info.before)} → <b>{elevText(info.before + info.uplift * t)}</b>（隆起 {fmt(info.uplift * t, 2)}m）</> : "地形に重ねると、地震前と後の高さを表示"}

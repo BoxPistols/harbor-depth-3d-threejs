@@ -429,111 +429,68 @@ dialog::backdrop { background: oklch(0.2 0 0 / 0.45); }
 .stats.two { grid-template-columns: repeat(2, 1fr); }
 
 /* =========================================================================
-   研究室の計測端末（DESIGN.md）：等幅の数値・HUDの角の印・方眼・発光
-   形の層。色はすべてトークン（--glow・--grid もトークン）
+   計器盤（DESIGN.md）：等幅の数値・直角・細い線。飾りは足さず、機能のある部品（方位計・方眼の床）だけ
+   色はすべてトークン
    ========================================================================= */
 
 /* 数値・単位・座標は等幅で桁をそろえる */
 .stats dd, .kpi b, .label output, .readout b, .profile .tick, .profile figcaption b, .guide-head .count,
-.stepper .num, .flow .num, .cnt, .log, .exag, .note-badge, .hint, .legend, .legend2, .tour-count,
-.est dd, .est input, .apilog ol, .otext small, .zlabel span, .when, .sources, pre, code, kbd {
+.stepper .num, .flow .num, .cnt, .log, .tour-count, .est dd, .est input, .apilog ol, .compass span, pre, code, kbd {
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
 .stats dd, .kpi b { letter-spacing: -0.01em; }
 
-/* 見出しの名前は型番のように */
-.bar h1 { font-family: var(--mono); letter-spacing: 0.08em; font-size: 15px; text-transform: uppercase; }
-.bar h1 svg { color: var(--accent); filter: drop-shadow(0 0 6px var(--glow)); }
-.bar { border-bottom-color: var(--line); background: linear-gradient(var(--surface), var(--surface)) padding-box; }
-.tabs a { border: 1px solid transparent; }
-.tabs a[aria-current="page"] { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 10px var(--glow), inset 0 -2px 0 var(--accent); }
+/* 見出しの名前 */
+.bar h1 { letter-spacing: 0.06em; }
+.bar h1 svg { color: var(--accent); }
+.tabs a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--accent); }
 
 /* 小さい項目名は計器の目盛りの文字のように */
-.label, .stats dt, .kpi .kl, .log th, .est dt { letter-spacing: 0.06em; }
+.label, .stats dt, .kpi .kl, .log th, .est dt { letter-spacing: 0.04em; }
 
-/* パネルの節の見出し：左に計器のランプのような四角 */
-.card h2, .dsec h3, .dcard h2 { position: relative; letter-spacing: 0.04em; }
-.card > h2::before, .dsec > h3::before {
-  content: ""; width: 6px; height: 6px; flex: none; background: var(--accent); box-shadow: 0 0 6px var(--glow);
-}
-.card + .card { border-top-style: dashed; }
+/* 3Dの上の板：直角、細い線、しっかりした地（読みやすさ優先） */
+.glass, .zlabel, .player, .vbar .seg, .vbar .toggle, .icon-btn { border-radius: 2px; }
+.stats div, .kpi { border-radius: 2px; }
 
-/* 数値の枠：左上と右下に角の印 */
-.stats div, .kpi {
-  border-radius: 0; background:
-    linear-gradient(var(--accent), var(--accent)) top left / 6px 1px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) top left / 1px 6px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) bottom right / 6px 1px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) bottom right / 1px 6px no-repeat,
-    var(--surface);
-}
-
-/* HUD：3Dの上の板。四隅に照準の角の印 */
-.glass, .zlabel, .player, .vbar .seg, .vbar .toggle, .icon-btn {
-  border-radius: 0;
-  background:
-    linear-gradient(var(--accent), var(--accent)) top left / 8px 1px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) top left / 1px 8px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) top right / 8px 1px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) top right / 1px 8px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) bottom left / 8px 1px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) bottom left / 1px 8px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) bottom right / 8px 1px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) bottom right / 1px 8px no-repeat,
-    var(--glass);
-}
-.vbar { background: transparent; }
-.zlabel.is-selected { box-shadow: 0 0 0 1px var(--accent), 0 0 14px var(--glow); }
-
-/* 3Dの表示：方眼（40pxごと、200pxごとに少し濃く）。操作は邪魔しない */
-.view::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1;
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: 40px 40px, 40px 40px, 200px 200px, 200px 200px;
-  background-position: -1px -1px;
-}
-.view .glass, .view .vtop, .view .showcase { z-index: 2; }
-.view .fallback { font-family: var(--mono); }
-
-/* 操作：直角・細い線。選択中だけ光る */
+/* 操作：直角・細い線。選んでいる物は強調色の線で示す（光らせるのは選択中の名札だけ） */
 .btn, .seg, .toggle, .link, .next, .oitem, .fld input, .fld select, .fld textarea, .est input, .chip, .badge { border-radius: 2px; }
-.btn, .seg button, .toggle, .tabs a, .oitem, .link, .next { transition: background-color 120ms linear, border-color 120ms linear, box-shadow 120ms linear; }
+.btn, .seg button, .toggle, .tabs a, .oitem, .link, .next { transition: background-color 120ms linear, border-color 120ms linear; }
 .btn:hover:not(:disabled), .toggle:hover, .link:hover, .next:hover { border-color: var(--accent); }
-.btn.primary { box-shadow: 0 0 12px var(--glow); letter-spacing: 0.04em; }
 .seg button[aria-pressed="true"] { box-shadow: inset 0 -2px 0 var(--accent); }
 .toggle[aria-pressed="true"] { border-color: var(--accent); }
-.toggle[aria-pressed="true"] .box { box-shadow: 0 0 8px var(--glow); }
 .oitem[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 .otabs button[aria-selected="true"] { box-shadow: inset 0 -2px 0 var(--accent); }
-.stepper button[aria-current="step"], .flow button[aria-current="step"] { border-color: var(--accent); box-shadow: 0 0 10px var(--glow); }
-.stepper .num, .flow .num { border-radius: 0; }
-.dot, .showcase .dots i { border-radius: 0; }
+.stepper button[aria-current="step"], .flow button[aria-current="step"] { border-color: var(--accent); }
+.zlabel.is-selected { box-shadow: 0 0 0 1px var(--accent), 0 0 12px var(--glow); }
 
 /* スライダー：細い溝と四角いつまみ */
 input[type="range"] { -webkit-appearance: none; appearance: none; height: 18px; background: transparent; cursor: pointer; }
-input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: linear-gradient(90deg, var(--accent), var(--line)); }
+input[type="range"]::-webkit-slider-runnable-track { height: 2px; background: var(--line); }
 input[type="range"]::-moz-range-track { height: 2px; background: var(--line); }
 input[type="range"]::-moz-range-progress { height: 2px; background: var(--accent); }
-input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 16px; margin-top: -7px; background: var(--accent); border: 0; box-shadow: 0 0 8px var(--glow); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 16px; margin-top: -7px; background: var(--accent); border: 0; }
 input[type="range"]::-moz-range-thumb { width: 10px; height: 16px; background: var(--accent); border: 0; border-radius: 0; }
 
-/* グラフ：方眼を点線に、線は発光 */
+/* グラフ：方眼は点線 */
 .profile .grid { stroke-dasharray: 2 3; }
-.profile .line { filter: drop-shadow(0 0 3px var(--glow)); }
-.profile svg { background: var(--sunken); outline: 1px solid var(--line); }
 
-/* コードの欄は端末のように */
-.guide pre { border-left: 2px solid var(--accent); }
-
-/* 浮かぶ板・ダイアログ：影の代わりに線と光 */
-.tipcard, .tour-card, dialog { box-shadow: 0 0 0 1px var(--line), 0 0 24px var(--glow); }
+/* 浮かぶ板・ダイアログ：影の代わりに線 */
+.tipcard, .tour-card, dialog { box-shadow: 0 0 0 1px var(--line), 0 12px 32px oklch(0 0 0 / 0.25); }
 .welcome, .tour-card, .tipcard { border-radius: 2px; }
-.tour-spot { box-shadow: 0 0 0 1px var(--accent), 0 0 16px var(--glow), 0 0 0 9999px oklch(0.1 0.02 245 / 0.55); }
+
+/* 方位計：カメラの向き。回しても北を見失わない */
+.compass { right: 12px; bottom: 52px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px; pointer-events: none; }
+.compass span { font-size: 12px; color: var(--muted); }
+.compass .c-ring { fill: none; stroke: var(--line); stroke-width: 1; }
+.compass .c-tick { stroke: var(--muted); stroke-width: 1; }
+.compass .c-n { stroke: var(--danger); stroke-width: 2; }
+.compass .c-index { stroke: var(--accent); stroke-width: 2; }
+.compass .c-n-fill { fill: var(--danger); }
+.compass .c-s-fill { fill: var(--muted); }
+.compass .c-label { fill: var(--fg); font: 700 8px var(--mono); text-anchor: middle; }
+.is-showcase .compass { bottom: 12px; }
+@media (max-width: 900px) { .compass { bottom: 52px; transform: scale(0.85); transform-origin: bottom right; } }
 
 @media (prefers-reduced-motion: reduce) {
   .btn, .seg button, .toggle, .tabs a, .oitem, .link, .next { transition: none; }

@@ -18,6 +18,7 @@ import {
 import { useRecords } from "../react/useRecords";
 import { REC_ICON, RecordPanel } from "../ui/RecordEditor";
 import { AppHeader } from "../ui/AppHeader";
+import { Compass } from "../ui/Compass";
 import { Icon, type IconName } from "../ui/Icon";
 import { ProfileChart } from "../ui/ProfileChart";
 import type { useTheme } from "../ui/useTheme";
@@ -77,6 +78,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const [colorMode, setColorMode] = useState<"depth" | "need">("need");
   const [overlay, setOverlay] = useState(true);
   const [hover, setHover] = useState<PickResult | null>(null);
+  const [heading, setHeading] = useState(0);
   const [profile, setProfile] = useState<ProfilePoint[]>([]);
   const [failed, setFailed] = useState(false);
   const [unitPrice, setUnitPrice] = useState(6000);
@@ -123,6 +125,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     },
     onSelectZone: (id) => select({ type: "zone", id }),
     onTrack: setTrack,
+    onHeading: setHeading,
     onError: () => setFailed(true),
   }, labelRef);
 
@@ -400,6 +403,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
             )}
           </div>
           </div>
+          {!failed && <Compass heading={heading} />}
           <div className="glass readout" aria-live="polite">
             <Icon name="pin" />
             {hover ? (Number.isNaN(hover.depth) ? "陸" : <>水深 <b>{hover.depth.toFixed(1)}m</b>{hoverZone && <> ・{hoverZone.name}</>}</>) : "地形に重ねると水深を表示"}

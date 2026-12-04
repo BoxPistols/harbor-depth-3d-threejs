@@ -63,6 +63,8 @@ export const TERRAIN_LEGEND = { sea: SEA.map((c) => `#${c.getHexString()}`).reve
 export class UpliftScene {
   onPick: (p: UpliftPick | null) => void = () => {};
   onHover: (p: UpliftPick | null) => void = () => {};
+  onHeading: (deg: number) => void = () => {};
+  private heading = NaN;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -328,9 +330,16 @@ export class UpliftScene {
   private handleMove = (e: PointerEvent) => { if (!e.buttons) this.onHover(this.pick(e)); };
   private handleLeave = () => this.onHover(null);
 
+  /** 方位計のため、カメラの向きが1度以上変わったら知らせる（北＝-z を0、時計回り） */
+  private emitHeading() {
+    const deg = ((-THREE.MathUtils.radToDeg(this.controls.getAzimuthalAngle()) % 360) + 360) % 360;
+    if (Number.isNaN(this.heading) || Math.abs(deg - this.heading) >= 1) { this.heading = deg; this.onHeading(deg); }
+  }
+
   private frame(time: number) {
     if (this.disposed) return;
     this.controls.update();
+    this.emitHeading();
     if (!this.dirty || time - this.lastDraw < this.minFrameMs) return;
     this.lastDraw = time;
     this.dirty = false;

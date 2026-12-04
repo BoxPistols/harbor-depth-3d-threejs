@@ -80,6 +80,9 @@ export class SeabedScene {
   onHover: (p: PickResult | null) => void = () => {};
   /** 航跡の再生位置が変わったとき（再生中は約0.1秒ごと） */
   onTrack: (s: TrackState) => void = () => {};
+  /** カメラの向き（度。北＝-z を0、時計回り）が1度以上変わったとき */
+  onHeading: (deg: number) => void = () => {};
+  private heading = NaN;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -391,8 +394,15 @@ export class SeabedScene {
     this.onTrack({ t: this.track.t, playing: this.track.playing });
   }
 
+  /** 方位計のため、カメラの向きが1度以上変わったら知らせる（北＝-z を0、時計回り） */
+  private emitHeading() {
+    const deg = ((-THREE.MathUtils.radToDeg(this.controls.getAzimuthalAngle()) % 360) + 360) % 360;
+    if (Number.isNaN(this.heading) || Math.abs(deg - this.heading) >= 1) { this.heading = deg; this.onHeading(deg); }
+  }
+
   private frame(time?: number) {
     if (this.disposed) return;
+    this.emitHeading();
     const t0 = performance.now();
     if (this.minFrameMs && t0 - this.lastDraw < this.minFrameMs) return;
     this.lastDraw = t0;

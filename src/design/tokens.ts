@@ -13,7 +13,7 @@ export interface SemanticColor { fg: ThemePair; soft: ThemePair }
  * キーがそのまま CSS 変数の名前になる（bg → --bg）
  */
 export const base = {
-  // 研究室の計測端末（DESIGN.md）：ダークは黒に近い紺×シアン、ライトは計測紙×深い青緑
+  // 船の計器盤（DESIGN.md）：ダークは黒に近い紺×シアン、ライトは計測紙×深い青緑
   bg: { light: "oklch(0.968 0.006 230)", dark: "oklch(0.165 0.016 245)" },
   surface: { light: "oklch(0.993 0.003 230)", dark: "oklch(0.198 0.02 245)" },
   sunken: { light: "oklch(0.94 0.009 230)", dark: "oklch(0.135 0.014 245)" },
@@ -26,8 +26,6 @@ export const base = {
   "on-accent": { light: "oklch(0.99 0 0)", dark: "oklch(0.16 0.02 245)" },
   /** 選択中・再生中の外側の光（ダークだけ光る） */
   glow: { light: "oklch(0.5 0.12 222 / 0)", dark: "oklch(0.86 0.15 195 / 0.35)" },
-  /** 3Dの上の方眼 */
-  grid: { light: "oklch(0.45 0.1 225 / 0.07)", dark: "oklch(0.86 0.15 195 / 0.06)" },
   /** 断面の始点 */
   start: { light: "oklch(0.58 0.15 60)", dark: "oklch(0.85 0.15 85)" },
   chart: { light: "oklch(0.5 0.12 222)", dark: "oklch(0.86 0.15 195)" },
