@@ -7,7 +7,7 @@ Storybook はその置き場所であり、確認の場所でもある。
 
 | 層 | 今どこにあるか | 困りごと |
 |---|---|---|
-| 色のトークン（画面） | `src/styles.css` の CSS 変数（oklch） | ダークの値が `@media` と `[data-theme="dark"]` の2か所に重複 |
+| 色のトークン（画面） | `src/design/tokens.ts`（唯一の定義）から生成した `src/design/tokens.css` | 解消済み（手順2の前半）。ダークの値の重複は生成で出すだけになった |
 | 色（3D） | `scene/overlays.ts` の `STATUS_COLOR`・`SELECTED`・`BOAT`、`scene/SeabedScene.ts` の `NEED`・`GRAY`・`BG`、`scene/terrain.ts` の `STOPS` | 16進の直書き。画面の `--danger` などと**意味は同じなのに値が別管理**。「余裕あり」の `#7fb3cf` は `OpsPage.tsx` の凡例にも直書き |
 | 部品（画面） | `.btn`・`.seg`・`.toggle`・`.chip`・`.badge` などの CSS クラスと、`OpsPage.tsx` 内の `Kpi`・`ZoneDetail` など | ページの中にあり、単体で見たり試したりできない |
 | 部品（3D） | `SeabedScene` が地形・水面・区画・航跡・名札・断面線をまとめて持つ | 1つの部品だけを条件を変えて見る場所がない |
@@ -51,7 +51,7 @@ React からは `useSeabedScene` の境界を保ったまま組み合わせる�
 ## 3. 進め方
 
 1. **土台（このPR）**：Storybook を入れる。Foundations（色・水深の段階・アイコン、画面と3Dの色の並べ比べ）、2D 部品（RecordEditor・ProfileChart・HelpTip・Welcome・HelpDrawer・Tour）、3D（SeabedScene を Controls で操作）のストーリーを置く
-2. **トークンの一本化**：`src/design/tokens.ts` を作り、`styles.css` と `scene/*` の直書きを置き換える。並べ比べのストーリーで差が無くなることを確かめる
+2. **トークンの一本化**（画面の CSS 変数は移行済み。値を変えたら `UPDATE_TOKENS=1 npm test` で `tokens.css` を作り直す）：`src/design/tokens.ts` を作り、`styles.css` と `scene/*` の直書きを置き換える。並べ比べのストーリーで差が無くなることを確かめる
 3. **部品の切り出し**：`OpsPage.tsx` 内の `Kpi`・`ZoneDetail`・`BoatDetail`・`Overview` と、`.btn`・`.seg` などを React 部品にする
 4. **3D 部品の分割**：`SeabedScene` から ZoneOverlay・BoatTrack・SectionLine を分け、それぞれのストーリーを作る
 5. **見た目の回帰テスト**：ストーリーの撮影を CI に入れる
