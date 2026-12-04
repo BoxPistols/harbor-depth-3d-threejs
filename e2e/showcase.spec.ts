@@ -43,6 +43,20 @@ test("展示会モード：見どころの説明が順に替わり、画面に�
   await expect(u.view.getByRole("button", { name: "現在" })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("展示会モード：区画を選んだ場面で終えても、全体の表示に戻る", async ({ page }) => {
+  const u = ui(page);
+  await page.goto("/");
+  await waitForScene(page);
+  await u.view.getByRole("button", { name: "展示会モード" }).click();
+  const show = page.getByRole("status", { name: "展示会モード" });
+  // 3つ目の場面で、いちばん急ぐ区画を選ぶ
+  await expect(show).toContainText("必要水深を下回る場所を、自動で判定。", { timeout: 40_000 });
+  await expect(u.heading()).toHaveText("東側の通り道");
+  await page.keyboard.press("Escape");
+  await expect(show).toBeHidden();
+  await expect(u.heading()).toHaveText("港の全体");
+});
+
 test.describe("ブース用の画面（#/showcase）", () => {
   test.use({ firstVisit: true });
   test("初回の案内を出さず、開くとすぐ展示会モードになる", async ({ page }) => {

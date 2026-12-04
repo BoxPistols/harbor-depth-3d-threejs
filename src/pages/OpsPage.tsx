@@ -205,6 +205,9 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       const sc = sceneRef.current;
       sc?.setAutoRotate(false);
       sc?.setTrackProgress(1);
+      // どの場面で終えても、全体の表示から操作を始められるようにする（区画を選んだ場面や水中の場面で終えた場合も）
+      sc?.resetCamera();
+      setSel(null);
       setYears(0);
       setOverlay(true);
       setColorMode(roleRef.current === "fisher" ? "depth" : "need");
