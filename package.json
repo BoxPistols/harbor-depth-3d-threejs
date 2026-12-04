@@ -10,10 +10,10 @@
     "preview": "vite preview",
     "check": "tsc -b",
     "test": "vitest run",
-    "e2e": "playwright test --trace off --project=desktop --project=mobile",
+    "e2e": "playwright test --trace off",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build -o storybook-static",
-    "e2e:storybook": "npm run build-storybook && playwright test --trace off --project=storybook"
+    "e2e:storybook": "npm run build-storybook && STORYBOOK=1 playwright test --trace off"
   },
   "license": "MIT",
   "dependencies": {
