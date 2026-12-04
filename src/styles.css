@@ -411,3 +411,19 @@ dialog::backdrop { background: oklch(0.2 0 0 / 0.45); }
   .player input { width: 72px; }
   .showcase .cap { font-size: 17px; }
 }
+
+/* 地震の隆起（#/noto） */
+.legend .ramp.short { width: 64px; }
+.legend .chip, .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.swatch { margin-right: 4px; vertical-align: -1px; }
+.row .grow { flex: 1; min-width: 160px; }
+.profile .before { stroke: var(--muted); stroke-dasharray: 4 3; stroke-width: 1.5; }
+.profile .sealevel { stroke: #3d8fbf; stroke-width: 1.5; }
+.file-btn { position: relative; align-self: flex-start; cursor: pointer; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-btn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.sources, .card > .points { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.sources a { color: var(--accent); }
+.faults th:nth-child(n+2), .faults td:nth-child(n+2) { text-align: right; }
+.stats:has(> div:nth-child(2):last-child) { grid-template-columns: repeat(2, 1fr); }
+.stats.two { grid-template-columns: repeat(2, 1fr); }
