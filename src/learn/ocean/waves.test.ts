@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { WAVES, finiteSlope, gerstner, gerstnerNormalByCross, normalFromSlope, sineHeight, sineSlope } from "./waves";
 
-const angle = (a: number[], b: number[]) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180 / Math.PI;
+const angle = (a: number[], b: number[]) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180 / Math.PI;
 const points = [[0, 0], [1.3, -2.1], [-3.7, 0.4], [2.2, 4.8]] as const;
 
 describe("sin波の法線（段階4）", () => {
@@ -24,6 +24,10 @@ describe("sin波の法線（段階4）", () => {
     expect(worst(0.01)).toBeLessThan(0.1); // 0.1度未満
     expect(worst(0.5)).toBeGreaterThan(1); // 1度を超えてずれる
   });
+});
+
+it("波の向きに (0, 0) を渡すと、NaN を広げずに止まる", () => {
+  expect(() => sineHeight([{ dir: [0, 0], wavelength: 2, amp: 0.1 }], 0, 0, 0)).toThrow();
 });
 
 describe("Gerstner波の法線（段階6）", () => {

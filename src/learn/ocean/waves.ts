@@ -13,7 +13,12 @@ export const WAVES: Wave[] = [
 const TAU = Math.PI * 2;
 const GRAVITY = 9.8;
 const omega = (k: number) => Math.sqrt(GRAVITY * k);
-const unit = ([x, z]: [number, number]): [number, number] => { const l = Math.hypot(x, z); return [x / l, z / l]; };
+const unit = ([x, z]: [number, number]): [number, number] => {
+  const l = Math.hypot(x, z);
+  // 向きが (0, 0) だと NaN が広がって何も描けなくなるので、ここで止める
+  if (l === 0) throw new Error("波の向き dir に (0, 0) は使えません");
+  return [x / l, z / l];
+};
 
 export function sineHeight(waves: Wave[], x: number, z: number, t: number) {
   let h = 0;

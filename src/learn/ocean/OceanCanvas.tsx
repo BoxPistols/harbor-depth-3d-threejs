@@ -92,8 +92,10 @@ export function OceanCanvas({ step, values, wireframe = false, height = 480 }: P
       if (u && typeof values[key] === "number") u.value = values[key];
     }
     live.material.wireframe = wireframe;
-    live.scene.background = new THREE.Color(step.background?.(values) ?? 0x0e1a24);
-  });
+    const bg = step.background?.(values) ?? 0x0e1a24;
+    if (live.scene.background instanceof THREE.Color) live.scene.background.set(bg);
+    else live.scene.background = new THREE.Color(bg);
+  }, [step, values, wireframe]);
 
   return (
     <section className="view" style={{ position: "relative", height }} aria-label={`海のシェーダー：${step.name}`}>
