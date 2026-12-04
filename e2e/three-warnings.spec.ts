@@ -27,11 +27,19 @@ test("影と水面を描く技術ガイドの章でも Three.js の警告が出�
   await page.goto("/#/guide");
   await expect(page.locator(".view canvas")).toBeVisible();
   const card = page.locator("aside.panel .card.guide");
-  // 「陰影と影」（影あり）→「水面（GLSL）」（影と水面あり）まで進める
-  for (const title of ["高さを強調する", "水深を色にする", "陰影と影", "水面（GLSL）"]) {
+  // 「陰影と影」（影あり）→「水面（GLSL）」→「水中の表現」（漂う粒・光の筋のシェーダー）まで進める
+  for (const title of ["高さを強調する", "水深を色にする", "陰影と影", "水面（GLSL）", "水中の表現"]) {
     await card.getByRole("button", { name: "次へ" }).click();
     await expect(card.getByRole("heading", { level: 2 })).toHaveText(title);
   }
   await page.waitForTimeout(1000);
   expect(warnings, "THREE.Clock や PCFSoftShadowMap などの警告が出ていないこと").toEqual([]);
+});
+
+test("展示会モード（水中の質感・航跡の再生・自動の回転）でも Three.js の警告が出ない", async ({ page }) => {
+  const warnings = collectThreeWarnings(page);
+  await page.goto("/#/showcase");
+  await waitForScene(page);
+  await page.waitForTimeout(1500);
+  expect(warnings).toEqual([]);
 });

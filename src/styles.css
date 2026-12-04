@@ -277,6 +277,27 @@ a.btn { text-decoration: none; color: inherit; }
 .legend2 .boat-swatch { height: 3px; width: 16px; background: #7cc35a; border-radius: 2px; }
 .when { right: 12px; bottom: 12px; display: flex; gap: 6px; align-items: center; }
 
+/* 航跡の再生：ボタンとつまみ */
+.player { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 6px; padding: 0 10px 0 0; background: var(--glass); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.player button { display: inline-flex; align-items: center; gap: 6px; border: 0; border-right: 1px solid var(--line); background: none; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+.player button[aria-pressed="true"] { background: var(--accent-soft); font-weight: 600; }
+.player input { width: 110px; accent-color: var(--accent); }
+
+/* 展示会モード：大きな見出しを3Dの下に重ねる。読み上げにも場面の切り替わりを伝える */
+.showcase {
+  left: 50%; bottom: 20px; transform: translateX(-50%); width: min(640px, calc(100% - 24px));
+  padding: 14px 20px; text-align: center; display: flex; flex-direction: column; gap: 4px; pointer-events: none;
+}
+.showcase .cap { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.4; }
+.showcase .csub { margin: 0; font-size: 13px; color: var(--muted); }
+.showcase .chint { margin: 4px 0 0; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.showcase .dots { display: inline-flex; gap: 4px; }
+.showcase .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
+.showcase .dots i.on { background: var(--accent); }
+.is-showcase .readout { display: none; }
+.vtools { display: inline-flex; gap: 6px; margin-left: auto; }
+.vtools .icon-btn { margin-left: 0; }
+
 .detail { overflow: auto; border-left: 1px solid var(--line); background: var(--bg); }
 .dcard { display: flex; flex-direction: column; gap: 14px; padding: 16px; }
 .dcard h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; margin: 0; }
@@ -455,4 +476,6 @@ dialog::backdrop { background: oklch(0.2 0 0 / 0.45); }
   .seg button span { display: none; }
   .stepper .lbl { display: none; }
   .hint { display: none; }
+  .player input { width: 72px; }
+  .showcase .cap { font-size: 17px; }
 }

@@ -28,7 +28,7 @@ export interface GuideStep {
 
 const BASE: Display = {
   resolution: 128, exag: 6, shadows: false, wireframe: false, water: false,
-  caustics: false, dim: false, colored: false,
+  caustics: false, dim: false, colored: false, snow: false, rays: false,
 };
 const HIGH: Vec3 = [6, 7, -9];
 const CENTER: Vec3 = [0, -0.8, 0];
@@ -105,10 +105,10 @@ vec3 col = mix(deep, sky, fresnel);`,
   },
   {
     id: "under", title: "水中の表現",
-    body: "標準の材質の計算の最後に処理を差し込み、水中の光の揺らぎと、深いほど暗く青くなる効果を足します。物理的に正確な再現ではなく、深さを読みやすくするための表現です。",
-    points: ["onBeforeCompileで、標準マテリアルのシェーダーの一部を差し替える", "光・影の計算は標準のものを使えるので、全部書くより壊れにくい", "Three.jsの更新でシェーダーの中身が変わることがあるので、差し込む位置はテストで確かめる"],
-    where: "海底の地形。深いところほど暗く見えるので、色だけでなく明るさでも深さが分かります。",
-    tryIt: "「光の揺らぎ」「深さで暗く」を切り替えてください。カメラを水面の下に入れると霧がかかります。",
+    body: "標準の材質の計算の最後に処理を差し込み、水中の光の揺らぎと、深いほど色が抜ける効果を足します。さらに、漂う粒（マリンスノー）と差し込む光の筋で、水の中にいる感じを出します。物理的に正確な再現ではなく、深さを読みやすくするための演出です。",
+    points: ["onBeforeCompileで標準マテリアルに差し込む。水は赤い光ほど早く吸うので、深いほど赤→緑→青の順に抜く", "粒の位置は時間からGPUで計算する（CPUで1,600個を毎フレーム動かさない）", "光の筋はカメラの方へ向ける縦長の四角を加算合成で重ねる。計測の章で負荷を確かめられる"],
+    where: "業務の画面の「展示会モード」で、水中から航路を見せる場面に使っています。",
+    tryIt: "「光の揺らぎ」「深さで暗く」「漂う粒」「光の筋」を切り替えてください。カメラを水面の下に入れると、霧がかかり、粒と筋が濃くなります。",
     file: "src/scene/water.ts",
     code: `material.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace(
@@ -116,9 +116,13 @@ vec3 col = mix(deep, sky, fresnel);`,
     \`#include <dithering_fragment>
      float d = clamp(vWorld.y / uMaxY, 0.0, 1.0); // 深さ 0〜1
      gl_FragColor.rgb += caustics * (1.0 - d);
-     gl_FragColor.rgb = mix(gl_FragColor.rgb, deepColor, d * 0.45);\`);
-};`,
-    display: { ...BASE, colored: true, shadows: true, water: true, caustics: true, dim: true }, view: { position: [2.5, 0.5, -4.5], target: [0, -1.3, 0.5] },
+     gl_FragColor.rgb *= exp(-vec3(2.2, 0.9, 0.55) * d); // 赤から先に吸う
+     gl_FragColor.rgb = mix(gl_FragColor.rgb, deepColor, d * 0.35);\`);
+};
+// 漂う粒：位相（0〜1）を時間で進め、水面〜底の高さに直す
+float fall = fract(phase + uTime * speed);
+p.y = mix(-0.03, uMaxY, fall);`,
+    display: { ...BASE, colored: true, shadows: true, water: true, caustics: true, dim: true, snow: true, rays: true }, view: { position: [2.5, 0.5, -4.5], target: [0, -1.3, 0.5] },
   },
   {
     id: "pick", title: "地点の水深と断面",
