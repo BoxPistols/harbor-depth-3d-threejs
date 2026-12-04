@@ -1,0 +1,96 @@
+// はじめての人への案内：初回の案内・立場ごとのツアー・使い方の引き出し
+import { test, expect, ui } from "./fixtures";
+
+test.describe("初回の案内", () => {
+  test.use({ firstVisit: true });
+
+  test("初めて開くと案内が出て、「案内なしで触る」で閉じ、次からは出ない", async ({ page }) => {
+    await page.goto("/");
+    const dialog = page.getByRole("dialog", { name: "港の水深管理" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "案内なしで触る" }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.reload();
+    await expect(ui(page).heading()).toHaveText("港の全体");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("Escでも閉じられる", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("dialog", { name: "港の水深管理" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("立場を選ぶと、その立場のツアーが始まる", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("dialog", { name: "港の水深管理" }).getByRole("button", { name: /データ収集/ }).click();
+    const tour = page.getByRole("dialog", { name: "協力漁船の一覧" });
+    await expect(tour).toBeVisible();
+    await expect(ui(page).role("データ収集")).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+test.describe("立場ごとのツアーを最後まで進める", () => {
+  const tours = [
+    { role: "漁港の管理者", titles: ["区画の一覧", "3Dの地図", "色の意味", "区画の詳細", "見積もり", "次にできること", "業務の流れ", "立場の切り替え"], selects: { 4: "東側の通り道" } },
+    { role: "データ収集", titles: ["協力漁船の一覧", "航跡と区画", "漁船の詳細", "データが古い区画", "再測深を頼む", "業務の流れ"], selects: { 3: "大漁丸", 4: "西岸壁の前" } },
+    { role: "漁業者", titles: ["区画と漁場", "3Dの地図", "漁場の断面", "操業メモを残す"], selects: { 3: "沖の漁場" } },
+  ] as const;
+  for (const t of tours) {
+    test(t.role, async ({ page }) => {
+      await page.goto("/");
+      await page.getByRole("button", { name: "使い方" }).click();
+      await page.getByRole("dialog", { name: "使い方" }).getByRole("button", { name: new RegExp(t.role) }).click();
+      const n = t.titles.length;
+      for (let i = 0; i < n; i++) {
+        const tour = page.getByRole("dialog", { name: t.titles[i] });
+        await expect(tour).toBeVisible();
+        await expect(tour.locator(".tour-count")).toHaveText(`${i + 1} / ${n}`);
+        // 説明の対象が照らされている
+        await expect(page.locator(".tour-spot")).toBeVisible();
+        const sel = (t.selects as Record<number, string>)[i + 1];
+        if (sel) await expect(ui(page).heading()).toHaveText(sel);
+        if (i < n - 1) await tour.getByRole("button", { name: "次へ" }).click();
+        else await tour.getByRole("button", { name: "自分で触ってみる" }).click();
+      }
+      await expect(page.locator(".tour")).toHaveCount(0);
+    });
+  }
+
+  test("矢印キーで進み・戻り、Escで終わる", async ({ page }) => {
+    await page.goto("/");
+    await ui(page).detail.getByRole("button", { name: /はじめての方へ/ }).click();
+    await expect(page.getByRole("dialog", { name: "区画の一覧" })).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("dialog", { name: "3Dの地図" })).toBeVisible();
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByRole("dialog", { name: "区画の一覧" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".tour")).toHaveCount(0);
+  });
+
+  test("×ボタンでも終われる", async ({ page }) => {
+    await page.goto("/");
+    await ui(page).detail.getByRole("button", { name: /はじめての方へ/ }).click();
+    await page.getByRole("button", { name: "ツアーを終える" }).click();
+    await expect(page.locator(".tour")).toHaveCount(0);
+  });
+});
+
+test.describe("使い方", () => {
+  for (const path of ["/", "/#/guide"]) {
+    test(`${path === "/" ? "業務の画面" : "技術ガイド"}：開いて閉じる`, async ({ page }) => {
+      await page.goto(path);
+      await page.getByRole("button", { name: "使い方" }).click();
+      const drawer = page.getByRole("dialog", { name: "使い方" });
+      await expect(drawer).toBeVisible();
+      await expect(drawer).toContainText("必要水深");
+      await drawer.getByRole("button", { name: "閉じる" }).click();
+      await expect(drawer).toHaveCount(0);
+      await page.getByRole("button", { name: "使い方" }).click();
+      await page.keyboard.press("Escape");
+      await expect(drawer).toHaveCount(0);
+    });
+  }
+});

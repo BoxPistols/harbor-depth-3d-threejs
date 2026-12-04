@@ -1,0 +1,28 @@
+// 表示テーマ：自動・ライト・ダーク。選んだものは再読み込みしても残る
+import { test, expect } from "./fixtures";
+
+for (const path of ["/", "/#/guide"]) {
+  test(`${path === "/" ? "業務の画面" : "技術ガイド"}：テーマを切り替え、残る`, async ({ page }) => {
+    await page.goto(path);
+    const html = page.locator("html");
+    const seg = page.getByRole("group", { name: "表示テーマ" });
+    await expect(html).not.toHaveAttribute("data-theme", /./);
+    await seg.getByRole("button", { name: "ダーク" }).click();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    await expect(seg.getByRole("button", { name: "ダーク" })).toHaveAttribute("aria-pressed", "true");
+    await page.reload();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    await seg.getByRole("button", { name: "ライト" }).click();
+    await expect(html).toHaveAttribute("data-theme", "light");
+    await seg.getByRole("button", { name: "自動" }).click();
+    await expect(html).not.toHaveAttribute("data-theme", /./);
+  });
+}
+
+test("OSがダークなら自動でダークの色になる", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(bg);
+});
