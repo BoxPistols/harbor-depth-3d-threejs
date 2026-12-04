@@ -1,0 +1,37 @@
+// Three.js の非推奨・廃止の警告（console.warning）が出ないこと
+// fixtures は console.error だけを見ているので、ここでは warning も集めて確かめる
+import { test, expect, waitForScene } from "./fixtures";
+import type { Page } from "@playwright/test";
+
+/** Three.js が出す警告（"THREE." で始まる）だけを集める。ソフトウェア描画の GL の報告は対象外 */
+function collectThreeWarnings(page: Page) {
+  const warnings: string[] = [];
+  page.on("console", (m) => {
+    if ((m.type() === "warning" || m.type() === "error") && m.text().startsWith("THREE.")) warnings.push(m.text());
+  });
+  return warnings;
+}
+
+test.beforeEach(() => { test.slow(); });
+
+test("業務の画面の3Dを開いても Three.js の警告が出ない", async ({ page }) => {
+  const warnings = collectThreeWarnings(page);
+  await page.goto("/");
+  await waitForScene(page);
+  await page.waitForTimeout(1000); // 数フレーム描かせる
+  expect(warnings, "THREE.Clock や PCFSoftShadowMap などの警告が出ていないこと").toEqual([]);
+});
+
+test("影と水面を描く技術ガイドの章でも Three.js の警告が出ない", async ({ page }) => {
+  const warnings = collectThreeWarnings(page);
+  await page.goto("/#/guide");
+  await expect(page.locator(".view canvas")).toBeVisible();
+  const card = page.locator("aside.panel .card.guide");
+  // 「陰影と影」（影あり）→「水面（GLSL）」（影と水面あり）まで進める
+  for (const title of ["高さを強調する", "水深を色にする", "陰影と影", "水面（GLSL）"]) {
+    await card.getByRole("button", { name: "次へ" }).click();
+    await expect(card.getByRole("heading", { level: 2 })).toHaveText(title);
+  }
+  await page.waitForTimeout(1000);
+  expect(warnings, "THREE.Clock や PCFSoftShadowMap などの警告が出ていないこと").toEqual([]);
+});
