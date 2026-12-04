@@ -85,7 +85,8 @@ export class SeabedScene {
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
   private resizeObserver: ResizeObserver;
-  private clock = new THREE.Clock();
+  /** 水面と光の模様を動かす時刻。Timer は毎フレーム update() を呼んで進める（THREE.Clock の後継） */
+  private timer = new THREE.Timer();
   private frames = 0;
   private acc = 0;
   private last = performance.now();
@@ -105,7 +106,8 @@ export class SeabedScene {
     // WebGLが使えない環境では、ここで例外になる。呼ぶ側（hook）で受けて代わりの表示にする
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // r187 で PCFSoftShadowMap は廃止。PCFShadowMap が縁をやわらかく描く方式になったので、見た目はほぼ同じ
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.camera.position.copy(HOME);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -144,7 +146,9 @@ export class SeabedScene {
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     this.resize();
-    this.renderer.setAnimationLoop(() => this.frame());
+    // 別のタブに切り替えている間は時刻を進めず、戻ったときに水面が飛ばないようにする
+    this.timer.connect(document);
+    this.renderer.setAnimationLoop((time) => this.frame(time));
   }
 
   /** Reactの状態が変わったときに呼ぶ。形が変わる値だけ作り直し、それ以外は値を差し替える */
@@ -216,6 +220,7 @@ export class SeabedScene {
   dispose() {
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
+    this.timer.dispose();
     this.resizeObserver.disconnect();
     this.controls.dispose();
     const c = this.canvas;
@@ -317,10 +322,11 @@ export class SeabedScene {
     if (root !== this.scene) root.clear();
   }
 
-  private frame() {
+  private frame(time?: number) {
     if (this.disposed) return;
     const t0 = performance.now();
-    this.uniforms.uTime.value = this.clock.getElapsedTime();
+    this.timer.update(time);
+    this.uniforms.uTime.value = this.timer.getElapsed();
     if (this.tween) {
       const tw = this.tween, k = Math.min(1, (performance.now() - tw.start) / tw.ms);
       const e = 1 - (1 - k) ** 3; // 終わりに向けてゆっくり
