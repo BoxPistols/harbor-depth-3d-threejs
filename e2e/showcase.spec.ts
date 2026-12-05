@@ -32,9 +32,9 @@ test("展示会モード：見どころの説明が順に替わり、画面に�
   await waitForScene(page);
   await u.view.getByRole("button", { name: "展示会モード" }).click();
   const show = page.getByRole("status", { name: "展示会モード" });
-  await expect(show).toContainText("見えない海の底を、3Dで。");
+  await expect(show).toContainText("港の海底地形");
   // 次の場面（漁船の航跡の再生）へ自動で進む
-  await expect(show).toContainText("漁船の魚探が、毎日の測量船になる。", { timeout: 20_000 });
+  await expect(show).toContainText("協力漁船の航跡", { timeout: 20_000 });
   await expect(u.view.getByRole("group", { name: "航跡の再生" }).getByRole("button")).toHaveAttribute("aria-pressed", "true");
   // 画面に触れたら終わり、ふだんの表示（必要水深との差・現在）に戻る
   await page.mouse.click(700, 500);
@@ -50,7 +50,7 @@ test("展示会モード：区画を選んだ場面で終えても、全体の�
   await u.view.getByRole("button", { name: "展示会モード" }).click();
   const show = page.getByRole("status", { name: "展示会モード" });
   // 3つ目の場面で、いちばん急ぐ区画を選ぶ
-  await expect(show).toContainText("必要水深を下回る場所を、自動で判定。", { timeout: 40_000 });
+  await expect(show).toContainText("必要水深との差", { timeout: 40_000 });
   await expect(u.heading()).toHaveText("東側の通り道");
   await page.keyboard.press("Escape");
   await expect(show).toBeHidden();
@@ -62,7 +62,7 @@ test.describe("ブース用の画面（#/showcase）", () => {
   test("初回の案内を出さず、開くとすぐ展示会モードになる", async ({ page }) => {
     await page.goto("/#/showcase");
     await waitForScene(page);
-    await expect(page.getByRole("status", { name: "展示会モード" })).toContainText("見えない海の底を、3Dで。");
+    await expect(page.getByRole("status", { name: "展示会モード" })).toContainText("港の海底地形");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 });

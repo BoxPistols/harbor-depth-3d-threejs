@@ -6,6 +6,7 @@ import type { PickResult, SeabedOptions, SeabedStats } from "../scene/SeabedScen
 import type { ProfilePoint } from "../scene/depth";
 import { LEGEND } from "../scene/terrain";
 import { describeEnv, rowsToMarkdown, toRow, type MeasureRow } from "../lib/measure";
+import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { ProfileChart } from "../ui/ProfileChart";
 import type { useTheme } from "../ui/useTheme";
@@ -38,6 +39,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   const [stats, setStats] = useState<SeabedStats | null>(null);
   const [hover, setHover] = useState<PickResult | null>(null);
+  const [heading, setHeading] = useState(0);
   const [points, setPoints] = useState<{ a: Point | null; b: Point | null }>({ a: null, b: null });
   const [profile, setProfile] = useState<ProfilePoint[]>([]);
   const [rows, setRows] = useState<MeasureRow[]>([]);
@@ -51,6 +53,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const labelRef = useRef<HTMLDivElement>(null);
   const sceneRef = useSeabedScene(canvasRef, options, {
     onStats: setStats,
+    onHeading: setHeading,
     onHover: setHover,
     // 1回目で始点、2回目で終点、3回目で始点からやり直す
     onPick: (p) => {
@@ -133,6 +136,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <span className="ramp" style={{ background: `linear-gradient(90deg, ${LEGEND.join(",")})` }} />
             <span>26m</span>
           </div>
+          {!failed && <Compass heading={heading} />}
           <div className="glass readout" aria-live="polite">
             <Icon name="pin" />
             {hover ? (Number.isNaN(hover.depth) ? "陸" : <>水深 <b>{hover.depth.toFixed(1)}m</b></>) : "地形に重ねると水深を表示"}

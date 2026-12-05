@@ -1,4 +1,5 @@
 // いつでも開ける使い方。画面の見かた・色の意味・操作・用語・この試作について
+import type { Page } from "../AppHeader";
 import { useEffect, useRef } from "react";
 import { Icon, type IconName } from "../Icon";
 import { TERMS } from "./glossary";
@@ -21,7 +22,7 @@ const OPS: [string, string][] = [
   ["⌘／Ctrl＋Enter", "記録を保存（Enterは日本語の変換の確定に使うため）"],
 ];
 
-export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onTour?: (r: RoleId) => void; page: "ops" | "guide" }) {
+export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onTour?: (r: RoleId) => void; page: Page }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
