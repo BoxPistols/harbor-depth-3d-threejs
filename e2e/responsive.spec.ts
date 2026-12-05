@@ -20,3 +20,11 @@ test("技術ガイド：横にはみ出さず、章を進められる", async ({
   await page.locator("aside.panel").getByRole("button", { name: "次へ" }).click();
   await expect(page.locator(".card.guide h2")).toHaveText("高さを強調する");
 });
+
+test("地震の隆起：横にはみ出さず、地震前に戻せる", async ({ page }) => {
+  await page.goto("/#/noto");
+  await expect(page.locator("aside.panel .stats dd").first()).toHaveText(/m$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.getByRole("slider", { name: "地震前から地震後までの変化" }).fill("0");
+  await expect(page.locator("aside.panel output").first()).toHaveText("地震前");
+});

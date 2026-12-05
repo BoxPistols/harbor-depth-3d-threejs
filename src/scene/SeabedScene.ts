@@ -67,7 +67,8 @@ export interface PickResult {
   depth: number;
 }
 
-const BG = { light: 0xdfe4e6, dark: 0x2b2c27 };
+/** 背景：計測端末の地（DESIGN.md の6）。ダークは黒に近い紺、ライトは明るい灰青 */
+const BG = { light: 0xdde4ea, dark: 0x070c13 };
 /** 航跡を最初から最後まで再生する秒数 */
 const TRACK_SECONDS = 14;
 const HOME = new THREE.Vector3(6, 7, -9);
@@ -79,6 +80,9 @@ export class SeabedScene {
   onHover: (p: PickResult | null) => void = () => {};
   /** 航跡の再生位置が変わったとき（再生中は約0.1秒ごと） */
   onTrack: (s: TrackState) => void = () => {};
+  /** カメラの向き（度。北＝-z を0、時計回り）が1度以上変わったとき */
+  onHeading: (deg: number) => void = () => {};
+  private heading = NaN;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -94,6 +98,8 @@ export class SeabedScene {
   private track: TrackState & { notified: number } = { t: 1, playing: false, notified: 0 };
   private fog = new THREE.FogExp2(0x0b4f5f, 0.3);
   private section = new THREE.Group();
+  /** 海底の下の方眼（座標系があることを示す。DESIGN.md の6） */
+  private floorGrid = new THREE.GridHelper(30, 60, 0x2fd3e6, 0x2fd3e6);
   private depth: Float32Array = new Float32Array(0);
   private opts: SeabedOptions;
   private raycaster = new THREE.Raycaster();
@@ -151,7 +157,11 @@ export class SeabedScene {
       const { gx, gz } = worldToGrid(x, z, 64);
       return depthAt(mask, 64, gx, gz) > 5;
     });
-    this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group);
+    const gm = this.floorGrid.material as THREE.LineBasicMaterial;
+    gm.transparent = true;
+    gm.opacity = 0.16;
+    gm.depthWrite = false;
+    this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group, this.floorGrid);
     if (labelHost) {
       this.labelRenderer = new CSS2DRenderer();
       Object.assign(this.labelRenderer.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
@@ -303,6 +313,7 @@ export class SeabedScene {
     this.terrain.castShadow = this.terrain.receiveShadow = true;
     this.scene.add(this.terrain);
     this.uniforms.uMaxY.value = heightOf(MAX_DEPTH, this.opts.exag);
+    this.floorGrid.position.y = heightOf(MAX_DEPTH, this.opts.exag) - 0.15;
   }
 
   private applyAll(prev?: SeabedOptions) {
@@ -383,8 +394,15 @@ export class SeabedScene {
     this.onTrack({ t: this.track.t, playing: this.track.playing });
   }
 
+  /** 方位計のため、カメラの向きが1度以上変わったら知らせる（北＝-z を0、時計回り） */
+  private emitHeading() {
+    const deg = ((-THREE.MathUtils.radToDeg(this.controls.getAzimuthalAngle()) % 360) + 360) % 360;
+    if (Number.isNaN(this.heading) || Math.abs(deg - this.heading) >= 1) { this.heading = deg; this.onHeading(deg); }
+  }
+
   private frame(time?: number) {
     if (this.disposed) return;
+    this.emitHeading();
     const t0 = performance.now();
     if (this.minFrameMs && t0 - this.lastDraw < this.minFrameMs) return;
     this.lastDraw = t0;
