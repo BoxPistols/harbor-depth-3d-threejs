@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { METERS_PER_UNIT, SIZE, depthAt, gridToWorld, heightOf, worldToGrid } from "./depth";
 import { depthColor } from "./terrain";
 import type { Boat } from "../domain/boats";
+import { mark, scene } from "../design/tokens";
+import { themeColor } from "../design/three";
 
 /** マルチビーム測深機の片側の振り角（度）。届く幅は水深×tan(角度)×2になる */
 export const SWATH_HALF_ANGLE = 60;
@@ -12,8 +14,8 @@ export const SWATH_HALF_ANGLE = 60;
 export const SURVEY_SPACING = 0.2;
 /** 点で描く格子の細かさ。業務の地形（256）より粗くして、点の並びが見えるようにする */
 const POINT_N = 160;
-const ACCENT = "#37c2e3";
-const BOAT = "#7cc35a";
+const ACCENT = mark.selected.light;
+const BOAT = mark.boat.light;
 
 /** 水深d（m）の海底に音波が届く幅の半分（3Dの単位） */
 export function halfSwath(d: number): number {
@@ -146,7 +148,7 @@ export class ArtLayer {
    */
   setMode(mode: ArtMode, depth: Float32Array, n: number, exag: number, boats: Boat[], dark: boolean) {
     this.mode = mode;
-    this.coast.material.color.set(dark ? "#9fb8c4" : "#4a5d68");
+    themeColor(scene.artCoast, dark, this.coast.material.color);
     this.group.visible = mode !== "none";
     if (mode === "none") return;
     if (!this.builtFor || this.builtFor.depth !== depth || this.builtFor.exag !== exag) {
