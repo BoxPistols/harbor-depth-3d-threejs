@@ -58,7 +58,6 @@ test("展示会モード：区画を選んだ場面で終えても、全体の�
 });
 
 test.describe("ブース用の画面（#/showcase）", () => {
-  test.use({ firstVisit: true });
   test("初回の案内を出さず、開くとすぐ展示会モードになる", async ({ page }) => {
     await page.goto("/#/showcase");
     await waitForScene(page);

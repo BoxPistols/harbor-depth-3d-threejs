@@ -15,7 +15,8 @@ import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { STEPS } from "../ui/guide";
 import { ZONES, zoneStats } from "../domain/zones";
 import { BOATS } from "../domain/boats";
-import { makeHarborDepth } from "../scene/depth";
+import { METERS_PER_UNIT, SIZE, makeHarborDepth } from "../scene/depth";
+import { StatusBar } from "../ui/StatusBar";
 
 const RESOLUTIONS = [128, 256, 512] as const;
 
@@ -143,7 +144,6 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           </div>
           <p className="glass hint">ドラッグで回転・ホイールで拡大・クリック2回で断面</p>
           <p className="glass exag">高さは{exag}倍に強調して表示</p>
-          <p className="glass note-badge">架空の漁港・モックデータによる個人開発の試作</p>
         </section>
 
         <aside className="panel">
@@ -249,6 +249,14 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           )}
         </aside>
       </main>
+      <StatusBar
+        items={[
+          { k: "格子", v: `${resolution}×${resolution}・${((SIZE * METERS_PER_UNIT) / (resolution - 1)).toFixed(1)} m` },
+          { k: "範囲", v: `${(SIZE * METERS_PER_UNIT / 1000).toFixed(1)} × ${(SIZE * METERS_PER_UNIT / 1000).toFixed(1)} km` },
+          { k: "高さの強調", v: `${exag}倍` },
+        ]}
+        note="港・数値はすべて架空のモックデータ（個人の試作）"
+      />
       {help && <HelpDrawer page="guide" onClose={() => setHelp(false)} />}
     </div>
   );

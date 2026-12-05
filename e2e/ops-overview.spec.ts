@@ -84,7 +84,7 @@ test.describe("3Dの表示", () => {
     const when = page.getByRole("group", { name: "いつの見込みか" });
     await when.getByRole("button", { name: "3年後" }).click();
     await expect(when.getByRole("button", { name: "3年後" })).toHaveAttribute("aria-pressed", "true");
-    await expect(u.view.getByText("3年後の見込み（堆積の速さはモック）")).toBeVisible();
+    await expect(u.view.getByText("3年後の見込み", { exact: true })).toBeVisible();
     await when.getByRole("button", { name: "現在" }).click();
     await expect(u.view.getByText(/年後の見込み/)).toHaveCount(0);
 

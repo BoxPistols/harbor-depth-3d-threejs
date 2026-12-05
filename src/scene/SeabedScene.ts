@@ -9,6 +9,7 @@ import { buildTerrainGeometry, depthColor, type ColorFn } from "./terrain";
 import { Overlays, type ZoneView } from "./overlays";
 import { ZONES, applySediment, zoneAt } from "../domain/zones";
 import type { Boat } from "../domain/boats";
+import { buildHarbor } from "./harbor";
 import { makeLightRays, makeMarineSnow, makeWaterSurface, makeWaterUniforms, patchUnderwater, type WaterUniforms } from "./water";
 
 export interface SeabedOptions {
@@ -100,6 +101,8 @@ export class SeabedScene {
   private section = new THREE.Group();
   /** 海底の下の方眼（座標系があることを示す。DESIGN.md の6） */
   private floorGrid = new THREE.GridHelper(30, 60, 0x2fd3e6, 0x2fd3e6);
+  /** 防波堤・灯台・漁船・建物（見た目だけ。判定には使わない） */
+  private harbor = buildHarbor();
   private depth: Float32Array = new Float32Array(0);
   private opts: SeabedOptions;
   private raycaster = new THREE.Raycaster();
@@ -161,7 +164,7 @@ export class SeabedScene {
     gm.transparent = true;
     gm.opacity = 0.16;
     gm.depthWrite = false;
-    this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group, this.floorGrid);
+    this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group, this.floorGrid, this.harbor);
     if (labelHost) {
       this.labelRenderer = new CSS2DRenderer();
       Object.assign(this.labelRenderer.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
@@ -319,6 +322,7 @@ export class SeabedScene {
   private applyAll(prev?: SeabedOptions) {
     const o = this.opts;
     this.floorMat.wireframe = o.wireframe;
+    this.harbor.visible = !o.wireframe; // 網目を見る章では、地形の形だけにする
     if (!prev || prev.colored !== o.colored) {
       // 頂点色はマテリアルの色に掛け算されるので、色を付けるときは白、付けないときは灰色にする
       this.floorMat.vertexColors = o.colored;

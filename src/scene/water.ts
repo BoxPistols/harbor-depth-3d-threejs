@@ -2,7 +2,7 @@
 // 第6章 水中：標準のマテリアルにonBeforeCompileで処理を差し込み、光の揺らぎと深さによる色の吸収を足す。
 // 水中の質感として、漂う粒（マリンスノー）と差し込む光の筋も、ここで作る
 import * as THREE from "three";
-import { SIZE } from "./depth";
+import { MAX_DEPTH, SIZE } from "./depth";
 
 /** 海底と水面で共有するuniform。値を書き換えると、シェーダーを作り直さずに表示が変わる */
 export interface WaterUniforms {
@@ -33,6 +33,11 @@ export function patchUnderwater(material: THREE.MeshStandardMaterial, u: WaterUn
         `#include <dithering_fragment>
         if (vWorld.y < 0.0) {
           float d = clamp(vWorld.y / uMaxY, 0.0, 1.0);
+          // 等深線：2mごとに細い線、10mごとに太い線（海図の表し方）。画面上の太さを一定にするためfwidthで幅を決める
+          float dm = vWorld.y / uMaxY * ${MAX_DEPTH.toFixed(1)};
+          float minor = 1.0 - smoothstep(0.0, fwidth(dm / 2.0) * 1.2, abs(fract(dm / 2.0 - 0.5) - 0.5));
+          float major = 1.0 - smoothstep(0.0, fwidth(dm / 10.0) * 1.8, abs(fract(dm / 10.0 - 0.5) - 0.5));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 0.45, max(minor * 0.35, major * 0.7));
           vec2 p = vWorld.xz * 4.5; float c = 0.0;
           for (int i = 0; i < 3; i++) {
             p += vec2(sin(p.y * 1.7 + uTime * 0.7), cos(p.x * 1.3 - uTime * 0.6)) * 0.55;
@@ -47,7 +52,7 @@ export function patchUnderwater(material: THREE.MeshStandardMaterial, u: WaterUn
       );
   };
   // 同じ差し込みをしたマテリアルどうしで、作ったシェーダーを使い回す目印
-  material.customProgramCacheKey = () => "underwater-v2";
+  material.customProgramCacheKey = () => "underwater-v3";
 }
 
 /** 波打つ水面。法線は画素ごとに座標の傾き（dFdx・dFdy）から作る */
