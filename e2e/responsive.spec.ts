@@ -38,3 +38,17 @@ for (const path of ["/#/guide", "/#/noto"]) {
     expect(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
   });
 }
+
+// 業務の画面の色の凡例は、狭い画面では3Dの下の端に置き、区画の名札に重ならない
+test("業務の画面：色の凡例が区画の名札に重ならない", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".zlabel").first()).toBeVisible();
+  const hits = await page.evaluate(() => {
+    const l = document.querySelector(".legend2")!.getBoundingClientRect();
+    return [...document.querySelectorAll(".zlabel")].filter((z) => {
+      const r = z.getBoundingClientRect();
+      return l.left < r.right && r.left < l.right && l.top < r.bottom && r.top < l.bottom;
+    }).map((z) => z.textContent);
+  });
+  expect(hits).toEqual([]);
+});
