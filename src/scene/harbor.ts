@@ -1,9 +1,11 @@
 // 港の構造物：防波堤（消波ブロック付き）・港口の灯台・船だまりに着いた漁船・岸の建物。
 // 水深の判定には使わない見た目だけの部品。座標は格子の割合（0〜1）で書き、3Dの座標に直して置く
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { SIZE, heightOf } from "./depth";
 
 const LAND_Y = heightOf(NaN, 1);
+const BODY_DEPTH = 1.7;
 const wx = (x: number) => (x - 0.5) * SIZE;
 const wz = (z: number) => (z - 0.5) * SIZE;
 
@@ -53,8 +55,9 @@ export function buildHarbor(): THREE.Group {
       const angle = Math.atan2(d.x, d.y);
       const mid = a.clone().add(b).multiplyScalar(0.5);
       // 角で途切れないよう、幅の分だけ長くする
-      const body = new THREE.Mesh(new THREE.BoxGeometry(width, top + 3, len + width), caisson);
-      body.position.set(mid.x, (top - 3) / 2 - 0.01, mid.y);
+      // 本体は海底の少し下まで（先端の水深は最大13m前後。強調12倍で1.56単位）。深くすると描く面が増えて重い
+      const body = new THREE.Mesh(new THREE.BoxGeometry(width, top + BODY_DEPTH, len + width), caisson);
+      body.position.set(mid.x, (top - BODY_DEPTH) / 2 - 0.01, mid.y);
       body.rotation.y = angle;
       const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.02, len + width), concrete);
       deck.position.set(mid.x, top - 0.01, mid.y);
@@ -84,7 +87,6 @@ export function buildHarbor(): THREE.Group {
   const inst = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1, 0), block, blocks.length);
   blocks.forEach((m, i) => inst.setMatrixAt(i, m));
   inst.instanceMatrix.needsUpdate = true;
-  g.add(inst);
 
   // ---- 船だまりの漁船 ----
   const hullGeo = boatHull();
@@ -115,8 +117,44 @@ export function buildHarbor(): THREE.Group {
     g.add(body, roof);
   }
 
-  g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return g;
+  // 部品ごとに描くと、描画の回数（影の分も含めて）が100回を超えて重い。
+  // 色を頂点に移して1つの形にまとめ、消波ブロック（インスタンス）と合わせて2回で描く
+  const out = new THREE.Group();
+  out.name = "harbor";
+  const merged = bake(g);
+  // 影は受けるだけで落とさない。影の地図に描く分が増えると、GPUの無いCI（ソフトウェア描画）で1コマが大きく遅れる
+  merged.receiveShadow = true;
+  out.add(merged, inst);
+  return out;
+}
+
+/** グループの中の形を、位置と色を焼き込んで1つのメッシュにする */
+function bake(g: THREE.Group): THREE.Mesh {
+  g.updateMatrixWorld(true);
+  const parts: THREE.BufferGeometry[] = [];
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    geo.applyMatrix4(m.matrixWorld);
+    for (const k of Object.keys(geo.attributes)) if (k !== "position" && k !== "normal") geo.deleteAttribute(k);
+    geo.clearGroups();
+    const c = (m.material as THREE.MeshStandardMaterial).color, n = geo.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    parts.push(geo);
+  });
+  const merged = mergeGeometries(parts);
+  parts.forEach((p) => p.dispose());
+  g.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry.dispose();
+    (m.material as THREE.Material).dispose();
+  });
+  if (!merged) throw new Error("港の構造物の形をまとめられませんでした");
+  return new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
 }
 
 /** 灯台：白か赤の塔と、上の灯室 */
