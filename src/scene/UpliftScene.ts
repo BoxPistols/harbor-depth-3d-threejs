@@ -174,6 +174,7 @@ export class UpliftScene {
     stopInertia(this.controls);
     this.camera.position.copy(HOME);
     this.controls.target.set(0, 0, 0);
+    this.controls.update();
     this.dirty = true;
   }
 
