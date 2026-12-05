@@ -110,12 +110,17 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const onCsv = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !terrain) return;
-    const pts = parseSoundingsCsv(await file.text());
-    const used = applySoundings(terrain, pts);
-    sceneRef.current?.refreshTerrain();
-    setRev((r) => r + 1);
-    setSoundings(used ? `${used.toLocaleString("ja-JP")}点の測深で海底を置き換えました（緑がかった所）` : "範囲内の点がありませんでした。経度,緯度,水深 の順か確かめてください");
-    e.target.value = "";
+    try {
+      const pts = parseSoundingsCsv(await file.text());
+      const used = applySoundings(terrain, pts);
+      sceneRef.current?.refreshTerrain();
+      setRev((r) => r + 1);
+      setSoundings(used ? `${used.toLocaleString("ja-JP")}点の測深で海底を置き換えました（緑がかった所）` : "範囲内の点がありませんでした。経度,緯度,水深 の順か確かめてください");
+    } catch {
+      setSoundings("ファイルを読み込めませんでした。もう一度選び直してください");
+    } finally {
+      e.target.value = "";
+    }
   };
 
   const tLabel = t === 0 ? "地震前" : t === 1 ? "地震後" : `${Math.round(t * 100)}%`;

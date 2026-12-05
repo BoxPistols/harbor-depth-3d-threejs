@@ -49,6 +49,12 @@ describe("能登のモデル", () => {
     expect(emergedArea(t, up, 0)).toBe(0);
   });
 
+  it("格子の点の数と中身の長さが合わない地形は読まない", () => {
+    const j = { name: "t", bbox: { west: 0, east: 1, south: 0, north: 1 }, n: 3, widthM: 1, heightM: 1, scale: 0.1,
+      elevation: btoa(String.fromCharCode(...new Uint8Array(new Int16Array([1, 2, 3, 4]).buffer))) };
+    expect(() => decodeTerrain(j)).toThrow(/長さが合いません/);
+  });
+
   it("CSVの測深で海底を置き換え、陸は変えない", () => {
     const pts = parseSoundingsCsv("lon,lat,depth\n136.73,37.28,12\nbad\n136.72,37.29,-3");
     expect(pts).toEqual([{ lon: 136.73, lat: 37.28, z: -12 }, { lon: 136.72, lat: 37.29, z: -3 }]);

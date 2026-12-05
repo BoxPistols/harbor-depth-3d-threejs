@@ -62,6 +62,8 @@ export interface TerrainJson {
 
 export function decodeTerrain(j: TerrainJson): Terrain {
   const bin = atob(j.elevation);
+  // 格子の点の数と中身の長さが合わないデータは使わない（0で埋めると、誤った地形を正しく見せてしまう）
+  if (bin.length !== j.n * j.n * 2) throw new Error(`地形のデータの長さが合いません（${bin.length}バイト、期待は${j.n * j.n * 2}バイト）`);
   const view = new DataView(new ArrayBuffer(bin.length));
   for (let i = 0; i < bin.length; i++) view.setUint8(i, bin.charCodeAt(i));
   const elevation = new Float32Array(j.n * j.n);
