@@ -6,6 +6,7 @@ import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRe
 import { scene as SCENE, uplift as U } from "../design/tokens";
 import { threeColor } from "../design/three";
 import { cellLonLat, type Terrain } from "../domain/uplift/noto";
+import { stopInertia } from "./controls";
 
 export type UpliftColor = "terrain" | "uplift";
 
@@ -170,6 +171,7 @@ export class UpliftScene {
   setMaxFps(fps: number) { this.minFrameMs = fps > 0 ? 1000 / fps : 0; }
 
   resetCamera() {
+    stopInertia(this.controls);
     this.camera.position.copy(HOME);
     this.controls.target.set(0, 0, 0);
     this.dirty = true;

@@ -129,3 +129,20 @@ test.describe("3Dの表示", () => {
     await expect(readout).toHaveText(/水深 \d+\.\dm|陸/);
   });
 });
+
+// ドラッグで回した直後に「全体に戻す」を押しても、残った慣性で向きがずれない
+test("ドラッグ直後に「全体に戻す」を押すと、最初の向きに戻って止まる", async ({ page }) => {
+  await waitForScene(page);
+  const heading = page.locator(".compass span").first();
+  const start = await heading.textContent();
+  const box = (await page.locator(".view canvas").first().boundingBox())!;
+  const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) { await page.mouse.move(cx + i * 25, cy); await page.waitForTimeout(16); }
+  await page.mouse.up();
+  await expect(heading).not.toHaveText(start!);
+  await page.getByRole("button", { name: "全体に戻す" }).click();
+  await page.waitForTimeout(1500);
+  await expect(heading).toHaveText(start!);
+});
