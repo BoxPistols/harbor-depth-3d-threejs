@@ -7,6 +7,7 @@ const panel = (page: Page) => page.locator("aside.panel");
 
 // 3D をソフトウェアで描くため、章の切り替えや表示の変更に時間がかかる
 test.beforeEach(() => { test.slow(); });
+test.use({ screenshot: "only-on-failure" });
 
 test("見出しから技術ガイドへ移り、業務の画面へ戻れる", async ({ page }) => {
   await page.goto("/");
@@ -31,7 +32,14 @@ test("全11章を「次へ」で読み進め、最後に業務の画面へ進め
     await expect(card.locator("pre code")).not.toBeEmpty();
     if (i < CHAPTERS.length - 1) await card.getByRole("button", { name: "次へ" }).click();
   }
-  await card.getByRole("link", { name: "業務の画面へ" }).click();
+  const link = card.getByRole("link", { name: "業務の画面へ" });
+  // 押す位置のいちばん手前にある要素を記録する（CIでだけ移れないことがあったため）
+  const box = await link.boundingBox();
+  const top = box && await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e ? `${e.tagName}.${e.className}` : "none"; }, [box.x + box.width / 2, box.y + box.height / 2]);
+  console.log("業務の画面へ:", JSON.stringify(box), top);
+  await link.click();
+  console.log("押したあとのURL:", page.url());
+  await expect(page).toHaveURL(/#\/$/);
   await expect(page).toHaveTitle("港の水深管理");
 });
 

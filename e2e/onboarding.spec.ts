@@ -1,30 +1,39 @@
-// はじめての人への案内：初回の案内・立場ごとのツアー・使い方の引き出し
+// はじめての人への案内：自動では開かない案内・立場ごとのツアー・使い方の引き出し
+import type { Page } from "@playwright/test";
 import { test, expect, ui } from "./fixtures";
 
-test.describe("初回の案内", () => {
-  test.use({ firstVisit: true });
-
-  test("初めて開くと案内が出て、「案内なしで触る」で閉じ、次からは出ない", async ({ page }) => {
-    await page.goto("/");
+test.describe("はじめての方への案内", () => {
+  const openWelcome = async (page: Page) => {
+    await ui(page).detail.getByRole("button", { name: /はじめての方へ/ }).click();
     const dialog = page.getByRole("dialog", { name: "港の水深管理" });
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "案内なしで触る" }).click();
-    await expect(dialog).toHaveCount(0);
-    await page.reload();
+    return dialog;
+  };
+
+  test("初めて開いても案内の窓は自動で出ない", async ({ page }) => {
+    await page.goto("/");
     await expect(ui(page).heading()).toHaveText("港の全体");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("「はじめての方へ」から開き、「案内なしで触る」で閉じる", async ({ page }) => {
+    await page.goto("/");
+    const dialog = await openWelcome(page);
+    await dialog.getByRole("button", { name: "案内なしで触る" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   test("Escでも閉じられる", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("dialog", { name: "港の水深管理" })).toBeVisible();
+    await openWelcome(page);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
   test("立場を選ぶと、その立場のツアーが始まる", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("dialog", { name: "港の水深管理" }).getByRole("button", { name: /データ収集/ }).click();
+    const dialog = await openWelcome(page);
+    await dialog.getByRole("button", { name: /データ収集/ }).click();
     const tour = page.getByRole("dialog", { name: "協力漁船の一覧" });
     await expect(tour).toBeVisible();
     await expect(ui(page).role("データ収集")).toHaveAttribute("aria-pressed", "true");
@@ -61,6 +70,7 @@ test.describe("立場ごとのツアーを最後まで進める", () => {
   test("矢印キーで進み・戻り、Escで終わる", async ({ page }) => {
     await page.goto("/");
     await ui(page).detail.getByRole("button", { name: /はじめての方へ/ }).click();
+    await page.getByRole("dialog", { name: "港の水深管理" }).getByRole("button", { name: /漁港の管理者/ }).click();
     await expect(page.getByRole("dialog", { name: "区画の一覧" })).toBeVisible();
     await page.keyboard.press("ArrowRight");
     await expect(page.getByRole("dialog", { name: "3Dの地図" })).toBeVisible();
@@ -73,6 +83,7 @@ test.describe("立場ごとのツアーを最後まで進める", () => {
   test("×ボタンでも終われる", async ({ page }) => {
     await page.goto("/");
     await ui(page).detail.getByRole("button", { name: /はじめての方へ/ }).click();
+    await page.getByRole("dialog", { name: "港の水深管理" }).getByRole("button", { name: /漁港の管理者/ }).click();
     await page.getByRole("button", { name: "ツアーを終える" }).click();
     await expect(page.locator(".tour")).toHaveCount(0);
   });
