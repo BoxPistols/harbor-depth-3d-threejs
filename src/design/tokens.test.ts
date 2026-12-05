@@ -36,7 +36,8 @@ describe("色のトークン", () => {
   });
 
   it("画面と3Dのコードに16進の色を直書きしない（色は tokens.ts に置く）", () => {
-    const targets = files(SRC).filter((f) => !f.includes("/design/") && !/\.test\.tsx?$/.test(f));
+    // src/learn は単独で読んで写せるようにした学習用のサンプルなので、色もその場に書く（画面のトークンとは別）
+    const targets = files(SRC).filter((f) => !f.includes("/design/") && !f.includes("/learn/") && !/\.test\.tsx?$/.test(f));
     const found = targets.flatMap((f) => {
       const text = readFileSync(f, "utf8");
       const re = f.endsWith(".css") ? /#[0-9a-fA-F]{3,8}\b/g : /["'`]#[0-9a-fA-F]{3,8}\b|\b0x[0-9a-fA-F]{6}\b/g;
