@@ -2,6 +2,7 @@
 // 断層モデル（Okada 1985）の上下変位を、地震前→地震後の割合で足していく。
 // 海底は推定。測量船やドローンの測深（CSV）を読み込むと、その範囲を置き換える
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { uplift as UPLIFT_COLOR } from "../design/tokens";
 import { AppHeader } from "../ui/AppHeader";
 import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
@@ -203,7 +204,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               <Toggle label="海面" on={water} set={setWater} />
               <Toggle label="海岸線（前・後）" on={coast} set={setCoast} />
             </div>
-            {coast && <p className="muted"><span className="swatch" style={{ background: "#1d4f7a" }} />地震前の海岸線　<span className="swatch" style={{ background: "#c9553f" }} />地震後の海岸線</p>}
+            {coast && <p className="muted"><span className="swatch" style={{ background: UPLIFT_COLOR.coastBefore }} />地震前の海岸線　<span className="swatch" style={{ background: UPLIFT_COLOR.coastAfter }} />地震後の海岸線</p>}
             <button type="button" className="btn" onClick={() => sceneRef.current?.resetCamera()}><Icon name="home" />カメラを戻す</button>
           </section>
 
@@ -303,7 +304,7 @@ function UpliftProfile({ profile }: { profile: SectionPoint[] }) {
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`断面図。長さ${Math.round(maxX)}m、最大の隆起${maxUp.toFixed(2)}m`}>
         {[lo, 0, hi].map((v) => (
           <g key={v}>
-            <line x1={PAD.l} x2={W - PAD.r} y1={sy(v)} y2={sy(v)} className={v === 0 ? "sealevel" : "grid"} />
+            <line x1={PAD.l} x2={W - PAD.r} y1={sy(v)} y2={sy(v)} className={v === 0 ? "sealevel" : "grid"} stroke={v === 0 ? UPLIFT_COLOR.seaSurface : undefined} />
             <text x={PAD.l - 6} y={sy(v) + 4} textAnchor="end" className="tick">{Math.round(v)}m</text>
           </g>
         ))}
