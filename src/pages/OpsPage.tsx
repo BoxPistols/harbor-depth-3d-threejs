@@ -27,7 +27,7 @@ import { Tour, type TourStep } from "../ui/help/Tour";
 import { Welcome } from "../ui/help/Welcome";
 import { StatusBar, daysAgoDate } from "../ui/StatusBar";
 import { ShowcaseUplift } from "../ui/ShowcaseUplift";
-import { SonarSound } from "../lib/sonar-sound";
+import { SonarSound, type SoundScene } from "../lib/sonar-sound";
 
 
 type Role = "admin" | "collect" | "fisher";
@@ -59,8 +59,10 @@ function yearsText(y: number | null) {
   return y < 1 ? `約${Math.max(1, Math.round(y * 12))}か月後` : `約${y.toFixed(1)}年後`;
 }
 
-/** 展示会モードの1場面。run で表示を切り替え、ms のあいだ見せる */
-type ShowScene = { caption: string; sub: string; ms: number; run: () => void };
+/** 展示会モードの1場面。runで表示を切り替え、msのあいだ見せる。soundは重ねる音の種類 */
+type ShowScene = { caption: string; sub: string; ms: number; sound: SoundScene; run: () => void };
+/** 場面の切り替えで暗くしておく時間（ミリ秒）。暗い間にカメラと表示を切り替え、切れ目を見せない */
+const SHOW_FADE_MS = 300;
 /** 展示会用の画面（#/showcase）で、操作が止まってから展示会モードに戻るまで */
 const KIOSK_IDLE_MS = 30_000;
 /** 展示会モードで、能登の隆起を重ねる場面の番号（0から数える） */
@@ -72,9 +74,6 @@ function fitView(position: [number, number, number], target: [number, number, nu
   const k = Math.max(1, (window.innerHeight / window.innerWidth) * 1.6);
   return [position.map((v, i) => target[i] + (v - target[i]) * k) as [number, number, number], target];
 }
-
-/** 展示会モードで、作品として見せる場面の始まりの番号。ここからは3Dを画面いっぱいに広げる */
-const SHOW_ART_FROM = 5;
 
 /** kiosk：展示会のブース用。開くとすぐ展示会モードになり、触られなくなったら戻る */
 export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof useTheme>; kiosk?: boolean }) {
@@ -99,8 +98,8 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const underwaterShow = showcase && showStep === 4;
   // 能登の隆起の場面は、業務の3Dの上に別の3Dを重ねて見せる
   const upliftShow = showcase && showStep === SHOW_UPLIFT;
-  const artShow = showcase && showStep >= SHOW_ART_FROM;
-  // 測深のスキャンの音。ブラウザは操作なしに音を出せないので、既定は出さない
+  const [fade, setFade] = useState(false);
+  // 展示会モードの音。ブラウザは操作なしに音を出せないので、既定は出さない
   const sound = useMemo(() => new SonarSound(), []);
   const [soundOn, setSoundOn] = useState(false);
   useEffect(() => () => sound.dispose(), [sound]);
@@ -179,38 +178,38 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   roleRef.current = role;
   const showScenes: ShowScene[] = useMemo(() => [
     {
-      caption: "港の海底地形", sub: "水深の格子データを3Dで表示", ms: 9000,
+      caption: "港の海底地形", sub: "水深の格子データを3Dで表示", ms: 9000, sound: "harbor",
       run: () => { setSel(null); setYears(0); setColorMode("depth"); setOverlay(true); sceneRef.current?.setArt("none"); sceneRef.current?.resetCamera(); sceneRef.current?.setTrackProgress(1); sceneRef.current?.setAutoRotate(true); },
     },
     {
-      caption: "協力漁船の航跡", sub: "魚群探知機で水深を測りながら進む航跡を再生", ms: 15000,
-      run: () => { sceneRef.current?.setAutoRotate(false); sceneRef.current?.setView([3, 9, -7], [0, -0.8, 0.5]); sceneRef.current?.playTracks(true); },
+      caption: "協力漁船の航跡", sub: "魚群探知機で水深を測りながら進む航跡を再生", ms: 15000, sound: "track",
+      run: () => { sceneRef.current?.setAutoRotate(false); sceneRef.current?.setView(...fitView([3, 9, -7], [0, -0.8, 0.5])); sceneRef.current?.glide(0.78, 14000); sceneRef.current?.playTracks(true); },
     },
     {
-      caption: "必要水深との差", sub: "赤：必要水深より浅い　橙：余裕1m未満", ms: 9000,
+      caption: "必要水深との差", sub: "赤：必要水深より浅い　橙：余裕1m未満", ms: 9000, sound: "need",
       // 再生の途中でも航海の終わりの表示にして、区画の判定に目を向けてもらう
       run: () => { sceneRef.current?.setTrackProgress(1); setColorMode("need"); setSel({ type: "zone", id: urgentRef.current }); },
     },
     {
-      caption: "3年後の水深の見込み", sub: "砂や泥がたまる速さから求めた値", ms: 8000,
+      caption: "3年後の水深の見込み", sub: "砂や泥がたまる速さから求めた値", ms: 8000, sound: "future",
       run: () => setYears(3),
     },
     {
-      caption: "水中からの視点", sub: "光の揺らぎ・漂う粒・差し込む光の筋", ms: 11000,
+      caption: "水中からの視点", sub: "光の揺らぎ・漂う粒・差し込む光の筋", ms: 11000, sound: "underwater",
       // 水中では区画の枠や名札が視界をふさぐので、地形と水だけにする
       run: () => { setYears(0); setSel(null); setColorMode("depth"); setOverlay(false); sceneRef.current?.setView([2.2, -0.35, -3.6], [0, -1, 0.6]); sceneRef.current?.setAutoRotate(true); },
     },
     {
-      caption: "測深のスキャン", sub: "測量船の音波が届いた幅だけ海底が現れる。浅い所ほど幅が狭く、隙間が残る", ms: 18000,
+      caption: "測深のスキャン", sub: "測量船の音波が届いた幅だけ海底が現れる。浅い所ほど幅が狭く、隙間が残る", ms: 18000, sound: "scan",
       // 真上に近い角度から、往復する測線が海底を描き出すのを見せる
-      run: () => { setOverlay(false); sceneRef.current?.setAutoRotate(false); sceneRef.current?.setView(...fitView([0, 7.5, -4.5], [0, -0.8, 1.4])); sceneRef.current?.setArt("scan", 15); },
+      run: () => { setOverlay(false); sceneRef.current?.setAutoRotate(false); sceneRef.current?.setView(...fitView([0, 7.5, -4.5], [0, -0.8, 1.4])); sceneRef.current?.glide(0.88, 17000); sceneRef.current?.setArt("scan", 15); },
     },
     {
-      caption: "協力漁船の航跡の重なり", sub: "航跡と、魚群探知機の音波が届いた幅の輪を、消さずに重ねる", ms: 14000,
+      caption: "協力漁船の航跡の重なり", sub: "航跡と、魚群探知機の音波が届いた幅の輪を、消さずに重ねる", ms: 14000, sound: "exposure",
       run: () => { setOverlay(false); sceneRef.current?.setView(...fitView([4, 8.5, -7], [0, -0.8, 0])); sceneRef.current?.setAutoRotate(true); sceneRef.current?.setArt("exposure", 10); },
     },
     {
-      caption: "能登半島地震の隆起（2024年）", sub: "輪島市門前町 鹿磯漁港の周りの地震前から地震後へ。隆起の量は暫定モデルの計算値", ms: 13000,
+      caption: "能登半島地震の隆起（2024年）", sub: "輪島市門前町 鹿磯漁港の周りの地震前から地震後へ。隆起の量は暫定モデルの計算値", ms: 13000, sound: "uplift",
       run: () => { sceneRef.current?.setAutoRotate(false); sceneRef.current?.setArt("none"); },
     },
   ], [sceneRef]);
@@ -218,11 +217,21 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   useEffect(() => {
     if (!showcase) return;
     let i = 0, timer = 0;
-    const next = () => {
-      const k = i % showScenes.length;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    sceneRef.current?.setCinematic(true);
+    const show = (k: number) => {
       setShowStep(k);
       showScenes[k].run();
+      sound.setScene(showScenes[k].sound);
+      setFade(false);
       timer = window.setTimeout(() => { i++; next(); }, showScenes[k].ms);
+    };
+    // 2つ目の場面からは、一度暗くしてから切り替える（動きを減らす設定では暗くしない）
+    const next = () => {
+      const k = i % showScenes.length;
+      if (i === 0 || reduce) { show(k); return; }
+      setFade(true);
+      timer = window.setTimeout(() => show(k), SHOW_FADE_MS);
     };
     next();
     // 画面に触れたら、ふだんの操作に戻る。始めたときのクリックを拾わないよう、次の処理から見張る
@@ -235,6 +244,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       events.forEach((e) => window.removeEventListener(e, stop));
       const sc = sceneRef.current;
       sc?.setAutoRotate(false);
+      sc?.setCinematic(false);
       sc?.setArt("none");
       sc?.setTrackProgress(1);
       // どの場面で終えても、全体の表示から操作を始められるようにする（区画を選んだ場面や水中の場面で終えた場合も）
@@ -242,6 +252,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       // 音は展示会モードを抜けたら止め、次に始めたときも「音なし」から始める
       sound.disable();
       setSoundOn(false);
+      setFade(false);
       setSel(null);
       setYears(0);
       setOverlay(true);
@@ -319,7 +330,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const hoverZone = hover && !Number.isNaN(hover.depth) ? zoneAt(hover.x / 10 + 0.5, hover.z / 10 + 0.5) : undefined;
 
   return (
-    <div className={`app ops${showcase ? " is-showcase" : ""}${artShow ? " is-art" : ""}`}>
+    <div className={`app ops${showcase ? " is-showcase" : ""}`}>
       <AppHeader page="ops" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)}>
         <div className="seg roles" role="group" aria-label="使う人の立場" data-tour="roles">
           {ROLES.map((r) => (
@@ -398,6 +409,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
           )}
           <div ref={labelRef} className="label-host" />
           {upliftShow && !failed && <ShowcaseUplift dark={theme.dark} />}
+          {showcase && <div className={`showcase-fade${fade ? " on" : ""}`} aria-hidden="true" />}
           <div className="vtop">
           <div className="glass vbar">
             <div className="seg" role="group" aria-label="色の意味">
@@ -455,12 +467,16 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
               <p className="cap">{showScenes[showStep].caption}</p>
               <p className="csub">{showScenes[showStep].sub}</p>
               <p className="chint"><span className="dots" aria-hidden="true">{showScenes.map((_, i) => <i key={i} className={i === showStep ? "on" : undefined} />)}</span>画面に触れると操作できます</p>
-              {/* 音の切り替えは、押しても展示会モードを終えない（画面に触れたら終わる見張りへ届かせない） */}
+              {/* サウンドの切り替えは、押しても展示会モードを終えない（画面に触れたら終わる見張りへ届かせない）。
+                  名前は「サウンド」で変えず、オンとオフは押されているか（aria-pressed）と表示の文字で示す */}
               <button
-                type="button" className="btn sound" aria-pressed={soundOn}
+                type="button" className="btn sound" aria-pressed={soundOn} aria-label="サウンド"
                 onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}
                 onClick={() => { if (soundOn) sound.disable(); else sound.enable(); setSoundOn(!soundOn); }}
-              ><Icon name={soundOn ? "volume" : "mute"} />{soundOn ? "音を止める" : "音を出す"}</button>
+              >
+                <Icon name={soundOn ? "volume" : "mute"} />サウンド<span className="state">{soundOn ? "ON" : "OFF"}</span>
+                <span className="meter" aria-hidden="true"><i /><i /><i /></span>
+              </button>
             </div>
           )}
         </section>
