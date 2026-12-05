@@ -17,6 +17,8 @@ export interface SceneCallbacks {
   onTrack?: (s: TrackState) => void;
   /** カメラの向き（度）。方位計に使う */
   onHeading?: (deg: number) => void;
+  /** 測深のスキャン中に音波を出したとき（展示会モード）。水深（m）・必要水深より浅いか・左右の位置 */
+  onSonar?: (depth: number, short: boolean, pan: number) => void;
 }
 
 export function useSeabedScene(
@@ -47,6 +49,7 @@ export function useSeabedScene(
     scene.onSelectZone = (id) => latest.current.callbacks.onSelectZone?.(id);
     scene.onTrack = (s) => latest.current.callbacks.onTrack?.(s);
     scene.onHeading = (d) => latest.current.callbacks.onHeading?.(d);
+    scene.onSonar = (d, short, pan) => latest.current.callbacks.onSonar?.(d, short, pan);
     // ?fps=2 のように付けると、1秒に描く回数を抑える（e2eで3Dを見ないテスト用。普段は付けない）
     const fps = Number(new URLSearchParams(window.location.search).get("fps"));
     if (fps > 0) scene.setMaxFps(fps);

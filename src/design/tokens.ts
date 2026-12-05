@@ -102,6 +102,8 @@ export const scene = {
   sunLight: "#ffffff",
   skyLight: "#ffffff",
   groundLight: "#334455",
+  /** 展示会モードの作品の場面で、点だけの海底に添える海岸線 */
+  artCoast: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
 };
 
 /** 地震の隆起の画面（#/noto）の3Dの色。CSS には出さない */
