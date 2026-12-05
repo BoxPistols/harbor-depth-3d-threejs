@@ -497,3 +497,9 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 16px; background: v
 @media (prefers-reduced-motion: reduce) {
   .btn, .seg button, .toggle, .tabs a, .oitem, .link, .next { transition: none; }
 }
+/* 狭い画面では、右上の注記（強調の倍率・暫定の注意）を凡例の下へ縦に並べ、凡例と重ねない */
+@media (max-width: 720px) {
+  .exag, .note-badge { left: 12px; right: auto; max-width: calc(100% - 24px); }
+  .exag { top: 52px; }
+  .note-badge { top: 88px; }
+}

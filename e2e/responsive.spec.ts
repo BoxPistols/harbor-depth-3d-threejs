@@ -28,3 +28,15 @@ test("地震の隆起：横にはみ出さず、地震前に戻せる", async ({
   await page.getByRole("slider", { name: "地震前から地震後までの変化" }).fill("0");
   await expect(page.locator("aside.panel output").first()).toHaveText("地震前");
 });
+
+// 3Dの上の板（凡例・強調の倍率・注意書き）が、狭い画面で互いに重ならない
+for (const path of ["/#/guide", "/#/noto"]) {
+  test(`3Dの上の凡例と注記が重ならない（${path}）`, async ({ page }) => {
+    await page.goto(path);
+    await expect(page.locator(".note-badge")).toBeVisible();
+    const boxes = await Promise.all([".legend", ".exag", ".note-badge"].map((s) => page.locator(s).boundingBox()));
+    const hit = (a: typeof boxes[0], b: typeof boxes[0]) =>
+      !!a && !!b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    expect([hit(boxes[0], boxes[1]), hit(boxes[0], boxes[2]), hit(boxes[1], boxes[2])]).toEqual([false, false, false]);
+  });
+}
