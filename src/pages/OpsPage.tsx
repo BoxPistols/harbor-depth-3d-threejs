@@ -351,11 +351,13 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
               <button key={r.zone.id} type="button" className="oitem" aria-pressed={selectedZoneId === r.zone.id} onClick={() => setSel({ type: "zone", id: r.zone.id })}>
                 <span className={`sicon s-${r.stats.status}`}><Icon name={STATUS_ICON[r.stats.status]} /></span>
                 <span className="otext">
-                  <b>{r.zone.name}</b>
+                  <span className="ohead">
+                    <b>{r.zone.name}</b>
+                    {r.fresh.days > STALE_DAYS && <span className="stale" title={`データは${r.fresh.days}日前`}><Icon name="clock" size={14} />{r.fresh.days}日前</span>}
+                  </span>
                   <small>{r.zone.need !== null ? <><span className="nw">必要 {r.zone.need}m</span>・<span className="nw">浅い所 {m(r.stats.shallow)}</span></> : <><span className="nw">漁場</span>・<span className="nw">平均 {m(r.stats.mean)}</span></>}</small>
                   {r.zone.need !== null && <small className={`st s-${r.stats.status}`}>{ZONE_STATUS[r.stats.status]}</small>}
                 </span>
-                {r.fresh.days > STALE_DAYS && <span className="stale" title={`データは${r.fresh.days}日前`}><Icon name="clock" size={14} />{r.fresh.days}日前</span>}
               </button>
             ))}
             {tab === "boats" && BOATS.map((b) => (

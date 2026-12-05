@@ -164,6 +164,9 @@ a.btn { text-decoration: none; color: inherit; }
 .otext b { font-size: 14px; }
 .otext small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .otext small .nw { white-space: nowrap; }
+/* 古さの印は名前の行の右に置き、値の行が狭まって途中で折り返さないようにする */
+.ohead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ohead b { min-width: 0; }
 .sicon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 2px; background: var(--sunken); color: var(--muted); }
 .s-danger.sicon { background: var(--danger-soft); color: var(--danger); }
 .s-caution.sicon { background: var(--caution-soft); color: var(--caution); }
