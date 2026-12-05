@@ -6,6 +6,7 @@ import type { PickResult, SeabedOptions, SeabedStats } from "../scene/SeabedScen
 import type { ProfilePoint } from "../scene/depth";
 import { LEGEND } from "../scene/terrain";
 import { describeEnv, rowsToMarkdown, toRow, type MeasureRow } from "../lib/measure";
+import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { ProfileChart } from "../ui/ProfileChart";
 import type { useTheme } from "../ui/useTheme";
@@ -14,7 +15,8 @@ import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { STEPS } from "../ui/guide";
 import { ZONES, zoneStats } from "../domain/zones";
 import { BOATS } from "../domain/boats";
-import { makeHarborDepth } from "../scene/depth";
+import { METERS_PER_UNIT, SIZE, makeHarborDepth } from "../scene/depth";
+import { StatusBar } from "../ui/StatusBar";
 
 const RESOLUTIONS = [128, 256, 512] as const;
 
@@ -38,6 +40,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   const [stats, setStats] = useState<SeabedStats | null>(null);
   const [hover, setHover] = useState<PickResult | null>(null);
+  const [heading, setHeading] = useState(0);
   const [points, setPoints] = useState<{ a: Point | null; b: Point | null }>({ a: null, b: null });
   const [profile, setProfile] = useState<ProfilePoint[]>([]);
   const [rows, setRows] = useState<MeasureRow[]>([]);
@@ -51,6 +54,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const labelRef = useRef<HTMLDivElement>(null);
   const sceneRef = useSeabedScene(canvasRef, options, {
     onStats: setStats,
+    onHeading: setHeading,
     onHover: setHover,
     // 1回目で始点、2回目で終点、3回目で始点からやり直す
     onPick: (p) => {
@@ -133,13 +137,13 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <span className="ramp" style={{ background: `linear-gradient(90deg, ${LEGEND.join(",")})` }} />
             <span>26m</span>
           </div>
+          {!failed && <Compass heading={heading} />}
           <div className="glass readout" aria-live="polite">
             <Icon name="pin" />
             {hover ? (Number.isNaN(hover.depth) ? "陸" : <>水深 <b>{hover.depth.toFixed(1)}m</b></>) : "地形に重ねると水深を表示"}
           </div>
           <p className="glass hint">ドラッグで回転・ホイールで拡大・クリック2回で断面</p>
           <p className="glass exag">高さは{exag}倍に強調して表示</p>
-          <p className="glass note-badge">架空の漁港・モックデータによる個人開発の試作</p>
         </section>
 
         <aside className="panel">
@@ -245,6 +249,14 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           )}
         </aside>
       </main>
+      <StatusBar
+        items={[
+          { k: "格子", v: `${resolution}×${resolution}・${((SIZE * METERS_PER_UNIT) / (resolution - 1)).toFixed(1)} m` },
+          { k: "範囲", v: `${(SIZE * METERS_PER_UNIT / 1000).toFixed(1)} × ${(SIZE * METERS_PER_UNIT / 1000).toFixed(1)} km` },
+          { k: "高さの強調", v: `${exag}倍` },
+        ]}
+        note="港・数値はすべて架空のモックデータ（個人の試作）"
+      />
       {help && <HelpDrawer page="guide" onClose={() => setHelp(false)} />}
     </div>
   );

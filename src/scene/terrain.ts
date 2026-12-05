@@ -7,6 +7,7 @@ import { threeColor } from "../design/three";
 
 // 浅い→深いの順（色は src/design/tokens.ts）。16進から作ったColorは、Three.jsが色空間を自動で直す（sRGB→リニア）
 const STOPS = DEPTH_TOKENS.ramp.map((h) => threeColor(h));
+// 陸は岸壁のコンクリートの色。明るすぎると、暗い画面で地図より陸が目立ってしまう
 const LAND = threeColor(DEPTH_TOKENS.land);
 
 /** 水深を色にする。値を0〜1に直し、隣り合う2色の間を補間する */

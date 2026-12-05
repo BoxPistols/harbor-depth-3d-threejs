@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 import type { ThemeChoice } from "./useTheme";
 
-export type Page = "ops" | "guide";
+export type Page = "ops" | "guide" | "noto";
 
 export function AppHeader({ page, choice, setChoice, onHelp, children }: {
   page: Page;
@@ -18,6 +18,7 @@ export function AppHeader({ page, choice, setChoice, onHelp, children }: {
       <nav className="tabs" aria-label="画面">
         <a href="#/" aria-current={page === "ops" ? "page" : undefined}><Icon name="zone" />業務の画面</a>
         <a href="#/guide" aria-current={page === "guide" ? "page" : undefined}><Icon name="book" />技術ガイド</a>
+        <a href="#/noto" aria-current={page === "noto" ? "page" : undefined}><Icon name="quake" />地震の隆起</a>
       </nav>
       <div className="grow">{children}</div>
       <button type="button" className="btn help-btn" onClick={onHelp} data-tour="help"><Icon name="info" />使い方</button>

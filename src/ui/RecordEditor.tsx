@@ -2,7 +2,7 @@
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { ZONES } from "../domain/zones";
 import {
-  ConflictError, NotFoundError, ValidationError, recordsApi,
+  ConflictError, NotFoundError, ValidationError, recordsApi, validate,
   KIND_LABEL, STATUS_LABEL, VALUE_LABEL,
   type HarborRecord, type RecordInput, type RecordKind, type RecordStatus,
 } from "../domain/records";
@@ -85,9 +85,12 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
   const save = async (e?: FormEvent) => {
     e?.preventDefault();
     if (busy) return;
-    setBusy(true); setMessage("保存しています"); setErrors({});
     const num = value.trim() === "" ? null : Number(value);
     const body: RecordInput = { kind, zoneId, title, value: num, status, memo };
+    // 入力の誤りは送る前にその場で知らせる（APIでも同じ検査をする。こちらは待たせないため）
+    const invalid = validate(body);
+    if (Object.keys(invalid).length) { setErrors(invalid); setMessage("入力を確認してください"); return; }
+    setBusy(true); setMessage("保存しています"); setErrors({});
     try {
       const r = record
         ? await call("PATCH", `/records/${record.id}`, () => recordsApi.update(record.id, body, version))

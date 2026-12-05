@@ -22,3 +22,9 @@ test("技術ガイド：案内が出て、章は読める", async ({ page }) => 
   await page.locator("aside.panel").getByRole("button", { name: "次へ" }).click();
   await expect(page.locator(".card.guide h2")).toHaveText("高さを強調する");
 });
+
+test("地震の隆起：案内が出て、数値の計算は使える", async ({ page }) => {
+  await page.goto("/#/noto");
+  await expect(page.getByText("この環境ではWebGLが使えないため、3Dを表示できません")).toBeVisible();
+  await expect(page.locator("aside.panel .stats dd").first()).toHaveText(/^4\.\d\dm$/);
+});

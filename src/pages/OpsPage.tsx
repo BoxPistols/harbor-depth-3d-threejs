@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSeabedScene } from "../react/useSeabedScene";
 import type { PickResult, SeabedOptions, TrackState } from "../scene/SeabedScene";
-import { makeHarborDepth, type ProfilePoint } from "../scene/depth";
+import { METERS_PER_UNIT, SIZE, makeHarborDepth, type ProfilePoint } from "../scene/depth";
 import { LEGEND } from "../scene/terrain";
 import {
   ZONES, KIND_LABEL as ZONE_KIND, STATUS_LABEL as ZONE_STATUS, OVERDIG,
@@ -17,6 +17,7 @@ import {
 import { useRecords } from "../react/useRecords";
 import { REC_ICON, RecordPanel } from "../ui/RecordEditor";
 import { AppHeader } from "../ui/AppHeader";
+import { Compass } from "../ui/Compass";
 import { Icon, type IconName } from "../ui/Icon";
 import { ProfileChart } from "../ui/ProfileChart";
 import type { useTheme } from "../ui/useTheme";
@@ -24,14 +25,8 @@ import { HelpTip } from "../ui/help/HelpTip";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { Tour, type TourStep } from "../ui/help/Tour";
 import { Welcome } from "../ui/help/Welcome";
+import { StatusBar, daysAgoDate } from "../ui/StatusBar";
 
-const SEEN_KEY = "harbor-onboarded-v1";
-function firstVisit() {
-  try { return !localStorage.getItem(SEEN_KEY); } catch { return true; }
-}
-function markSeen() {
-  try { localStorage.setItem(SEEN_KEY, "1"); } catch { /* 保存できなくても続ける */ }
-}
 
 type Role = "admin" | "collect" | "fisher";
 type Tab = "zones" | "boats" | "records";
@@ -76,11 +71,12 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const [colorMode, setColorMode] = useState<"depth" | "need">("need");
   const [overlay, setOverlay] = useState(true);
   const [hover, setHover] = useState<PickResult | null>(null);
+  const [heading, setHeading] = useState(0);
   const [profile, setProfile] = useState<ProfilePoint[]>([]);
   const [failed, setFailed] = useState(false);
   const [unitPrice, setUnitPrice] = useState(6000);
-  // はじめての人への案内：初回の案内 → 立場ごとのツアー。使い方はいつでも開ける
-  const [welcome, setWelcome] = useState(() => !kiosk && firstVisit());
+  // はじめての人への案内：自動では開かない。「はじめての方へ」から立場を選び、立場ごとのツアーへ
+  const [welcome, setWelcome] = useState(false);
   // 航跡の再生（位置は3Dの側が持ち、ここには表示用に写す）
   const [track, setTrack] = useState<TrackState>({ t: 1, playing: false });
   // 展示会モード：説明する人がいなくても、見どころを自動で順に見せる
@@ -122,6 +118,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     },
     onSelectZone: (id) => select({ type: "zone", id }),
     onTrack: setTrack,
+    onHeading: setHeading,
     onError: () => setFailed(true),
   }, labelRef);
 
@@ -160,24 +157,24 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   roleRef.current = role;
   const showScenes: ShowScene[] = useMemo(() => [
     {
-      caption: "見えない海の底を、3Dで。", sub: "港の海底地形（架空の漁港・モックデータ）", ms: 9000,
+      caption: "港の海底地形", sub: "水深の格子データを3Dで表示", ms: 9000,
       run: () => { setSel(null); setYears(0); setColorMode("depth"); setOverlay(true); sceneRef.current?.resetCamera(); sceneRef.current?.setTrackProgress(1); sceneRef.current?.setAutoRotate(true); },
     },
     {
-      caption: "漁船の魚探が、毎日の測量船になる。", sub: "協力漁船の航跡を再生しています", ms: 15000,
+      caption: "協力漁船の航跡", sub: "魚群探知機で水深を測りながら進む航跡を再生", ms: 15000,
       run: () => { sceneRef.current?.setAutoRotate(false); sceneRef.current?.setView([3, 9, -7], [0, -0.8, 0.5]); sceneRef.current?.playTracks(true); },
     },
     {
-      caption: "必要水深を下回る場所を、自動で判定。", sub: "赤：必要水深より浅い　橙：余裕1m未満", ms: 9000,
+      caption: "必要水深との差", sub: "赤：必要水深より浅い　橙：余裕1m未満", ms: 9000,
       // 再生の途中でも航海の終わりの表示にして、区画の判定に目を向けてもらう
       run: () => { sceneRef.current?.setTrackProgress(1); setColorMode("need"); setSel({ type: "zone", id: urgentRef.current }); },
     },
     {
-      caption: "3年後には、ここまで浅くなる。", sub: "砂や泥がたまる速さから見た見込み（モック）", ms: 8000,
+      caption: "3年後の水深の見込み", sub: "砂や泥がたまる速さから求めた値", ms: 8000,
       run: () => setYears(3),
     },
     {
-      caption: "水の中から、航路を見る。", sub: "光の揺らぎ・漂う粒・差し込む光の筋", ms: 11000,
+      caption: "水中からの視点", sub: "光の揺らぎ・漂う粒・差し込む光の筋", ms: 11000,
       // 水中では区画の枠や名札が視界をふさぐので、地形と水だけにする
       run: () => { setYears(0); setSel(null); setColorMode("depth"); setOverlay(false); sceneRef.current?.setView([2.2, -0.35, -3.6], [0, -1, 0.6]); sceneRef.current?.setAutoRotate(true); },
     },
@@ -242,7 +239,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const zoneName = (id: string) => ZONES.find((z) => z.id === id)?.name ?? "—";
 
   const startTour = (r: Role) => {
-    markSeen(); setWelcome(false); setHelp(false);
+    setWelcome(false); setHelp(false);
     changeRole(r); setYears(0); setOverlay(true);
     setTourRole(r);
   };
@@ -343,7 +340,6 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
               </>
             )}
           </div>
-          <p className="about"><Icon name="info" />架空の漁港とモックデータで作った、個人開発の試作です。区画・必要水深・単価などはすべて仮の値です。</p>
         </aside>
 
         {/* 中：3D */}
@@ -399,11 +395,12 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
             )}
           </div>
           </div>
+          {!failed && <Compass heading={heading} />}
           <div className="glass readout" aria-live="polite">
             <Icon name="pin" />
             {hover ? (Number.isNaN(hover.depth) ? "陸" : <>水深 <b>{hover.depth.toFixed(1)}m</b>{hoverZone && <> ・{hoverZone.name}</>}</>) : "地形に重ねると水深を表示"}
           </div>
-          {years > 0 && !showcase && <p className="glass when"><Icon name="calendar" />{years}年後の見込み（堆積の速さはモック）</p>}
+          {years > 0 && !showcase && <p className="glass when"><Icon name="calendar" />{years}年後の見込み</p>}
           {showcase && (
             <div className="glass showcase" role="status" aria-label="展示会モード">
               <p className="cap">{showScenes[showStep].caption}</p>
@@ -415,7 +412,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
 
         {/* 右：選んだ対象物の詳細と操作 */}
         <aside className="detail" aria-label="詳細" data-tour="detail">
-          {sel === null && <Overview rows={rows} records={records} role={role} onZone={(id) => setSel({ type: "zone", id })} onTour={() => startTour(role)} />}
+          {sel === null && <Overview rows={rows} records={records} role={role} onZone={(id) => setSel({ type: "zone", id })} onTour={() => setWelcome(true)} />}
           {sel?.type === "zone" && rowOf(sel.id) && (
             <ZoneDetail
               row={rowOf(sel.id)!} role={role} profile={profile} years={years} unitPrice={unitPrice} setUnitPrice={setUnitPrice}
@@ -444,7 +441,19 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
           )}
         </aside>
       </main>
-      {welcome && <Welcome onStart={startTour} onSkip={() => { markSeen(); setWelcome(false); }} />}
+      <StatusBar
+        items={[
+          { k: "最新の測深", v: rows.length ? daysAgoDate(Math.min(...rows.map((r) => r.fresh.days))) : "—" },
+          { k: "範囲", v: `${(SIZE * METERS_PER_UNIT / 1000).toFixed(1)} × ${(SIZE * METERS_PER_UNIT / 1000).toFixed(1)} km` },
+          { k: "判定の格子", v: `${STATS_N}×${STATS_N}・${((SIZE * METERS_PER_UNIT) / (STATS_N - 1)).toFixed(1)} m` },
+          { k: "区画", v: String(rows.length) },
+          { k: "協力漁船", v: String(BOATS.length) },
+          { k: "記録", v: String(records.length) },
+          { k: "時点", v: years ? `${years}年後の見込み` : "現在" },
+        ]}
+        note="港・数値はすべて架空のモックデータ（個人の試作）"
+      />
+      {welcome && <Welcome onStart={startTour} onSkip={() => setWelcome(false)} />}
       {help && <HelpDrawer page="ops" onClose={() => setHelp(false)} onTour={startTour} />}
       {tourRole && <Tour key={tourRole} steps={tourSteps[tourRole]} onClose={() => setTourRole(null)} />}
     </div>

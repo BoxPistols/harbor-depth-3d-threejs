@@ -1,10 +1,8 @@
 // 全テスト共通の準備：
 // - ページ内の例外と console.error を集め、テストの終わりに0件であることを確かめる
-// - 既定では初回の案内を出さない（案内そのものを試すテストは firstVisit: true にする）
 import { test as base, expect, type Page } from "@playwright/test";
 
 type Options = {
-  firstVisit: boolean;
   /** そのテストで出るのが分かっている console.error（WebGL が無いときの Three.js の報告など） */
   expectedErrors: RegExp[];
 };
@@ -14,15 +12,13 @@ type Fixtures = { errors: string[] };
 const IGNORE = [/GPU stall due to ReadPixels/, /Automatic fallback to software WebGL/, /WebGL: CONTEXT_LOST_WEBGL/];
 
 export const test = base.extend<Options & Fixtures>({
-  firstVisit: [false, { option: true }],
   expectedErrors: [[], { option: true }],
-  errors: [async ({ page, firstVisit, expectedErrors }, use) => {
+  errors: [async ({ page, expectedErrors }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
     page.on("console", (m) => {
       if (m.type() === "error" && ![...IGNORE, ...expectedErrors].some((re) => re.test(m.text()))) errors.push(`console: ${m.text()}`);
     });
-    if (!firstVisit) await page.addInitScript(() => localStorage.setItem("harbor-onboarded-v1", "1"));
     await use(errors);
     expect(errors, "画面でエラーが出ていないこと").toEqual([]);
   }, { auto: true }],

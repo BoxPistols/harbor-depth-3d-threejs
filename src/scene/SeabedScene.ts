@@ -11,6 +11,7 @@ import { themeColor, threeColor } from "../design/three";
 import { Overlays, type ZoneView } from "./overlays";
 import { ZONES, applySediment, zoneAt } from "../domain/zones";
 import type { Boat } from "../domain/boats";
+import { buildHarbor } from "./harbor";
 import { makeLightRays, makeMarineSnow, makeWaterSurface, makeWaterUniforms, patchUnderwater, type WaterUniforms } from "./water";
 
 export interface SeabedOptions {
@@ -84,6 +85,9 @@ export class SeabedScene {
   onHover: (p: PickResult | null) => void = () => {};
   /** 航跡の再生位置が変わったとき（再生中は約0.1秒ごと） */
   onTrack: (s: TrackState) => void = () => {};
+  /** カメラの向き（度。北＝-z を0、時計回り）が1度以上変わったとき */
+  onHeading: (deg: number) => void = () => {};
+  private heading = NaN;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -99,6 +103,10 @@ export class SeabedScene {
   private track: TrackState & { notified: number } = { t: 1, playing: false, notified: 0 };
   private fog = new THREE.FogExp2(threeColor(SCENE.fog), 0.3);
   private section = new THREE.Group();
+  /** 海底の下の方眼（座標系があることを示す。DESIGN.md の6） */
+  private floorGrid = new THREE.GridHelper(30, 60, threeColor(SCENE.floorGrid), threeColor(SCENE.floorGrid));
+  /** 防波堤・灯台・漁船・建物（見た目だけ。判定には使わない） */
+  private harbor = buildHarbor();
   private depth: Float32Array = new Float32Array(0);
   private opts: SeabedOptions;
   private raycaster = new THREE.Raycaster();
@@ -156,7 +164,11 @@ export class SeabedScene {
       const { gx, gz } = worldToGrid(x, z, 64);
       return depthAt(mask, 64, gx, gz) > 5;
     });
-    this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group);
+    const gm = this.floorGrid.material as THREE.LineBasicMaterial;
+    gm.transparent = true;
+    gm.opacity = 0.16;
+    gm.depthWrite = false;
+    this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group, this.floorGrid, this.harbor);
     if (labelHost) {
       this.labelRenderer = new CSS2DRenderer();
       Object.assign(this.labelRenderer.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
@@ -308,11 +320,13 @@ export class SeabedScene {
     this.terrain.castShadow = this.terrain.receiveShadow = true;
     this.scene.add(this.terrain);
     this.uniforms.uMaxY.value = heightOf(MAX_DEPTH, this.opts.exag);
+    this.floorGrid.position.y = heightOf(MAX_DEPTH, this.opts.exag) - 0.15;
   }
 
   private applyAll(prev?: SeabedOptions) {
     const o = this.opts;
     this.floorMat.wireframe = o.wireframe;
+    this.harbor.visible = !o.wireframe; // 網目を見る章では、地形の形だけにする
     if (!prev || prev.colored !== o.colored) {
       // 頂点色はマテリアルの色に掛け算されるので、色を付けるときは白、付けないときは灰色にする
       this.floorMat.vertexColors = o.colored;
@@ -388,8 +402,15 @@ export class SeabedScene {
     this.onTrack({ t: this.track.t, playing: this.track.playing });
   }
 
+  /** 方位計のため、カメラの向きが1度以上変わったら知らせる（北＝-z を0、時計回り） */
+  private emitHeading() {
+    const deg = ((-THREE.MathUtils.radToDeg(this.controls.getAzimuthalAngle()) % 360) + 360) % 360;
+    if (Number.isNaN(this.heading) || Math.abs(deg - this.heading) >= 1) { this.heading = deg; this.onHeading(deg); }
+  }
+
   private frame(time?: number) {
     if (this.disposed) return;
+    this.emitHeading();
     const t0 = performance.now();
     if (this.minFrameMs && t0 - this.lastDraw < this.minFrameMs) return;
     this.lastDraw = t0;
