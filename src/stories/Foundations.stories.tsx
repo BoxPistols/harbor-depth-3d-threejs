@@ -1,10 +1,9 @@
 // Foundations：色（意味の色・水深の段階）とアイコン。
-// 画面（CSS 変数）と 3D（Three.js の直書きの色）を並べ、意味が同じ色の食い違いを見えるようにする
+// 色はすべて src/design/tokens.ts から作る。意味ごとに、画面の文字・淡い地・3D の印を並べる
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState } from "react";
 import { ICON_NAMES, Icon } from "../ui/Icon";
 import { LEGEND } from "../scene/terrain";
-import { STATUS_COLOR } from "../scene/overlays";
 import { MAX_DEPTH } from "../scene/depth";
 
 const meta: Meta = { title: "Foundations/色とアイコン", parameters: { layout: "padded" } };
@@ -16,6 +15,7 @@ const TOKENS = [
   ["操作", ["--accent", "--accent-soft", "--focus"]],
   ["業務の意味", ["--danger", "--danger-soft", "--caution", "--caution-soft", "--ok", "--ok-soft", "--boat", "--boat-soft", "--done", "--done-soft"]],
   ["図", ["--chart", "--chart-area", "--start"]],
+  ["3D の印", ["--danger-mark", "--caution-mark", "--ok-mark", "--safe-mark", "--boat-mark", "--selected-mark"]],
 ] as const;
 
 /** テーマが切り替わったら、計算済みの値を読み直す */
@@ -59,28 +59,31 @@ export const 色のトークン: StoryObj = {
   },
 };
 
-const PAIRS: { label: string; css: string; three: string }[] = [
-  { label: "下回る", css: "--danger", three: STATUS_COLOR.danger },
-  { label: "注意", css: "--caution", three: STATUS_COLOR.caution },
-  { label: "問題なし", css: "--ok", three: STATUS_COLOR.ok },
-  { label: "漁船の航跡", css: "--boat", three: "#7cc35a" },
-  { label: "選んでいるもの", css: "--accent", three: "#37c2e3" },
+/** 意味ごとの3つの役割：文字（fg）・淡い地（soft）・3D の印（mark）。無い役割は空ける */
+const ROLES: { label: string; fg?: string; soft?: string; mark: string }[] = [
+  { label: "下回る", fg: "--danger", soft: "--danger-soft", mark: "--danger-mark" },
+  { label: "注意", fg: "--caution", soft: "--caution-soft", mark: "--caution-mark" },
+  { label: "問題なし・漁場", fg: "--ok", soft: "--ok-soft", mark: "--ok-mark" },
+  { label: "余裕あり", mark: "--safe-mark" },
+  { label: "漁船の航跡", fg: "--boat", soft: "--boat-soft", mark: "--boat-mark" },
+  { label: "選んでいるもの", fg: "--accent", soft: "--accent-soft", mark: "--selected-mark" },
 ];
 
 export const 画面と3Dの意味の色: StoryObj = {
-  name: "画面と3Dの意味の色（並べ比べ）",
-  parameters: { docs: { description: { story: "左が画面の CSS 変数、右が 3D の直書きの色。トークンを1か所にまとめると、左右は同じ値から作られる（docs/design-system.md の 2.1）。" } } },
+  name: "画面と3Dの意味の色（役割ごと）",
+  parameters: { docs: { description: { story: "どれも src/design/tokens.ts から作った CSS 変数。3D の面と線は mark と同じ値を THREE.Color にして使う（src/design/three.ts）。文字は読める濃さ、3D の印は光が当たる面で見える明るさなので、同じ意味でも値が違う。" } } },
   render: () => {
-    const v = useComputed(PAIRS.map((p) => p.css));
+    const names = ROLES.flatMap((r) => [r.fg, r.soft, r.mark]).filter((n): n is string => !!n);
+    const v = useComputed(names);
+    const cell = (n?: string) => <td style={{ padding: 6 }}>{n ? <Swatch color={`var(${n})`} label={n} sub={v[n]} /> : null}</td>;
     return (
       <table style={{ borderCollapse: "collapse" }}>
-        <thead><tr><th style={{ textAlign: "left", padding: 6 }}>意味</th><th style={{ padding: 6 }}>画面（CSS）</th><th style={{ padding: 6 }}>3D（Three.js）</th></tr></thead>
+        <thead><tr>{["意味", "文字（fg）", "淡い地（soft）", "3D の印（mark）"].map((h) => <th key={h} style={{ textAlign: "left", padding: 6 }}>{h}</th>)}</tr></thead>
         <tbody>
-          {PAIRS.map((p) => (
-            <tr key={p.label}>
-              <td style={{ padding: 6 }}>{p.label}</td>
-              <td style={{ padding: 6 }}><Swatch color={`var(${p.css})`} label={p.css} sub={v[p.css]} /></td>
-              <td style={{ padding: 6 }}><Swatch color={p.three} label="3D" sub={p.three} /></td>
+          {ROLES.map((r) => (
+            <tr key={r.label}>
+              <td style={{ padding: 6 }}>{r.label}</td>
+              {cell(r.fg)}{cell(r.soft)}{cell(r.mark)}
             </tr>
           ))}
         </tbody>

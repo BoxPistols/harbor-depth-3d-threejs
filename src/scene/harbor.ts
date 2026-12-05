@@ -1,6 +1,7 @@
 // 港の構造物：防波堤（消波ブロック付き）・港口の灯台・船だまりに着いた漁船・岸の建物。
 // 水深の判定には使わない見た目だけの部品。座標は格子の割合（0〜1）で書き、3Dの座標に直して置く
 import * as THREE from "three";
+import { harbor as H } from "../design/tokens";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { SIZE, heightOf } from "./depth";
 
@@ -18,28 +19,28 @@ const BREAKWATERS: { path: [number, number][]; outside: 1 | -1; light: "red" | "
 ];
 
 /** 船だまりに着いている漁船（向きはラジアン。0＝船首が沖＝南、船尾を岸壁に着ける） */
-const MOORED: { x: number; z: number; rot: number; hull: number }[] = [
-  ...[0.36, 0.38, 0.4, 0.42, 0.45, 0.47, 0.49].map((x, i) => ({ x, z: 0.871, rot: 0, hull: i % 3 === 1 ? 0x2d5f8a : 0xe9edf0 })),
-  { x: 0.505, z: 0.78, rot: Math.PI / 2, hull: 0xe9edf0 },
-  { x: 0.505, z: 0.74, rot: Math.PI / 2, hull: 0x8a3b32 },
+const MOORED: { x: number; z: number; rot: number; hull: string }[] = [
+  ...[0.36, 0.38, 0.4, 0.42, 0.45, 0.47, 0.49].map((x, i) => ({ x, z: 0.871, rot: 0, hull: i % 3 === 1 ? H.hullBlue : H.hullWhite })),
+  { x: 0.505, z: 0.78, rot: Math.PI / 2, hull: H.hullWhite },
+  { x: 0.505, z: 0.74, rot: Math.PI / 2, hull: H.hullRed },
 ];
 
 /** 岸の建物（格子の割合の範囲と、高さ） */
-const BUILDINGS: { x0: number; x1: number; z0: number; z1: number; h: number; roof: number }[] = [
-  { x0: 0.53, x1: 0.6, z0: 0.89, z1: 0.95, h: 0.1, roof: 0x5f7480 }, // 荷さばき所
-  { x0: 0.25, x1: 0.32, z0: 0.89, z1: 0.96, h: 0.14, roof: 0x5f7480 }, // 倉庫
-  { x0: 0.68, x1: 0.74, z0: 0.92, z1: 0.97, h: 0.18, roof: 0x7d5a4c }, // 製氷施設
-  { x0: 0.14, x1: 0.18, z0: 0.9, z1: 0.94, h: 0.08, roof: 0x5f7480 }, // 事務所
+const BUILDINGS: { x0: number; x1: number; z0: number; z1: number; h: number; roof: string }[] = [
+  { x0: 0.53, x1: 0.6, z0: 0.89, z1: 0.95, h: 0.1, roof: H.roof }, // 荷さばき所
+  { x0: 0.25, x1: 0.32, z0: 0.89, z1: 0.96, h: 0.14, roof: H.roof }, // 倉庫
+  { x0: 0.68, x1: 0.74, z0: 0.92, z1: 0.97, h: 0.18, roof: H.roofBrick }, // 製氷施設
+  { x0: 0.14, x1: 0.18, z0: 0.9, z1: 0.94, h: 0.08, roof: H.roof }, // 事務所
 ];
 
 export function buildHarbor(): THREE.Group {
   const g = new THREE.Group();
   g.name = "harbor";
-  const concrete = new THREE.MeshStandardMaterial({ color: 0xc4c8cb, roughness: 0.85 });
+  const concrete = new THREE.MeshStandardMaterial({ color: H.concrete, roughness: 0.85 });
   // 水に浸かる本体は、上面より暗いコンクリート（壁が白く浮かないように）
-  const caisson = new THREE.MeshStandardMaterial({ color: 0x6f777d, roughness: 0.95 });
-  const block = new THREE.MeshStandardMaterial({ color: 0x8e9397, roughness: 0.95, flatShading: true });
-  const wall = new THREE.MeshStandardMaterial({ color: 0xd9dde0, roughness: 0.8 });
+  const caisson = new THREE.MeshStandardMaterial({ color: H.caisson, roughness: 0.95 });
+  const block = new THREE.MeshStandardMaterial({ color: H.block, roughness: 0.95, flatShading: true });
+  const wall = new THREE.MeshStandardMaterial({ color: H.wall, roughness: 0.8 });
 
   // ---- 防波堤：本体（ケーソン）＋外海の側の胸壁＋消波ブロック ----
   const blocks: THREE.Matrix4[] = [];
@@ -91,8 +92,8 @@ export function buildHarbor(): THREE.Group {
   // ---- 船だまりの漁船 ----
   const hullGeo = boatHull();
   const cabinGeo = new THREE.BoxGeometry(0.035, 0.035, 0.04);
-  const cabinMat = new THREE.MeshStandardMaterial({ color: 0xf2f4f5, roughness: 0.6 });
-  const mats = new Map<number, THREE.MeshStandardMaterial>();
+  const cabinMat = new THREE.MeshStandardMaterial({ color: H.cabin, roughness: 0.6 });
+  const mats = new Map<string, THREE.MeshStandardMaterial>();
   for (const b of MOORED) {
     const mat = mats.get(b.hull) ?? new THREE.MeshStandardMaterial({ color: b.hull, roughness: 0.55 });
     mats.set(b.hull, mat);
@@ -160,12 +161,12 @@ function bake(g: THREE.Group): THREE.Mesh {
 /** 灯台：白か赤の塔と、上の灯室 */
 function lighthouse(x: number, z: number, base: number, kind: "red" | "white") {
   const g = new THREE.Group();
-  const color = kind === "red" ? 0xc8342c : 0xf1f3f4;
+  const color = kind === "red" ? H.lighthouseRed : H.lighthouseWhite;
   const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.34, 16), new THREE.MeshStandardMaterial({ color, roughness: 0.6 }));
   tower.position.y = base + 0.17;
-  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 12), new THREE.MeshStandardMaterial({ color: 0x24303a, emissive: kind === "red" ? 0x601010 : 0x555544 }));
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 12), new THREE.MeshStandardMaterial({ color: H.lamp, emissive: kind === "red" ? H.lampGlowRed : H.lampGlowWhite }));
   lamp.position.y = base + 0.365;
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.04, 12), new THREE.MeshStandardMaterial({ color: 0x2b3238 }));
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.04, 12), new THREE.MeshStandardMaterial({ color: H.cap }));
   cap.position.y = base + 0.41;
   g.add(tower, lamp, cap);
   g.position.set(x, 0, z);
