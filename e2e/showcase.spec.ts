@@ -57,6 +57,36 @@ test("展示会モード：区画を選んだ場面で終えても、全体の�
   await expect(u.heading()).toHaveText("港の全体");
 });
 
+test("展示会モード：音を出すを押しても続き、測深のスキャンで水深を音にする", async ({ page }) => {
+  test.setTimeout(150_000);
+  // 鳴らした音の数を数える（音そのものは聞けないので、音を作った回数で確かめる）
+  await page.addInitScript(() => {
+    const w = window as unknown as { __tones: number };
+    w.__tones = 0;
+    const orig = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () { w.__tones++; return orig.call(this); };
+  });
+  const u = ui(page);
+  await page.goto("/");
+  await waitForScene(page);
+  await u.view.getByRole("button", { name: "展示会モード" }).click();
+  const show = page.getByRole("status", { name: "展示会モード" });
+  const sound = show.getByRole("button", { name: /音を出す/ });
+  await sound.click();
+  await expect(show.getByRole("button", { name: "音を止める" })).toHaveAttribute("aria-pressed", "true");
+  await expect(show).toBeVisible();
+  // 6つ目の場面（測深のスキャン）で音が鳴る
+  await expect(show.locator(".cap")).toHaveText("測深のスキャン", { timeout: 90_000 });
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __tones: number }).__tones), { timeout: 15_000 }).toBeGreaterThan(5);
+  // 画面に触れて抜けると音は止まり、次に始めたときは「音なし」から始まる
+  // （音のボタンにフォーカスがあるとキーは見張りに届かないので、3Dに触れて抜ける）
+  const box = (await page.locator(".view canvas").boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + box.height - 20);
+  await expect(show).toBeHidden();
+  await u.view.getByRole("button", { name: "展示会モード" }).click();
+  await expect(show.getByRole("button", { name: "音を出す" })).toHaveAttribute("aria-pressed", "false");
+});
+
 test.describe("ブース用の画面（#/showcase）", () => {
   test("初回の案内を出さず、開くとすぐ展示会モードになる", async ({ page }) => {
     await page.goto("/#/showcase");

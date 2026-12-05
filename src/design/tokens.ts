@@ -1,5 +1,5 @@
-// 色のトークンの唯一の定義。画面（CSS 変数）はここから生成した tokens.css を読む。
-// 3D（Three.js）もここを参照するように順に移す（docs/design-system.md の手順2）
+// 色のトークンの唯一の定義。画面（CSS 変数）はここから生成した tokens.css を読み、
+// 3D（Three.js）は src/design/three.ts の threeColor() でここの値を THREE.Color にする
 // 値を変えたら UPDATE_TOKENS=1 npm test で tokens.css を作り直す
 
 /** ライトとダークの値の組 */
@@ -63,6 +63,90 @@ export const semantic = {
   },
 } satisfies Record<string, SemanticColor>;
 
+/**
+ * 3D の印の色：区画の面と枠、航跡、選択の印。凡例の色見本もこれを使う（3D を説明する見本なので）。
+ * 光が当たる面に塗るので、画面の文字の色（semantic の fg）より明るい。
+ * CSS には --danger-mark のように出る。今はライトとダークで同じ値（ダーク用の調整は別の PR）
+ */
+export const mark = {
+  danger: { light: "#e0577e", dark: "#e0577e" },
+  caution: { light: "#e8973a", dark: "#e8973a" },
+  /** 問題なし・漁場の区画 */
+  ok: { light: "#a7b4bc", dark: "#a7b4bc" },
+  /** 必要水深に対して余裕あり（地形の色分け） */
+  safe: { light: "#7fb3cf", dark: "#7fb3cf" },
+  boat: { light: "#7cc35a", dark: "#7cc35a" },
+  selected: { light: "#37c2e3", dark: "#37c2e3" },
+} satisfies Record<string, ThemePair>;
+
+/** 水深の色。浅い→深いの順の段階と、陸。テーマで変えない */
+export const depth = {
+  ramp: ["#f2e2b0", "#9fdccb", "#45b0cc", "#2577b3", "#1b4a86", "#162f5c"],
+  land: "#a3a9ac",
+};
+
+/** 3D の場面の色（背景・霧・光・線）。CSS には出さない */
+export const scene = {
+  /** 背景：計測端末の地（DESIGN.md の6）。ダークは黒に近い紺、ライトは明るい灰青 */
+  bg: { light: "#dde4ea", dark: "#070c13" } satisfies ThemePair,
+  /** 海底の下の方眼（座標系があることを示す） */
+  floorGrid: "#2fd3e6",
+  /** 水中の霧 */
+  fog: "#0b4f5f",
+  /** 断面の線と端の印 */
+  sectionLine: "#f4f4f2",
+  /** 色を付けない表示の地形 */
+  floorPlain: "#c9cdd0",
+  /** 必要水深との差の表示で、区画の外を薄めるときに混ぜる灰色 */
+  unknown: "#b9bfc2",
+  sunLight: "#ffffff",
+  skyLight: "#ffffff",
+  groundLight: "#334455",
+  /** 展示会モードの作品の場面で、点だけの海底に添える海岸線 */
+  artCoast: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
+};
+
+/** 地震の隆起の画面（#/noto）の3Dの色。CSS には出さない */
+export const uplift = {
+  /** 海：浅い→深い */
+  sea: ["#cfe8f3", "#5aa6cf", "#1d4f7a"],
+  /** 陸：低い→高い */
+  land: ["#c9d8a8", "#8fae6b", "#a58a5f", "#e9e4da"],
+  /** 地震で海から陸になった所 */
+  emerged: "#e8973a",
+  /** 隆起の量：小さい→大きい */
+  up: ["#f4f1ea", "#e7b38a", "#c9553f", "#6e1f3f"],
+  /** 実測の水深がある所に混ぜる色 */
+  measured: "#3fb59a",
+  coastBefore: "#1d4f7a",
+  coastAfter: "#c9553f",
+  section: "#e8973a",
+  /** 海面の板と、断面図の海面の線 */
+  seaSurface: "#3d8fbf",
+  groundLight: "#445566",
+};
+
+/** 漁港の構造物（防波堤・灯台・漁船・建物）。見た目だけで、意味は持たない */
+export const harbor = {
+  concrete: "#c4c8cb",
+  caisson: "#6f777d",
+  block: "#8e9397",
+  wall: "#d9dde0",
+  cabin: "#f2f4f5",
+  hullWhite: "#e9edf0",
+  hullBlue: "#2d5f8a",
+  hullRed: "#8a3b32",
+  roof: "#5f7480",
+  roofBrick: "#7d5a4c",
+  /** 灯台：港に入るとき右手が赤（IALA B） */
+  lighthouseRed: "#c8342c",
+  lighthouseWhite: "#f1f3f4",
+  lamp: "#24303a",
+  lampGlowRed: "#601010",
+  lampGlowWhite: "#555544",
+  cap: "#2b3238",
+};
+
 export type Theme = keyof ThemePair;
 
 /** 書体。テーマで変わらない。数値・座標・単位・コードは等幅（DESIGN.md の3） */
@@ -79,6 +163,7 @@ export function cssVariables(theme: Theme): [string, string][] {
       [`--${k}`, v.fg[theme]],
       [`--${k}-soft`, v.soft[theme]],
     ]),
+    ...Object.entries(mark).map(([k, v]): [string, string] => [`--${k}-mark`, v[theme]]),
   ];
 }
 

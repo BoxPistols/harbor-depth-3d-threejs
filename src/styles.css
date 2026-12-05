@@ -197,10 +197,11 @@ a.btn { text-decoration: none; color: inherit; }
 .vbar .seg button { font-size: 12px; }
 .icon-btn { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 2px; cursor: pointer; margin-left: auto; }
 .legend2 { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; max-width: calc(100% - 24px); }
+.legend2[hidden] { display: none; }
 .legend2 span { display: inline-flex; align-items: center; gap: 5px; }
 .legend2 i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
 .legend2 .ramp { width: 140px; height: 10px; border-radius: 2px; }
-.legend2 .boat-swatch { height: 3px; width: 16px; background: #7cc35a; border-radius: 2px; }
+.legend2 .boat-swatch { height: 3px; width: 16px; background: var(--boat-mark); border-radius: 2px; }
 .when { right: 12px; bottom: 12px; display: flex; gap: 6px; align-items: center; }
 
 /* 航跡の再生：ボタンとつまみ */
@@ -221,6 +222,20 @@ a.btn { text-decoration: none; color: inherit; }
 .showcase .dots i { width: 6px; height: 6px; border-radius: 2px; background: var(--line); }
 .showcase .dots i.on { background: var(--accent); }
 .is-showcase .readout { display: none; }
+/* 展示会モードの音の切り替え。パネルは触っても通す（3Dを操作できる）が、このボタンだけは押せるようにする */
+.showcase .sound { pointer-events: auto; align-self: center; min-height: 44px; margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+/* 展示会モードの作品の場面：一覧・詳細・操作を隠し、3Dを画面いっぱいに広げる。
+   状態バーはデータの出どころの断りを持つので残す */
+.is-art .bar, .is-art .flow, .is-art .browser, .is-art .detail, .is-art .vtop, .is-art .compass { display: none; }
+.is-art .ops-layout { grid-template-columns: minmax(0, 1fr); }
+/* 説明のパネルは左上へ寄せる。下の中央は、スキャンの船が通り始める所なので空けておく */
+.is-art.is-showcase .showcase { left: 16px; top: 16px; bottom: auto; transform: none; text-align: left; padding: 10px 16px; width: min(480px, calc(100% - 32px)); }
+.is-art .showcase .chint { justify-content: flex-start; }
+.is-art .showcase .sound { align-self: flex-start; }
+.is-art .showcase .cap { font-size: 17px; }
+/* 能登の隆起の場面：港の3Dの上に、隆起の3Dを重ねる（HUDのパネルより下） */
+.showcase-uplift { position: absolute; inset: 0; z-index: 1; background: var(--sunken); }
+.showcase-uplift canvas { display: block; width: 100%; height: 100%; }
 .vtools { display: inline-flex; gap: 6px; margin-left: auto; }
 .vtools .icon-btn { margin-left: 0; }
 /* 文字つきの道具ボタン。狭い幅では文字を隠してアイコンだけにする */
@@ -422,7 +437,7 @@ dialog::backdrop { background: oklch(0.2 0 0 / 0.45); }
 .swatch { margin-right: 4px; vertical-align: -1px; }
 .row .grow { flex: 1; min-width: 160px; }
 .profile .before { stroke: var(--muted); stroke-dasharray: 4 3; stroke-width: 1.5; }
-.profile .sealevel { stroke: #3d8fbf; stroke-width: 1.5; }
+.profile .sealevel { stroke-width: 1.5; } /* 色は uplift.seaSurface（tsx 側で渡す） */
 .file-btn { position: relative; align-self: flex-start; cursor: pointer; }
 .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .file-btn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -513,3 +528,9 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 16px; background: v
 .statusbar dt { letter-spacing: 0.04em; }
 .statusbar dd { margin: 0; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); }
 .statusbar .statusnote { display: flex; align-items: center; gap: 5px; margin: 0 0 0 auto; }
+
+/* 狭い画面でも、作品の場面では3Dを画面の高さいっぱいにする（ふだんは3Dの下に一覧が続く） */
+@media (max-width: 900px) {
+  .is-art.app { height: 100dvh; }
+  .is-art .view { height: auto; }
+}

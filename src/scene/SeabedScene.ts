@@ -4,12 +4,16 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { MAX_DEPTH, depthAt, gridToWorld, heightOf, makeHarborDepth, sampleProfile, worldToGrid, type ProfilePoint } from "./depth";
+import { MAX_DEPTH, SIZE as SIZE_UNITS, depthAt, gridToWorld, heightOf, makeHarborDepth, sampleProfile, worldToGrid, type ProfilePoint } from "./depth";
 import { buildTerrainGeometry, depthColor, type ColorFn } from "./terrain";
+import { mark, scene as SCENE } from "../design/tokens";
+import { themeColor, threeColor } from "../design/three";
 import { Overlays, type ZoneView } from "./overlays";
 import { ZONES, applySediment, zoneAt } from "../domain/zones";
 import type { Boat } from "../domain/boats";
 import { buildHarbor } from "./harbor";
+import { ArtLayer, type ArtMode } from "./art";
+import { BOATS } from "../domain/boats";
 import { makeLightRays, makeMarineSnow, makeWaterSurface, makeWaterUniforms, patchUnderwater, type WaterUniforms } from "./water";
 
 export interface SeabedOptions {
@@ -39,8 +43,12 @@ export interface SeabedOptions {
 export interface TrackState { t: number; playing: boolean }
 
 /** 必要水深との差で色を付ける。区画の外と漁場は、水深の色を薄くして背景にする */
-const NEED = { short: new THREE.Color("#e0577e"), near: new THREE.Color("#e8973a"), safe: new THREE.Color("#7fb3cf") };
-const GRAY = new THREE.Color("#b9bfc2");
+const NEED = { short: threeColor(mark.danger.light), near: threeColor(mark.caution.light), safe: threeColor(mark.safe.light) };
+const GRAY = threeColor(SCENE.unknown);
+const SECTION_LINE = threeColor(SCENE.sectionLine);
+const FLOOR_PLAIN = threeColor(SCENE.floorPlain);
+/** 頂点色をそのまま出すときのマテリアルの色（掛け算しても変わらない白） */
+const NO_TINT = new THREE.Color(1, 1, 1);
 export const needColor: ColorFn = (d, nx, nz, c) => {
   const z = zoneAt(nx, nz);
   if (Number.isNaN(d) || !z || z.need === null) return depthColor(d, c).lerp(GRAY, 0.6);
@@ -68,8 +76,6 @@ export interface PickResult {
   depth: number;
 }
 
-/** 背景：計測端末の地（DESIGN.md の6）。ダークは黒に近い紺、ライトは明るい灰青 */
-const BG = { light: 0xdde4ea, dark: 0x070c13 };
 /** 航跡を最初から最後まで再生する秒数 */
 const TRACK_SECONDS = 14;
 const HOME = new THREE.Vector3(6, 7, -9);
@@ -83,13 +89,15 @@ export class SeabedScene {
   onTrack: (s: TrackState) => void = () => {};
   /** カメラの向き（度。北＝-z を0、時計回り）が1度以上変わったとき */
   onHeading: (deg: number) => void = () => {};
+  /** 測深のスキャンと航跡の重なりで、音波を出すたびに呼ぶ。船の真下の水深（m）、区画の必要水深より浅いか、左右の位置（-1〜1） */
+  onSonar: (depth: number, short: boolean, pan: number) => void = () => {};
   private heading = NaN;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
   private controls: OrbitControls;
-  private sun = new THREE.DirectionalLight(0xffffff, 2.4);
+  private sun = new THREE.DirectionalLight(threeColor(SCENE.sunLight), 2.4);
   private uniforms: WaterUniforms = makeWaterUniforms();
   private floorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
   private terrain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
@@ -97,10 +105,10 @@ export class SeabedScene {
   private snow = makeMarineSnow(this.uniforms);
   private rays: ReturnType<typeof makeLightRays>;
   private track: TrackState & { notified: number } = { t: 1, playing: false, notified: 0 };
-  private fog = new THREE.FogExp2(0x0b4f5f, 0.3);
+  private fog = new THREE.FogExp2(threeColor(SCENE.fog), 0.3);
   private section = new THREE.Group();
   /** 海底の下の方眼（座標系があることを示す。DESIGN.md の6） */
-  private floorGrid = new THREE.GridHelper(30, 60, 0x2fd3e6, 0x2fd3e6);
+  private floorGrid = new THREE.GridHelper(30, 60, threeColor(SCENE.floorGrid), threeColor(SCENE.floorGrid));
   /** 防波堤・灯台・漁船・建物（見た目だけ。判定には使わない） */
   private harbor = buildHarbor();
   private depth: Float32Array = new Float32Array(0);
@@ -122,6 +130,9 @@ export class SeabedScene {
   private overlays = new Overlays(() => ({ depth: this.depth, n: this.opts.resolution, exag: this.opts.exag }));
   private overlayArgs: Parameters<Overlays["set"]> | null = null;
   /** カメラを目標へ動かしている途中の状態 */
+  /** 作品の表現（展示会モード）。進み具合は0〜1、secondsは始めから終わりまでの秒数 */
+  private art: ArtLayer;
+  private artState = { mode: "none" as ArtMode, p: 0, seconds: 1, lastPing: 0, turn: 0 };
   private tween: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; start: number; ms: number } | null = null;
 
   set onSelectZone(fn: (id: string) => void) { this.overlays.onSelectZone = fn; }
@@ -143,7 +154,7 @@ export class SeabedScene {
     this.controls.minDistance = 1.5;
     this.controls.maxDistance = 30;
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x334455, 1.3));
+    this.scene.add(new THREE.HemisphereLight(threeColor(SCENE.skyLight), threeColor(SCENE.groundLight), 1.3));
     this.sun.position.set(-6, 7, 3);
     // 影を描く範囲を地形に合わせて絞る。広すぎると影がぼやけ、狭すぎると欠ける
     Object.assign(this.sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 24 });
@@ -164,6 +175,8 @@ export class SeabedScene {
     gm.transparent = true;
     gm.opacity = 0.16;
     gm.depthWrite = false;
+    this.art = new ArtLayer(this.renderer.getPixelRatio());
+    this.scene.add(this.art.group);
     this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group, this.floorGrid, this.harbor);
     if (labelHost) {
       this.labelRenderer = new CSS2DRenderer();
@@ -255,6 +268,18 @@ export class SeabedScene {
     this.controls.autoRotateSpeed = 0.7;
   }
 
+  /**
+   * 作品の表現に切り替える（展示会モード）。scanは測深のスキャン、exposureは航跡の長時間露光、noneで業務の表示に戻す。
+   * 表現の間は、面の地形・水面・港の構造物を隠し、点と線だけにする。動きを減らす設定なら、終わりの姿を一度に出す
+   */
+  setArt(mode: ArtMode, seconds = 16) {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.artState = { mode, p: reduce ? 1 : 0, seconds, lastPing: 0, turn: 0 };
+    this.art.setMode(mode, this.depth, this.opts.resolution, this.opts.exag, BOATS, this.opts.dark);
+    if (mode !== "none") this.art.setProgress(this.artState.p);
+    this.applyAll(this.opts);
+  }
+
   /** 区画と航跡を重ねる。visible=false で消す */
   setOverlays(views: ZoneView[], boats: Boat[], selectedZone: string | null, selectedBoat: string | null, visible = true) {
     this.overlayArgs = [views, boats, selectedZone, selectedBoat, visible];
@@ -265,19 +290,19 @@ export class SeabedScene {
   setSection(a: { x: number; z: number } | null, b: { x: number; z: number } | null): ProfilePoint[] {
     this.disposeGroup(this.section);
     if (!a) return [];
-    const marker = (p: { x: number; z: number }, color: number) => {
+    const marker = (p: { x: number; z: number }, color: THREE.Color) => {
       const { gx, gz } = worldToGrid(p.x, p.z, this.opts.resolution);
       const y = heightOf(depthAt(this.depth, this.opts.resolution, gx, gz), this.opts.exag);
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.05, 16, 12), new THREE.MeshBasicMaterial({ color }));
       m.position.set(p.x, y + 0.08, p.z);
       this.section.add(m);
     };
-    marker(a, 0xf4f4f2);
+    marker(a, SECTION_LINE);
     if (!b) return [];
-    marker(b, 0xf4f4f2);
+    marker(b, SECTION_LINE);
     const profile = sampleProfile(this.depth, this.opts.resolution, a, b, 160);
     const pts = profile.map((p) => new THREE.Vector3(p.x, heightOf(p.depth, this.opts.exag) + 0.03, p.z));
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf4f4f2 }));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: SECTION_LINE }));
     line.renderOrder = 2;
     this.section.add(line);
     return profile;
@@ -297,6 +322,7 @@ export class SeabedScene {
     c.removeEventListener("pointerleave", this.handleLeave);
     c.removeEventListener("webglcontextlost", this.handleLost);
     this.overlays.clear();
+    this.art.dispose();
     this.labelRenderer?.domElement.remove();
     this.disposeGroup(this.scene);
     this.renderer.dispose();
@@ -314,6 +340,7 @@ export class SeabedScene {
     const colorFn = this.opts.colorMode === "need" ? needColor : undefined;
     this.terrain = new THREE.Mesh(buildTerrainGeometry(this.depth, n, this.opts.exag, colorFn), this.floorMat);
     this.terrain.castShadow = this.terrain.receiveShadow = true;
+    this.terrain.visible = !this.art?.active;
     this.scene.add(this.terrain);
     this.uniforms.uMaxY.value = heightOf(MAX_DEPTH, this.opts.exag);
     this.floorGrid.position.y = heightOf(MAX_DEPTH, this.opts.exag) - 0.15;
@@ -322,19 +349,21 @@ export class SeabedScene {
   private applyAll(prev?: SeabedOptions) {
     const o = this.opts;
     this.floorMat.wireframe = o.wireframe;
-    this.harbor.visible = !o.wireframe; // 網目を見る章では、地形の形だけにする
+    const art = this.art.active;
+    this.harbor.visible = !o.wireframe && !art; // 網目を見る章では、地形の形だけにする
+    if (this.terrain) this.terrain.visible = !art;
     if (!prev || prev.colored !== o.colored) {
       // 頂点色はマテリアルの色に掛け算されるので、色を付けるときは白、付けないときは灰色にする
       this.floorMat.vertexColors = o.colored;
-      this.floorMat.color.set(o.colored ? 0xffffff : 0xc9cdd0);
+      this.floorMat.color.copy(o.colored ? NO_TINT : FLOOR_PLAIN);
       this.floorMat.needsUpdate = true;
     }
-    this.water.visible = o.water;
+    this.water.visible = o.water && !art;
     this.snow.visible = !!o.snow;
     this.rays.visible = !!o.rays;
     this.uniforms.uCaustics.value = o.caustics ? 1 : 0; // uniformの書き換えだけ。シェーダーは作り直さない
     this.uniforms.uDim.value = o.dim ? 1 : 0;
-    this.scene.background = new THREE.Color(o.dark ? BG.dark : BG.light);
+    this.scene.background = themeColor(SCENE.bg, o.dark);
     if (!prev || prev.shadows !== o.shadows) {
       this.renderer.shadowMap.enabled = o.shadows;
       this.sun.castShadow = o.shadows;
@@ -393,6 +422,26 @@ export class SeabedScene {
     if (root !== this.scene) root.clear();
   }
 
+  /** 作品の表現を進め、船の真下の水深を一定の間隔で知らせる（音にする） */
+  private tickArt(dt: number) {
+    const a = this.artState;
+    if (a.mode === "none" || a.p >= 1) return;
+    a.p = Math.min(1, a.p + dt / a.seconds);
+    this.art.setProgress(a.p);
+    a.lastPing += dt;
+    // スキャンは0.12秒ごと。航跡の重なりは、漁船を順に0.25秒ごと（3隻が同時に鳴ると濁るため）
+    if (a.lastPing < (a.mode === "scan" ? 0.12 : 0.25)) return;
+    a.lastPing = 0;
+    a.turn++;
+    const at = a.mode === "scan" ? this.art.surveyAt(a.p) : this.art.boatAt(a.turn % Math.max(1, this.art.boatCount), a.p);
+    if (!at) return;
+    const { x, z } = at;
+    const d = this.art.depthUnder(x, z);
+    if (Number.isNaN(d)) return;
+    const zone = zoneAt(x / SIZE_UNITS + 0.5, z / SIZE_UNITS + 0.5);
+    this.onSonar(d, !!zone && zone.need !== null && d < zone.need, Math.max(-1, Math.min(1, x / (SIZE_UNITS / 2))));
+  }
+
   private emitTrack() {
     this.track.notified = performance.now();
     this.onTrack({ t: this.track.t, playing: this.track.playing });
@@ -421,6 +470,7 @@ export class SeabedScene {
       if (!this.track.playing || t0 - this.track.notified > 100) this.emitTrack();
     }
     this.overlays.tick(this.uniforms.uTime.value, this.track.playing);
+    this.tickArt(dt);
     if (this.tween) {
       const tw = this.tween, k = Math.min(1, (performance.now() - tw.start) / tw.ms);
       const e = 1 - (1 - k) ** 3; // 終わりに向けてゆっくり

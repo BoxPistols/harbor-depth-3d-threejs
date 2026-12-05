@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { scene as SCENE, uplift as U } from "../design/tokens";
+import { threeColor } from "../design/three";
 import { cellLonLat, type Terrain } from "../domain/uplift/noto";
 
 export type UpliftColor = "terrain" | "uplift";
@@ -39,14 +41,14 @@ export interface SectionPoint { distance: number; before: number; after: number 
 const M_PER_UNIT = 400;
 const HOME = new THREE.Vector3(-7.5, 6.5, 6.5);
 /** 背景：計測端末の地（DESIGN.md の6）。ダークは黒に近い紺、ライトは明るい灰青 */
-const BG = { light: 0xdde4ea, dark: 0x070c13 };
+const BG = { light: threeColor(SCENE.bg.light), dark: threeColor(SCENE.bg.dark) };
 
 // 地形の色：海は水深、陸は標高。離水した所は目立つ色
-const SEA = [new THREE.Color("#cfe8f3"), new THREE.Color("#5aa6cf"), new THREE.Color("#1d4f7a")];
-const LAND = [new THREE.Color("#c9d8a8"), new THREE.Color("#8fae6b"), new THREE.Color("#a58a5f"), new THREE.Color("#e9e4da")];
-const EMERGED = new THREE.Color("#e8973a");
-const UP = [new THREE.Color("#f4f1ea"), new THREE.Color("#e7b38a"), new THREE.Color("#c9553f"), new THREE.Color("#6e1f3f")];
-const MEASURED = new THREE.Color("#3fb59a");
+const SEA = U.sea.map((h) => threeColor(h));
+const LAND = U.land.map((h) => threeColor(h));
+const EMERGED = threeColor(U.emerged);
+const UP = U.up.map((h) => threeColor(h));
+const MEASURED = threeColor(U.measured);
 
 function ramp(stops: THREE.Color[], v: number, out: THREE.Color) {
   const x = Math.min(1, Math.max(0, v)) * (stops.length - 1);
@@ -74,11 +76,11 @@ export class UpliftScene {
   private mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: false });
   private mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   private sea: THREE.Mesh;
-  private coastBefore = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x1d4f7a }));
-  private coastAfter = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xc9553f }));
-  private section = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xe8973a, depthTest: false }));
+  private coastBefore = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: threeColor(U.coastBefore) }));
+  private coastAfter = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: threeColor(U.coastAfter) }));
+  private section = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: threeColor(U.section), depthTest: false }));
   /** 地形の下の方眼（座標系があることを示す。DESIGN.md の6） */
-  private floor = new THREE.GridHelper(24, 48, 0x2fd3e6, 0x2fd3e6);
+  private floor = new THREE.GridHelper(24, 48, threeColor(SCENE.floorGrid), threeColor(SCENE.floorGrid));
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
   private resizeObserver: ResizeObserver;
@@ -105,8 +107,8 @@ export class UpliftScene {
     this.controls.maxDistance = 30;
     this.controls.addEventListener("change", () => { this.dirty = true; });
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.4));
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    this.scene.add(new THREE.HemisphereLight(threeColor(SCENE.skyLight), threeColor(U.groundLight), 1.4));
+    const sun = new THREE.DirectionalLight(threeColor(SCENE.sunLight), 2.2);
     sun.position.set(-5, 8, 4);
     this.scene.add(sun);
 
@@ -121,7 +123,7 @@ export class UpliftScene {
     // 海面（0m）。動かない
     this.sea = new THREE.Mesh(
       new THREE.PlaneGeometry(this.sx, this.sz).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x3d8fbf, transparent: true, opacity: 0.35, roughness: 0.2, depthWrite: false }),
+      new THREE.MeshStandardMaterial({ color: threeColor(U.seaSurface), transparent: true, opacity: 0.35, roughness: 0.2, depthWrite: false }),
     );
     this.sea.renderOrder = 1;
     this.scene.add(this.sea, this.coastBefore, this.coastAfter, this.section, this.floor);
