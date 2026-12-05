@@ -9,6 +9,7 @@ import { HelpDrawer } from "../ui/help/HelpDrawer";
 import type { useTheme } from "../ui/useTheme";
 import { CAVEATS, FIT_RMS, NOTO_FAULTS, SOURCES, applySoundings, decodeTerrain, emergedArea, parseSoundingsCsv, upliftGrid, type Terrain, type TerrainJson } from "../domain/uplift/noto";
 import { momentMagnitude } from "../domain/uplift/okada";
+import { StatusBar } from "../ui/StatusBar";
 import { TERRAIN_LEGEND, UPLIFT_LEGEND, UP_MAX, UP_MIN, UpliftScene, type SectionPoint, type UpliftColor, type UpliftPick } from "../scene/UpliftScene";
 
 const PLAY_SECONDS = 4;
@@ -159,7 +160,6 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             {info ? <>{elevText(info.before)} → <b>{elevText(info.before + info.uplift * t)}</b>（隆起 {fmt(info.uplift * t, 2)}m）</> : "地形に重ねると、地震前と後の高さを表示"}
           </div>
           <p className="glass exag">高さ{exag}倍・隆起はさらに{upExag}倍に強調（数値は実際の値）</p>
-          <p className="glass note-badge">研究・検証用の暫定モデル。防災の判断には使わない</p>
         </section>
 
         <aside className="panel">
@@ -263,6 +263,16 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           </section>
         </aside>
       </main>
+      <StatusBar
+        items={[
+          { k: "範囲", v: terrain ? `${(terrain.widthM / 1000).toFixed(1)} × ${(terrain.heightM / 1000).toFixed(1)} km` : "—" },
+          { k: "格子", v: terrain ? `${terrain.n}×${terrain.n}・${(terrain.widthM / (terrain.n - 1)).toFixed(1)} m` : "—" },
+          { k: "中心", v: terrain ? `${((terrain.bbox.north + terrain.bbox.south) / 2).toFixed(4)}°N ${((terrain.bbox.east + terrain.bbox.west) / 2).toFixed(4)}°E` : "—" },
+          { k: "断層", v: `${NOTO_FAULTS.length}枚・Mw ${mw.toFixed(2)}` },
+          { k: "観測との差", v: `RMS ${FIT_RMS.toFixed(2)} m` },
+        ]}
+        note="研究・検証用の暫定モデル。防災の判断には使わない"
+      />
       {help && <HelpDrawer page="noto" onClose={() => setHelp(false)} />}
     </div>
   );

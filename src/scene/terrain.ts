@@ -5,7 +5,8 @@ import { MAX_DEPTH, SIZE, heightOf } from "./depth";
 
 // 浅い→深いの順。文字列から作ったColorは、Three.jsが色空間を自動で直す（sRGB→リニア）
 const STOPS = ["#f2e2b0", "#9fdccb", "#45b0cc", "#2577b3", "#1b4a86", "#162f5c"].map((h) => new THREE.Color(h));
-const LAND = new THREE.Color("#cfcfcc");
+// 陸は岸壁のコンクリートの色。明るすぎると、暗い画面で地図より陸が目立ってしまう
+const LAND = new THREE.Color("#a3a9ac");
 
 /** 水深を色にする。値を0〜1に直し、隣り合う2色の間を補間する */
 export function depthColor(d: number, target = new THREE.Color()): THREE.Color {
