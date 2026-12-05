@@ -304,6 +304,13 @@ kbd { font: inherit; font-size: 12px; opacity: 0.8; margin-left: 2px; }
 
 /* ---- 使い方・案内 ---- */
 .help-btn { align-self: center; white-space: nowrap; }
+/* お知らせ：未読の件数を強調色の地に出す。数字は等幅で、桁が増えても幅が揺れない */
+.news-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 2px; background: var(--accent); color: var(--on-accent); font: 600 12px/1 var(--mono); font-variant-numeric: tabular-nums; }
+.news-item ul { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.7; }
+.drawer .news-meta { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+.news-meta time { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.news-new { background: var(--accent-soft); color: var(--fg); }
+@media (max-width: 1100px) { .news-btn .lbl { display: none; } }
 .icon-btn.plain { margin-left: 0; background: none; border-color: transparent; }
 .helptip { display: inline-flex; margin-left: 4px; vertical-align: middle; }
 .helptip > button {
