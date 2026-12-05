@@ -239,12 +239,15 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       sc?.setTrackProgress(1);
       // どの場面で終えても、全体の表示から操作を始められるようにする（区画を選んだ場面や水中の場面で終えた場合も）
       sc?.resetCamera();
+      // 音は展示会モードを抜けたら止め、次に始めたときも「音なし」から始める
+      sound.disable();
+      setSoundOn(false);
       setSel(null);
       setYears(0);
       setOverlay(true);
       setColorMode(roleRef.current === "fisher" ? "depth" : "need");
     };
-  }, [showcase, showScenes, sceneRef]);
+  }, [showcase, showScenes, sceneRef, sound]);
 
   // 隆起を重ねている間は、下の港の3Dが隠れるので、描く回数を落として計算を譲る
   useEffect(() => {

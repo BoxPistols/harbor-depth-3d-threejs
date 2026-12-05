@@ -78,6 +78,13 @@ test("展示会モード：音を出すを押しても続き、測深のスキ�
   // 6つ目の場面（測深のスキャン）で音が鳴る
   await expect(show.locator(".cap")).toHaveText("測深のスキャン", { timeout: 90_000 });
   await expect.poll(() => page.evaluate(() => (window as unknown as { __tones: number }).__tones), { timeout: 15_000 }).toBeGreaterThan(5);
+  // 画面に触れて抜けると音は止まり、次に始めたときは「音なし」から始まる
+  // （音のボタンにフォーカスがあるとキーは見張りに届かないので、3Dに触れて抜ける）
+  const box = (await page.locator(".view canvas").boundingBox())!;
+  await page.mouse.click(box.x + 20, box.y + box.height - 20);
+  await expect(show).toBeHidden();
+  await u.view.getByRole("button", { name: "展示会モード" }).click();
+  await expect(show.getByRole("button", { name: "音を出す" })).toHaveAttribute("aria-pressed", "false");
 });
 
 test.describe("ブース用の画面（#/showcase）", () => {

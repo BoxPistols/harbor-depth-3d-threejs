@@ -45,6 +45,10 @@ export class SonarSound {
     const out = ctx.createStereoPanner();
     out.pan.value = pan;
     out.connect(ctx.destination);
+    // 鳴り終わったら、この1回で作った部品をすべて出力から切り離す（つないだままだと場面ごとに数百個たまる）
+    const nodes: AudioNode[] = [out];
+    let playing = 0;
+    const release = () => { if (--playing === 0) nodes.forEach((n) => n.disconnect()); };
     const tone = (type: OscillatorType, hz: number, peak: number, decay: number, cutoff?: number) => {
       const osc = ctx.createOscillator();
       osc.type = type;
@@ -62,6 +66,10 @@ export class SonarSound {
         node = f;
       }
       node.connect(g).connect(out);
+      nodes.push(osc, g);
+      if (node !== osc) nodes.push(node);
+      playing++;
+      osc.onended = release;
       osc.start(t);
       osc.stop(t + decay + 0.02);
     };
