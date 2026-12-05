@@ -164,24 +164,24 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   roleRef.current = role;
   const showScenes: ShowScene[] = useMemo(() => [
     {
-      caption: "見えない海の底を、3Dで。", sub: "港の海底地形（架空の漁港・モックデータ）", ms: 9000,
+      caption: "港の海底地形", sub: "水深の格子データを3Dで表示（架空の漁港・モックデータ）", ms: 9000,
       run: () => { setSel(null); setYears(0); setColorMode("depth"); setOverlay(true); sceneRef.current?.resetCamera(); sceneRef.current?.setTrackProgress(1); sceneRef.current?.setAutoRotate(true); },
     },
     {
-      caption: "漁船の魚探が、毎日の測量船になる。", sub: "協力漁船の航跡を再生しています", ms: 15000,
+      caption: "協力漁船の航跡", sub: "魚群探知機で水深を測りながら進む航跡を再生（モック）", ms: 15000,
       run: () => { sceneRef.current?.setAutoRotate(false); sceneRef.current?.setView([3, 9, -7], [0, -0.8, 0.5]); sceneRef.current?.playTracks(true); },
     },
     {
-      caption: "必要水深を下回る場所を、自動で判定。", sub: "赤：必要水深より浅い　橙：余裕1m未満", ms: 9000,
+      caption: "必要水深との差", sub: "赤：必要水深より浅い　橙：余裕1m未満", ms: 9000,
       // 再生の途中でも航海の終わりの表示にして、区画の判定に目を向けてもらう
       run: () => { sceneRef.current?.setTrackProgress(1); setColorMode("need"); setSel({ type: "zone", id: urgentRef.current }); },
     },
     {
-      caption: "3年後には、ここまで浅くなる。", sub: "砂や泥がたまる速さから見た見込み（モック）", ms: 8000,
+      caption: "3年後の水深の見込み", sub: "砂や泥がたまる速さ（モック）から求めた値", ms: 8000,
       run: () => setYears(3),
     },
     {
-      caption: "水の中から、航路を見る。", sub: "光の揺らぎ・漂う粒・差し込む光の筋", ms: 11000,
+      caption: "水中からの視点", sub: "光の揺らぎ・漂う粒・差し込む光の筋", ms: 11000,
       // 水中では区画の枠や名札が視界をふさぐので、地形と水だけにする
       run: () => { setYears(0); setSel(null); setColorMode("depth"); setOverlay(false); sceneRef.current?.setView([2.2, -0.35, -3.6], [0, -1, 0.6]); sceneRef.current?.setAutoRotate(true); },
     },

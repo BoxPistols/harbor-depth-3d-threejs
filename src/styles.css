@@ -490,6 +490,8 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 16px; background: v
 .compass .c-s-fill { fill: var(--muted); }
 .compass .c-label { fill: var(--fg); font: 700 8px var(--mono); text-anchor: middle; }
 .is-showcase .compass { bottom: 12px; }
+/* 展示会の見出しの板は、右下の方位計と重ならない幅にする */
+.is-showcase .showcase { width: min(640px, calc(100% - 180px)); }
 @media (max-width: 900px) { .compass { bottom: 52px; transform: scale(0.85); transform-origin: bottom right; } }
 
 @media (prefers-reduced-motion: reduce) {
