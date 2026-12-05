@@ -444,7 +444,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       </main>
       <StatusBar
         items={[
-          { k: "最新の測深", v: daysAgoDate(Math.min(...rows.map((r) => r.fresh.days))) },
+          { k: "最新の測深", v: rows.length ? daysAgoDate(Math.min(...rows.map((r) => r.fresh.days))) : "—" },
           { k: "範囲", v: `${(SIZE * METERS_PER_UNIT / 1000).toFixed(1)} × ${(SIZE * METERS_PER_UNIT / 1000).toFixed(1)} km` },
           { k: "判定の格子", v: `${STATS_N}×${STATS_N}・${((SIZE * METERS_PER_UNIT) / (STATS_N - 1)).toFixed(1)} m` },
           { k: "区画", v: String(rows.length) },

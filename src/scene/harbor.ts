@@ -83,6 +83,7 @@ export function buildHarbor(): THREE.Group {
   }
   const inst = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1, 0), block, blocks.length);
   blocks.forEach((m, i) => inst.setMatrixAt(i, m));
+  inst.instanceMatrix.needsUpdate = true;
   g.add(inst);
 
   // ---- 船だまりの漁船 ----
