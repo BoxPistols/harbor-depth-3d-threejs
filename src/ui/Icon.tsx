@@ -29,6 +29,7 @@ const PATHS = {
   file: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5",
   save: "M5 3h11l3 3v15H5zM8 3v5h7V3M8 21v-7h8v7",
   target: "M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 2v3M12 19v3M2 12h3M19 12h3",
+  bell: "M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0",
   info: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7.5h.01",
   arrow: "M5 12h14M13 6l6 6-6 6",
   calc: "M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01",
@@ -39,9 +40,16 @@ const PATHS = {
   refresh: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   play: "M7 4.5l12 7.5-12 7.5z",
+  prev: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
   pause: "M8 5v14M16 5v14",
   volume: "M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
   mute: "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6",
+  // 潜る（海面の波と、下向きの矢印）
+  dive: "M3 6c1.5-1.3 3-1.3 4.5 0s3 1.3 4.5 0 3-1.3 4.5 0 3 1.3 4.5 0M12 10v10M8 16l4 4 4-4",
+  back: "M19 12H5M11 6l-6 6 6 6",
+  up: "M12 19V5M6 11l6-6 6 6",
+  down: "M12 5v14M6 13l6 6 6-6",
 } as const;
 
 export type IconName = keyof typeof PATHS;

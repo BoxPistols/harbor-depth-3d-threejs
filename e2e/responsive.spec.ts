@@ -38,3 +38,42 @@ for (const path of ["/#/guide", "/#/noto"]) {
     expect(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
   });
 }
+
+// 業務の画面の色の凡例は、狭い画面では3Dの下の端に置き、区画の名札に重ならない
+test("業務の画面：色の凡例が区画の名札に重ならない", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".zlabel").first()).toBeVisible();
+  const hits = await page.evaluate(() => {
+    const l = document.querySelector(".legend2")!.getBoundingClientRect();
+    return [...document.querySelectorAll(".zlabel")].filter((z) => {
+      const r = z.getBoundingClientRect();
+      return l.left < r.right && r.left < l.right && l.top < r.bottom && r.top < l.bottom;
+    }).map((z) => z.textContent);
+  });
+  expect(hits).toEqual([]);
+});
+
+test("潜る画面：横にはみ出さず、スティックと浮上・潜降のボタンで操作できる", async ({ page }) => {
+  await page.goto("/?fps=2#/dive");
+  await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /港口の航路/ }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  // 指で操作する端末では、キーの説明の代わりに、スティックとボタンを出す
+  await expect(page.locator(".dive-keys")).toBeHidden();
+  await expect(page.getByRole("img", { name: /^スティック/ })).toBeVisible();
+  const depth = async () => parseFloat((await page.locator(".dive-gauges .main dd").innerText()).replace("m", ""));
+  const start = await depth();
+  // 「浮上」を押している間だけ浮上する
+  const up = await page.getByRole("button", { name: "浮上" }).boundingBox();
+  await page.mouse.move(up!.x + up!.width / 2, up!.y + up!.height / 2);
+  await page.mouse.down();
+  await expect.poll(depth, { timeout: 20_000 }).toBeLessThan(start - 0.5);
+  await page.mouse.up();
+  // 読み上げやスイッチの操作のようにclickだけが届いても、少しだけ潜降する（先に、浮上の勢いが止まるのを待つ）
+  await page.waitForTimeout(2000);
+  const settled = await depth();
+  await page.getByRole("button", { name: "潜降" }).dispatchEvent("click");
+  await expect.poll(depth, { timeout: 20_000 }).toBeGreaterThan(settled + 0.3);
+  // 計器とボタンが重ならない
+  const [a, b] = await Promise.all([".dive-gauges", ".dive-rise"].map((s) => page.locator(s).boundingBox()));
+  expect(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
+});
