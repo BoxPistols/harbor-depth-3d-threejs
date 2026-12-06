@@ -225,17 +225,32 @@ a.btn { text-decoration: none; color: inherit; }
 .showcase .dots i { width: 6px; height: 6px; border-radius: 2px; background: var(--line); }
 .showcase .dots i.on { background: var(--accent); }
 .is-showcase .readout { display: none; }
-/* 展示会モードの音の切り替え。パネルは触っても通す（3Dを操作できる）が、このボタンだけは押せるようにする */
-.showcase .sound { pointer-events: auto; align-self: center; min-height: 44px; margin-top: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-/* 展示会モードの作品の場面：一覧・詳細・操作を隠し、3Dを画面いっぱいに広げる。
+/* 展示会モードのサウンドの切り替え。パネルは触っても通す（3Dを操作できる）が、このボタンだけは押せるようにする。
+   オンとオフは、文字（オン／オフ）・アイコン・枠の色・音量の目盛りの4つで示す */
+.showcase .sound { pointer-events: auto; align-self: center; min-height: 44px; margin-top: 6px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; padding: 0 14px; }
+.showcase .sound .state { font-family: var(--mono); font-weight: 700; letter-spacing: 0.04em; color: var(--muted); }
+.showcase .sound[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.showcase .sound[aria-pressed="true"] .state { color: var(--accent); }
+.showcase .sound .meter { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+.showcase .sound .meter i { width: 3px; background: var(--line); border-radius: 1px; height: 4px; }
+.showcase .sound[aria-pressed="true"] .meter i { background: var(--accent); animation: meter 0.9s steps(4) infinite; }
+.showcase .sound[aria-pressed="true"] .meter i:nth-child(2) { animation-delay: -0.3s; }
+.showcase .sound[aria-pressed="true"] .meter i:nth-child(3) { animation-delay: -0.6s; }
+@keyframes meter { 0% { height: 4px; } 25% { height: 12px; } 50% { height: 7px; } 75% { height: 14px; } 100% { height: 4px; } }
+@media (prefers-reduced-motion: reduce) { .showcase .sound[aria-pressed="true"] .meter i { animation: none; height: 10px; } }
+/* 場面の切り替えの暗転。映像の切り替えのように、一度暗くしてから次の場面を見せる */
+.showcase-fade { position: absolute; inset: 0; z-index: 1; background: var(--fade); opacity: 0; pointer-events: none; transition: opacity 280ms linear; }
+.showcase-fade.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .showcase-fade { transition: none; } }
+/* 展示会モード：最初から最後まで、一覧・詳細・操作を隠して3Dを画面いっぱいに広げる。
    状態バーはデータの出どころの断りを持つので残す */
-.is-art .bar, .is-art .flow, .is-art .browser, .is-art .detail, .is-art .vtop, .is-art .compass { display: none; }
-.is-art .ops-layout { grid-template-columns: minmax(0, 1fr); }
+.is-showcase .bar, .is-showcase .flow, .is-showcase .browser, .is-showcase .detail, .is-showcase .vtop, .is-showcase .compass { display: none; }
+.is-showcase .ops-layout { grid-template-columns: minmax(0, 1fr); }
 /* 説明のパネルは左上へ寄せる。下の中央は、スキャンの船が通り始める所なので空けておく */
-.is-art.is-showcase .showcase { left: 16px; top: 16px; bottom: auto; transform: none; text-align: left; padding: 10px 16px; width: min(480px, calc(100% - 32px)); }
-.is-art .showcase .chint { justify-content: flex-start; }
-.is-art .showcase .sound { align-self: flex-start; }
-.is-art .showcase .cap { font-size: 17px; }
+.is-showcase .showcase { left: 16px; top: 16px; bottom: auto; transform: none; text-align: left; padding: 10px 16px; width: min(480px, calc(100% - 32px)); }
+.is-showcase .showcase .chint { justify-content: flex-start; }
+.is-showcase .showcase .sound { align-self: flex-start; }
+.is-showcase .showcase .cap { font-size: 17px; }
 /* 能登の隆起の場面：港の3Dの上に、隆起の3Dを重ねる（HUDのパネルより下） */
 .showcase-uplift { position: absolute; inset: 0; z-index: 1; background: var(--sunken); }
 .showcase-uplift canvas { display: block; width: 100%; height: 100%; }
@@ -310,7 +325,7 @@ kbd { font: inherit; font-size: 12px; opacity: 0.8; margin-left: 2px; }
 .drawer .news-meta { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; color: var(--muted); font-size: 12px; }
 .news-meta time { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .news-new { background: var(--accent-soft); color: var(--fg); }
-@media (max-width: 1100px) { .news-btn .lbl { display: none; } }
+@media (max-width: 1240px) { .news-btn .lbl { display: none; } }
 .icon-btn.plain { margin-left: 0; background: none; border-color: transparent; }
 .helptip { display: inline-flex; margin-left: 4px; vertical-align: middle; }
 .helptip > button {
@@ -410,7 +425,9 @@ dialog::backdrop { background: oklch(0.2 0 0 / 0.45); }
 .h-terms dt { font-weight: 700; }
 .h-terms dd { color: var(--muted); }
 
-@media (max-width: 1100px) { .bar .lead { display: none; } .roles button span { display: none; } }
+/* 立場のボタンは文字の途中で折り返さない。入りきらない幅では文字を隠してアイコンだけにする（お知らせが増えて1200px未満に収まらなくなったため） */
+.roles button { white-space: nowrap; }
+@media (max-width: 1240px) { .bar .lead { display: none; } .roles button span { display: none; } }
 @media (max-width: 1440px) {
   .ops-layout { grid-template-columns: 260px minmax(0, 1fr) 340px; }
   .bar > .seg button span { display: none; }
@@ -511,9 +528,6 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 16px; background: v
 .compass .c-n-fill { fill: var(--danger); }
 .compass .c-s-fill { fill: var(--muted); }
 .compass .c-label { fill: var(--fg); font: 700 8px var(--mono); text-anchor: middle; }
-.is-showcase .compass { bottom: 12px; }
-/* 展示会の見出しの板は、右下の方位計と重ならない幅にする */
-.is-showcase .showcase { width: min(640px, calc(100% - 180px)); }
 @media (max-width: 900px) { .compass { bottom: 52px; transform: scale(0.85); transform-origin: bottom right; } }
 
 @media (prefers-reduced-motion: reduce) {
@@ -534,6 +548,6 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 16px; background: v
 
 /* 狭い画面でも、作品の場面では3Dを画面の高さいっぱいにする（ふだんは3Dの下に一覧が続く） */
 @media (max-width: 900px) {
-  .is-art.app { height: 100dvh; }
-  .is-art .view { height: auto; }
+  .is-showcase.app { height: 100dvh; }
+  .is-showcase .view { height: auto; }
 }

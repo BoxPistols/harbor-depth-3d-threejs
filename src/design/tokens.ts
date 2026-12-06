@@ -26,6 +26,8 @@ export const base = {
   "on-accent": { light: "oklch(0.99 0 0)", dark: "oklch(0.16 0.02 245)" },
   /** 選択中・再生中の外側の光（ダークだけ光る） */
   glow: { light: "oklch(0.5 0.12 222 / 0)", dark: "oklch(0.86 0.15 195 / 0.35)" },
+  /** 展示会モードの場面の切り替えで、画面を暗転させる色（どちらのテーマでも黒） */
+  fade: { light: "oklch(0 0 0)", dark: "oklch(0 0 0)" },
   /** 断面の始点 */
   start: { light: "oklch(0.58 0.15 60)", dark: "oklch(0.85 0.15 85)" },
   chart: { light: "oklch(0.5 0.12 222)", dark: "oklch(0.86 0.15 195)" },
@@ -104,6 +106,10 @@ export const scene = {
   groundLight: "#334455",
   /** 展示会モードの作品の場面で、点だけの海底に添える海岸線 */
   artCoast: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
+  /** 測深の範囲の外に続く陸：低い（浜）→高い（岩）。水深の色より目立たないよう、彩度を抑える */
+  surroundLand: ["#bdb9a4", "#93a383", "#788a6f", "#8f897b"],
+  /** 測深の範囲を示す線 */
+  surveyBound: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
 };
 
 /** 地震の隆起の画面（#/noto）の3Dの色。CSS には出さない */
