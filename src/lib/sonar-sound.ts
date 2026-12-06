@@ -1,8 +1,8 @@
 // 展示会モードの音。計測機器のような無機質な電子音で、港の水深を聞かせる。
-// - 拍：112BPMの16分音符を刻む。どの場面も同じ拍に乗せ、場面ごとに重ねる音を変える
+// - 拍：124BPMの16分音符を刻む。最初の場面から、キック・ハット・低音・分散和音を重ねて走らせ、場面ごとに組み合わせを変える
 // - 水深：測深のスキャンと航跡の重なりでは、船の真下の水深を音の高さとフィルターの明るさにする（浅いほど高く明るい）
 // - 必要水深より浅い所：半音ずらした音を重ね、濁らせて知らせる
-// - 海：低い持続音と、帯域を絞った雑音（波の音）を、ゆっくり揺らす
+// - 海：低い持続音と、高さの範囲を絞った雑音（波の音）を、ゆっくり揺らす
 // - 場面の切り替え：雑音を上へ掃く音と、短い電子音2つ
 // ブラウザは操作なしに音を出せないので、利用者が押したときに初めてAudioContextを作る
 import { MAX_DEPTH } from "../scene/depth";
@@ -13,7 +13,7 @@ const PENTATONIC = [0, 2, 4, 7, 9];
 const BOTTOM_NOTE = 48;
 /** 0m〜最大の水深を何段に分けるか（5音×3オクターブ） */
 const STEPS = 15;
-const BPM = 112;
+const BPM = 124;
 /** 16分音符の長さ（秒） */
 export const STEP_SECONDS = 60 / BPM / 4;
 /** 先に予約しておく時間（秒）。描画で主の処理が詰まっても音が途切れないようにする */
@@ -34,19 +34,48 @@ export const depthToCutoff = (d: number) => 500 + (1 - Math.min(MAX_DEPTH, Math.
 /** 展示会モードの場面の種類。場面ごとに重ねる音を変える */
 export type SoundScene = "harbor" | "track" | "need" | "future" | "underwater" | "scan" | "exposure" | "uplift";
 
-const DRIVING: SoundScene[] = ["track", "scan", "exposure"];
+/** 低音の並び（A1からの半音の数。nullは休み）。キックの拍を避けて16分で刻む */
+const BASS_DRIVE = [null, 0, 0, 12, null, 0, 0, 3, null, 0, 0, 12, null, 0, 7, 10];
+/** 隆起の場面：根音だけを刻み続けて、張りつめさせる */
+const BASS_PEDAL = [null, 0, 0, 0, null, 0, 0, 0, null, 0, 0, 0, null, 0, 0, 0];
+/** 水中の場面：まばらに、こもらせて鳴らす */
+const BASS_DEEP = [0, null, null, null, null, null, 0, null, null, null, null, null, 0, null, null, null];
+/** 低音の根音（MIDIの番号。33＝A1）。海の持続音（55Hz）と同じ高さ */
+const BASS_ROOT = 33;
+/** 分散和音の音（MIDIの番号）。水深の音と同じ5音（ド・レ・ミ・ソ・ラ）から選ぶ。7音を16分の拍に順に当てるので、小節ごとに当たる音がずれていく */
+const ARP_NOTES = [57, 64, 69, 67, 72, 64, 76];
+/** 分散和音を鳴らす拍（1小節ぶん） */
+const ARP_MASK = [1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0];
+
+/** ハットの種類。0は鳴らさない、1は短い音、2は長い音（裏拍） */
+export type Hat = 0 | 1 | 2;
 
 /** 16分音符の何番目で、どの音を鳴らすか。場面の作りを表にしておき、テストで確かめる */
 export function pattern(scene: SoundScene, step: number) {
   const s = step % 16;
-  const driving = DRIVING.includes(scene);
+  const calm = scene === "underwater";
+  const tense = scene === "uplift";
+  /** 水深の音が主役の場面。分散和音は休み、水深の音に譲る */
+  const data = scene === "scan" || scene === "exposure";
+  const full = data || scene === "track";
+  const arp = calm || tense || data ? false
+    : scene === "track" ? s % 4 !== 0
+    : scene === "future" ? s % 2 === 0
+    : ARP_MASK[s] === 1;
+  const hat: Hat = calm || tense ? 0 : s % 4 === 2 ? 2 : full || s % 2 === 1 ? 1 : 0;
   return {
-    /** 低い拍。航跡・スキャン・重なりは4つ打ち、ほかは小節の頭だけ */
-    pulse: driving ? s % 4 === 0 : s === 0,
-    /** 裏拍の短い雑音（データを読む音） */
-    tick: driving && s % 2 === 1,
-    /** ソナーの音。水中は2小節に1回、地形・航跡・判定・見込みは小節の頭 */
-    sonar: scene === "underwater" ? step % 32 === 0 : ["harbor", "need", "future", "track"].includes(scene) && s === 0,
+    /** キック。水中は1小節に2回だけ、ほかは最初の場面から4つ打ち */
+    kick: calm ? s === 0 || s === 10 : s % 4 === 0,
+    /** ハット（高い雑音）。裏拍は長く、ほかは短く */
+    hat,
+    /** 手拍子。航跡・スキャン・重なりの2拍目と4拍目 */
+    clap: full && (s === 4 || s === 12),
+    /** 低音（根音からの半音の数。nullは休み） */
+    bass: (calm ? BASS_DEEP : tense ? BASS_PEDAL : BASS_DRIVE)[s],
+    /** 分散和音（MIDIの番号。nullは休み）。3年後の見込みは1オクターブ上 */
+    arp: arp ? ARP_NOTES[step % ARP_NOTES.length] + (scene === "future" ? 12 : 0) : null,
+    /** ソナーの音。水中は小節ごと、地形・航跡・判定・見込みは2小節に1回 */
+    sonar: calm ? s === 0 : !data && !tense && step % 32 === 0,
     /** 水深の音。スキャンは16分、重なりは8分 */
     depth: scene === "scan" || (scene === "exposure" && s % 2 === 0),
   };
@@ -183,7 +212,7 @@ export class SonarSound {
     const ch = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
 
-    // 海の持続音：低い音を3つ（根音・5度・オクターブ）と、帯域を絞った雑音をゆっくり揺らす
+    // 海の持続音：低い音を3つ（根音・5度・オクターブ）と、高さの範囲を絞った雑音をゆっくり揺らす
     this.droneGain = ctx.createGain();
     this.droneGain.gain.value = 0.5;
     this.droneFilter = ctx.createBiquadFilter();
@@ -262,8 +291,13 @@ export class SonarSound {
 
   private playStep(step: number, t: number) {
     const p = pattern(this.scene, step);
-    if (p.pulse) this.kick(t);
-    if (p.tick) this.tick(t, step % 4 === 3 ? 0.05 : 0.03);
+    const calm = this.scene === "underwater";
+    if (p.kick) this.kick(t, calm ? 0.3 : 0.55);
+    if (p.hat) this.hat(t, p.hat === 2);
+    if (p.clap) this.clap(t);
+    if (p.bass !== null) this.bass(t, p.bass, calm ? 260 : 1100);
+    // 分散和音は、1音ごとに左右へ振る
+    if (p.arp !== null) this.arp(t, p.arp, step % 2 ? 0.45 : -0.45);
     if (p.sonar) this.sonar(t);
     // 水深の音は、直近0.6秒のうちに届いた値だけ鳴らす（陸の上では知らせが来ないので休む）
     const d = this.depth;
@@ -294,34 +328,90 @@ export class SonarSound {
     return g;
   }
 
-  /** 低い拍：音の高さを急に下げる正弦波（電子的なキック） */
-  private kick(t: number) {
+  /** キック：音の高さを急に下げる正弦波 */
+  private kick(t: number, peak: number) {
     this.oneShot((ctx, out) => {
       const o = ctx.createOscillator();
-      o.frequency.setValueAtTime(120, t);
-      o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
-      const g = this.env(ctx, t, 0.5, 0.32);
+      o.frequency.setValueAtTime(150, t);
+      o.frequency.exponentialRampToValueAtTime(44, t + 0.1);
+      const g = this.env(ctx, t, peak, 0.3);
       o.connect(g).connect(out);
       o.start(t);
-      o.stop(t + 0.35);
+      o.stop(t + 0.33);
       return { sources: [o], nodes: [g] };
     });
   }
 
-  /** 裏拍の短い雑音。高い所だけを残す */
-  private tick(t: number, peak: number) {
+  /** ハット：高い所だけを残した雑音。裏拍は長く伸ばす */
+  private hat(t: number, open: boolean) {
     this.oneShot((ctx, out) => {
       const s = ctx.createBufferSource();
       s.buffer = this.noise;
       const hp = ctx.createBiquadFilter();
       hp.type = "highpass";
-      hp.frequency.value = 7000;
-      const g = this.env(ctx, t, peak, 0.04);
+      hp.frequency.value = open ? 6000 : 8000;
+      const decay = open ? 0.13 : 0.035;
+      const g = this.env(ctx, t, open ? 0.075 : 0.042, decay);
       s.connect(hp).connect(g).connect(out);
       s.start(t, Math.random());
-      s.stop(t + 0.05);
+      s.stop(t + decay + 0.02);
       return { sources: [s], nodes: [hp, g] };
-    }, (Math.random() - 0.5) * 0.6);
+    }, open ? 0.15 : (Math.random() - 0.5) * 0.6);
+  }
+
+  /** 手拍子：中ほどの高さの雑音を短く鳴らし、残響を付ける */
+  private clap(t: number) {
+    this.oneShot((ctx, out) => {
+      const s = ctx.createBufferSource();
+      s.buffer = this.noise;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 1700;
+      bp.Q.value = 1.2;
+      const g = this.env(ctx, t, 0.12, 0.13);
+      s.connect(bp).connect(g).connect(out);
+      s.start(t, Math.random());
+      s.stop(t + 0.16);
+      return { sources: [s], nodes: [bp, g] };
+    }, 0, [this.reverb]);
+  }
+
+  /** 低音：鋸歯状波を共振の強いフィルターに通し、明るさを一気に閉じる。1オクターブ上の音は強める */
+  private bass(t: number, semis: number, cutoff: number) {
+    this.oneShot((ctx, out) => {
+      const o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.value = noteToHz(BASS_ROOT + semis);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.Q.value = 7;
+      lp.frequency.setValueAtTime(cutoff * (semis >= 12 ? 1.5 : 1), t);
+      lp.frequency.exponentialRampToValueAtTime(170, t + 0.11);
+      const g = this.env(ctx, t, semis >= 12 ? 0.32 : 0.27, 0.13);
+      o.connect(lp).connect(g).connect(out);
+      o.start(t);
+      o.stop(t + 0.15);
+      return { sources: [o], nodes: [lp, g] };
+    });
+  }
+
+  /** 分散和音：矩形波の短い音。反響で後ろに重なっていく */
+  private arp(t: number, note: number, pan: number) {
+    this.oneShot((ctx, out) => {
+      const o = ctx.createOscillator();
+      o.type = "square";
+      o.frequency.value = noteToHz(note);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.Q.value = 4;
+      lp.frequency.setValueAtTime(3200, t);
+      lp.frequency.exponentialRampToValueAtTime(700, t + 0.1);
+      const g = this.env(ctx, t, 0.085, 0.12);
+      o.connect(lp).connect(g).connect(out);
+      o.start(t);
+      o.stop(t + 0.14);
+      return { sources: [o], nodes: [lp, g] };
+    }, pan, [this.echo]);
   }
 
   /** ソナー：高い正弦波が少し下がりながら消え、反響で繰り返す */
@@ -380,7 +470,7 @@ export class SonarSound {
     }, 0, [this.reverb]);
   }
 
-  /** 場面の切り替え：雑音の帯域を下から上へ掃く */
+  /** 場面の切り替え：雑音の高さを下から上へ掃く */
   private sweep(t: number) {
     this.oneShot((ctx, out) => {
       const s = ctx.createBufferSource();

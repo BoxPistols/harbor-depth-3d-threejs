@@ -124,7 +124,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     // 水中の質感（光の揺らぎ・漂う粒・光の筋）は、展示会モードの水中の場面で見せる。
     // ほかの場面では光の模様が航跡や区画の色を邪魔するので出さない
     caustics: underwaterShow, snow: underwaterShow, rays: underwaterShow,
-    dark: theme.dark, colored: true, colorMode, years,
+    dark: theme.dark, colored: true, colorMode, years, surround: true,
   };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);

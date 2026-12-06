@@ -1,6 +1,6 @@
 // 展示会モードの仕上げ（後処理）。業務の画面と技術ガイドでは使わない（DESIGN.md の「展示会モードの作品の場面」）。
 // - ブルーム：明るい所（スキャンの光った点、航跡の輪、船）だけをにじませる。明るい地では背景ごと光るので使わない
-// - 周辺減光と粒子感：画面の端を落として視線を中央へ集める。粒子感はごく弱く、暗い地だけ
+// - 周辺減光：画面の端を落として視線を中央へ集める。画面にノイズは足さない（DESIGN.mdの「足さない」）
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -9,21 +9,19 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.5 }, uGrain: { value: 0.03 } },
+  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.5 } },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
     void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uTime, uVignette, uGrain;
+    uniform float uVignette;
     varying vec2 vUv;
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main() {
       vec4 c = texture2D(tDiffuse, vUv);
       vec2 d = vUv - 0.5;
       float v = 1.0 - uVignette * smoothstep(0.25, 0.85, length(d * vec2(1.2, 1.0)));
-      float g = (hash(vUv * 1000.0 + fract(uTime) * 61.0) - 0.5) * uGrain;
-      gl_FragColor = vec4(c.rgb * v + g, c.a);
+      gl_FragColor = vec4(c.rgb * v, c.a);
     }`,
 };
 
@@ -43,11 +41,10 @@ export class Cinematic {
     this.composer.addPass(new OutputPass());
   }
 
-  /** 暗い地かどうかで、ブルームと粒子感の強さを変える */
+  /** 暗い地かどうかで、ブルームの有無と周辺減光の強さを変える */
   setTheme(dark: boolean) {
     this.bloom.enabled = dark;
     this.grade.uniforms.uVignette.value = dark ? 0.55 : 0.22;
-    this.grade.uniforms.uGrain.value = dark ? 0.02 : 0;
   }
 
   setSize(w: number, h: number, pixelRatio: number) {
@@ -55,8 +52,7 @@ export class Cinematic {
     this.composer.setSize(w, h);
   }
 
-  render(time: number) {
-    this.grade.uniforms.uTime.value = time;
+  render() {
     this.composer.render();
   }
 

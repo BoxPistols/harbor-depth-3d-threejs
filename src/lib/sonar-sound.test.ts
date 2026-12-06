@@ -28,8 +28,11 @@ describe("水深を音にする", () => {
 });
 
 describe("場面ごとの拍の作り", () => {
-  const count = (scene: Parameters<typeof pattern>[0], key: keyof ReturnType<typeof pattern>) =>
-    Array.from({ length: 32 }, (_, i) => pattern(scene, i)[key]).filter(Boolean).length;
+  type Key = keyof ReturnType<typeof pattern>;
+  // 低音と分散和音は、休みがnull（低音の0は根音という音なので数える）。ほかは偽なら鳴らさない
+  const sounds = (key: Key, v: unknown) => (key === "bass" || key === "arp" ? v !== null : Boolean(v));
+  const count = (scene: Parameters<typeof pattern>[0], key: Key, steps = 32) =>
+    Array.from({ length: steps }, (_, i) => pattern(scene, i)[key]).filter((v) => sounds(key, v)).length;
 
   it("スキャンは16分ごと、重なりは8分ごとに水深を鳴らし、ほかの場面では鳴らさない", () => {
     expect(count("scan", "depth")).toBe(32);
@@ -37,16 +40,48 @@ describe("場面ごとの拍の作り", () => {
     for (const s of ["harbor", "track", "need", "future", "underwater", "uplift"] as const) expect(count(s, "depth")).toBe(0);
   });
 
-  it("航跡・スキャン・重なりは4つ打ちと裏拍、ほかは小節の頭だけ", () => {
-    expect(count("scan", "pulse")).toBe(8);
-    expect(count("scan", "tick")).toBe(16);
-    expect(count("harbor", "pulse")).toBe(2);
-    expect(count("harbor", "tick")).toBe(0);
+  const SCENES = ["harbor", "track", "need", "future", "underwater", "scan", "exposure", "uplift"] as const;
+  /** 最初の1小節で鳴る数 */
+  const bar = (scene: Parameters<typeof pattern>[0], key: Key) => count(scene, key, 16);
+
+  it("最初の場面は、最初の小節から4つ打ち・ハット・低音・分散和音がそろう", () => {
+    expect(pattern("harbor", 0).kick).toBe(true);
+    expect(bar("harbor", "kick")).toBe(4);
+    expect(bar("harbor", "hat")).toBe(12);
+    expect(bar("harbor", "bass")).toBe(12);
+    expect(bar("harbor", "arp")).toBeGreaterThanOrEqual(8);
   });
 
-  it("水中のソナーは2小節に1回", () => {
-    expect(count("underwater", "sonar")).toBe(1);
-    expect(count("harbor", "sonar")).toBe(2);
+  it("どの場面も、最初の小節にキックと低音がある", () => {
+    for (const s of SCENES) {
+      expect(bar(s, "kick")).toBeGreaterThanOrEqual(2);
+      expect(bar(s, "bass")).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("手拍子は航跡・スキャン・重なりの2拍目と4拍目だけ", () => {
+    for (const s of SCENES) expect(bar(s, "clap")).toBe(["track", "scan", "exposure"].includes(s) ? 2 : 0);
+    expect(pattern("track", 4).clap).toBe(true);
+    expect(pattern("track", 12).clap).toBe(true);
+  });
+
+  it("水中は拍を減らし、ソナーを小節ごとに鳴らす。ほかは2小節に1回", () => {
+    expect(bar("underwater", "kick")).toBe(2);
+    expect(bar("underwater", "hat")).toBe(0);
+    expect(count("underwater", "sonar")).toBe(2);
+    expect(count("harbor", "sonar")).toBe(1);
+    expect(count("scan", "sonar")).toBe(0);
+  });
+
+  it("分散和音は水深の音と同じ5音に乗り、水深の音が主役の場面では休む", () => {
+    for (const s of SCENES) {
+      for (let i = 0; i < 64; i++) {
+        const n = pattern(s, i).arp;
+        if (n !== null) expect([0, 2, 4, 7, 9]).toContain(n % 12);
+      }
+    }
+    expect(count("scan", "arp")).toBe(0);
+    expect(count("exposure", "arp")).toBe(0);
   });
 });
 

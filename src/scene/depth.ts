@@ -7,39 +7,60 @@ export const METERS_PER_UNIT = 120;
 /** 色と高さの基準にする最大の水深（m） */
 export const MAX_DEPTH = 26;
 
+const hash = (x: number, y: number) => {
+  const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return h - Math.floor(h);
+};
+const smooth = (x: number, y: number) => {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+};
+/** 細かさの違う凹凸を4回重ねる（fbm）。自然な起伏に見える */
+export function fbm(x: number, y: number): number {
+  let s = 0, amp = 0.5, f = 1;
+  for (let i = 0; i < 4; i++) { s += amp * smooth(x * f, y * f); f *= 2; amp *= 0.5; }
+  return s;
+}
+/** aで0、bで1になる、なめらかな変化（aがbより大きくてもよい） */
+export const ramp = (a: number, b: number, v: number) => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * 海岸線の位置（zの割合）。これより大きいzが陸。xは測深の範囲に対する割合（0〜1が範囲の中）。
+ * 範囲の外では、東西の岸が沖へ回り込んで湾の形になる（周りの地形を描くときに使う）
+ */
+export function shoreAt(x: number): number {
+  const base = 0.8 + 0.05 * Math.sin(x * 6.5);
+  if (x >= 0 && x <= 1) return base;
+  const west = 1.25 * ramp(-0.25, -1.05, x), east = 0.95 * ramp(1.35, 2.0, x);
+  // 範囲の外では海岸線に不ぞろいを足す。範囲の端では0にして、中の海岸線とつなげる
+  const out = ramp(0, 0.4, Math.max(-x, x - 1));
+  return base - west - east + 0.12 * (fbm(x * 2.3 + 11.3, 4.7) - 0.47) * out;
+}
+
+/**
+ * 架空の港の水深（m）。陸はNaN。x・zは測深の範囲に対する割合（0〜1が範囲の中）。
+ * 範囲の外でも値を返す（海岸と沖が続く）。範囲の中の値は、格子の細かさによらず同じ式で決まる
+ */
+export function harborDepthAt(x: number, z: number): number {
+  const shore = shoreAt(x);
+  if (x > 0.34 && x < 0.52 && z > 0.7 && z < 0.88) return 4.5 + (fbm(x * 9, z * 9) - 0.5); // 掘り込んだ船だまり
+  if (z > shore) return NaN; // 陸
+  let d = 1 + 26 * Math.min(1, (shore - z) / 0.8) + (fbm(x * 5, z * 5) - 0.5) * 5;
+  d -= 8 * Math.exp(-((x - 0.76) ** 2 + (z - 0.33) ** 2) / 0.006); // 浅瀬
+  return Math.max(0.5, d);
+}
+
 /** 架空の港の水深（m）。陸はNaN。n×nの格子を行（z方向）ごとに並べる */
 export function makeHarborDepth(n: number): Float32Array {
   if (!Number.isInteger(n) || n < 2) throw new RangeError(`格子は2以上の整数が必要です（n=${n}）`);
-  const hash = (x: number, y: number) => {
-    const h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
-    return h - Math.floor(h);
-  };
-  const smooth = (x: number, y: number) => {
-    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
-    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-    const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1);
-    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-  };
-  // 細かさの違う凹凸を4回重ねる（fbm）。自然な起伏に見える
-  const fbm = (x: number, y: number) => {
-    let s = 0, amp = 0.5, f = 1;
-    for (let i = 0; i < 4; i++) { s += amp * smooth(x * f, y * f); f *= 2; amp *= 0.5; }
-    return s;
-  };
   const out = new Float32Array(n * n);
   for (let iz = 0; iz < n; iz++) {
-    for (let ix = 0; ix < n; ix++) {
-      const x = ix / (n - 1), z = iz / (n - 1), shore = 0.8 + 0.05 * Math.sin(x * 6.5);
-      let d: number;
-      if (x > 0.34 && x < 0.52 && z > 0.7 && z < 0.88) d = 4.5 + (fbm(x * 9, z * 9) - 0.5); // 掘り込んだ船だまり
-      else if (z > shore) d = NaN; // 陸
-      else {
-        d = 1 + 26 * Math.min(1, (shore - z) / 0.8) + (fbm(x * 5, z * 5) - 0.5) * 5;
-        d -= 8 * Math.exp(-((x - 0.76) ** 2 + (z - 0.33) ** 2) / 0.006); // 浅瀬
-        d = Math.max(0.5, d);
-      }
-      out[iz * n + ix] = d;
-    }
+    for (let ix = 0; ix < n; ix++) out[iz * n + ix] = harborDepthAt(ix / (n - 1), iz / (n - 1));
   }
   return out;
 }

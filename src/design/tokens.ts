@@ -104,6 +104,10 @@ export const scene = {
   groundLight: "#334455",
   /** 展示会モードの作品の場面で、点だけの海底に添える海岸線 */
   artCoast: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
+  /** 測深の範囲の外に続く陸：低い（浜）→高い（岩）。水深の色より目立たないよう、彩度を抑える */
+  surroundLand: ["#bdb9a4", "#93a383", "#788a6f", "#8f897b"],
+  /** 測深の範囲を示す線 */
+  surveyBound: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
 };
 
 /** 地震の隆起の画面（#/noto）の3Dの色。CSS には出さない */
