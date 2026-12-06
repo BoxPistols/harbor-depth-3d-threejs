@@ -94,6 +94,7 @@
 
 | 機能 | 内容 |
 |---|---|
+| 入口 | 見出しの「潜る」（マウスを乗せると3Dの小窓で中を見せる）、業務の画面の3Dの右上の「この海に潜る」、区画の詳細の「ここから潜る」（`#/dive/区画のid`で、その区画の中心から潜る）、案内の最後の手順 |
 | ポイント | 東の岩礁・西防波堤の先端・港口の航路・沖の砂地・船だまりの5つから選んで潜る |
 | 操作 | ドラッグか矢印キーで見回す。W・A・S・Dで泳ぐ、Spaceで浮上、Shiftで潜降。指で操作する端末では、左下のスティックと右下の浮上・潜降ボタン |
 | 計器 | 水深・海底までの距離・最大水深・潜水時間・現在地・方位。泳ぐ人の実際の位置から求める |
@@ -115,11 +116,8 @@
 npm run dev            # 開発サーバー
 npm test               # 単体テスト（Vitest：計算・モックAPI・記録の編集）
 npm run e2e            # 全画面・全ユースケースのE2E（Playwright：デスクトップと携帯幅）
-npm run storybook      # Storybook（色とアイコン・基本部品・案内・記録の編集・3D・海のシェーダーの学習）
-npm run e2e:storybook  # Storybookをビルドし、全ストーリーの描画と play を確かめる
 ```
 
 - E2E は本番と同じビルドを配信して動かす。3D は WebGL をソフトウェア（SwiftShader）で描くので、ヘッドレスでも動く
 - 手元の Chromium を使うときは `PW_CHROMIUM_PATH` にパスを入れる
 - 3D を含むデザインシステムの検討は [docs/design-system.md](docs/design-system.md)
-- 海のシェーダーを段階で学ぶサンプル（Storybook の「学習/海のシェーダー」）は [src/learn/ocean/README.md](src/learn/ocean/README.md)
