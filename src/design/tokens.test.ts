@@ -35,6 +35,11 @@ describe("色のトークン", () => {
     expect(styles.match(/^\s*--[a-z0-9-]+\s*:/gm) ?? []).toEqual([]);
   });
 
+  it("ぼかしは-webkit-backdrop-filterを先に書く（逆の順だと、ビルドの圧縮でbackdrop-filterが落ちる）", () => {
+    const styles = readFileSync(join(SRC, "styles.css"), "utf8");
+    expect(styles.match(/(?<!-webkit-)backdrop-filter:[^;]+;\s*-webkit-backdrop-filter:/g) ?? []).toEqual([]);
+  });
+
   it("画面と3Dのコードに16進の色を直書きしない（色は tokens.ts に置く）", () => {
     // src/learn は単独で読んで写せるようにした学習用のサンプルなので、色もその場に書く（画面のトークンとは別）
     const targets = files(SRC).filter((f) => !f.includes("/design/") && !f.includes("/learn/") && !/\.test\.tsx?$/.test(f));

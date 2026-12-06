@@ -3,15 +3,22 @@ import { useEffect, useState } from "react";
 import { OpsPage } from "./pages/OpsPage";
 import { GuidePage } from "./pages/GuidePage";
 import { NotoPage } from "./pages/NotoPage";
+import { DivePage } from "./pages/DivePage";
 import { useTheme } from "./ui/useTheme";
 import type { Page } from "./ui/AppHeader";
 
-const readPage = (): Page => (location.hash.startsWith("#/guide") ? "guide" : location.hash.startsWith("#/noto") ? "noto" : "ops");
+/** 潜る画面（#/dive）は、共通の見出しを出さない別の画面なので、見出しのPageには入れない */
+type Route = Page | "dive";
+const TITLES: Record<Route, string> = { ops: "港の水深管理", guide: "技術ガイド｜港の水深管理", noto: "地震の隆起｜港の水深管理", dive: "潜る｜港の水深管理" };
+const readPage = (): Route => {
+  const h = location.hash;
+  return h.startsWith("#/guide") ? "guide" : h.startsWith("#/noto") ? "noto" : h.startsWith("#/dive") ? "dive" : "ops";
+};
 /** 展示会のブース用（#/showcase）。業務の画面を、展示会モードで開く */
 const readKiosk = () => location.hash.startsWith("#/showcase");
 
 export default function App() {
-  const [page, setPage] = useState<Page>(readPage);
+  const [page, setPage] = useState<Route>(readPage);
   const [kiosk, setKiosk] = useState(readKiosk);
   const theme = useTheme();
 
@@ -22,10 +29,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = page === "guide" ? "技術ガイド｜港の水深管理" : page === "noto" ? "地震の隆起｜港の水深管理" : "港の水深管理";
+    document.title = TITLES[page];
   }, [page]);
 
   // ページごとに3Dの場面を作り直す（keyで別のコンポーネントとして扱う）
   if (page === "noto") return <NotoPage key="noto" theme={theme} />;
+  if (page === "dive") return <DivePage key="dive" />;
   return page === "guide" ? <GuidePage key="guide" theme={theme} /> : <OpsPage key={kiosk ? "showcase" : "ops"} theme={theme} kiosk={kiosk} />;
 }

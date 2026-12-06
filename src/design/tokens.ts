@@ -147,6 +147,35 @@ export const harbor = {
   cap: "#2b3238",
 };
 
+/** 潜る画面（#/dive）の3Dの色。水の中の見え方は光の計算で決まるので、ここは物の元の色と光の色だけを持つ。CSSには出さない */
+export const dive = {
+  /** 水が散らして目に届く光の色：濁りの少ない外海 */
+  waterOpen: "#1f86a6",
+  /** 同じく、濁った港の中（植物プランクトンと泥で緑に寄る） */
+  waterHarbor: "#7a9a78",
+  sun: "#fff3dc",
+  /** 海面の上の空：水平線の近く→真上 */
+  skyHorizon: "#cfe6f2",
+  skyZenith: "#6fabe6",
+  sand: "#d3c29b",
+  sandShade: "#a8956e",
+  silt: "#77755f",
+  rock: "#5a554e",
+  /** 岩に付く藻：緑の藻、石灰藻（うすい紅色）、褐色の藻 */
+  algaeGreen: "#46582a",
+  algaeCoralline: "#a06a78",
+  algaeBrown: "#5a4420",
+  concrete: "#9a9fa2",
+  /** コンクリートに付く藻と、海面の近くに付くフジツボ */
+  growth: "#47523a",
+  barnacle: "#c4c1b2",
+  particle: "#eaf6f1",
+  bubble: "#eefaff",
+  /** 回遊魚：背の青緑と、腹の銀白 */
+  fishBack: "#3f6672",
+  fishBelly: "#e4eaea",
+};
+
 export type Theme = keyof ThemePair;
 
 /** 書体。テーマで変わらない。数値・座標・単位・コードは等幅（DESIGN.md の3） */

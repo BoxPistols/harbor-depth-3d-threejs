@@ -28,3 +28,13 @@ test("地震の隆起：案内が出て、数値の計算は使える", async ({
   await expect(page.getByText("この環境ではWebGLが使えないため、3Dを表示できません")).toBeVisible();
   await expect(page.locator("aside.panel .stats dd").first()).toHaveText(/^4\.\d\dm$/);
 });
+
+test("潜る画面：案内が出て、「戻る」で業務の画面へ戻れる", async ({ page }) => {
+  await page.goto("/#/dive");
+  await expect(page.getByText("この環境ではWebGLが使えないため、3Dを表示できません。")).toBeVisible();
+  // 3Dが無いので、ポイントを選ぶダイアログと計器は出さない
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator(".dive-gauges")).toHaveCount(0);
+  await page.getByRole("link", { name: "戻る" }).click();
+  await expect(page).toHaveTitle("港の水深管理");
+});
