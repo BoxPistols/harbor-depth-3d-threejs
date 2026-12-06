@@ -36,6 +36,9 @@ export const base = {
   glass: { light: "oklch(0.985 0.004 230 / 0.82)", dark: "oklch(0.15 0.016 245 / 0.78)" },
   "glass-line": { light: "oklch(0.5 0.12 222 / 0.28)", dark: "oklch(0.86 0.15 195 / 0.26)" },
   focus: { light: "oklch(0.5 0.15 240)", dark: "oklch(0.86 0.15 195)" },
+  /** 潜る画面への入口。業務の操作の青と分けて、水の中の青緑にする */
+  "dive-entry": { light: "oklch(0.5 0.11 175)", dark: "oklch(0.84 0.13 170)" },
+  "dive-entry-soft": { light: "oklch(0.94 0.04 175)", dark: "oklch(0.3 0.06 175)" },
 } satisfies Record<string, ThemePair>;
 
 /**

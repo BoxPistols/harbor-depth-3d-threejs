@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { DiveScene, type DiveHud } from "../scene/dive/DiveScene";
-import { SITES, siteDepth, type DiveSite } from "../scene/dive/sites";
+import { SITES, siteDepth, siteFromHash, type DiveSite } from "../scene/dive/sites";
 
 /** スティックを端まで倒したときの、中心からの距離（px） */
 const STICK_REACH = 44;
@@ -17,9 +17,10 @@ export function DivePage() {
   const sceneRef = useRef<DiveScene | null>(null);
   const [failed, setFailed] = useState(false);
   const [hud, setHud] = useState<DiveHud | null>(null);
-  const [site, setSite] = useState<DiveSite>(SITES[0]);
-  // 開いたときは、まず潜るポイントを選ぶ
-  const [picking, setPicking] = useState(true);
+  // 業務の画面の区画から来たときは、その区画から潜る。ふつうに開いたときは、まず潜るポイントを選ぶ
+  const [fromZone] = useState(() => siteFromHash(window.location.hash));
+  const [site, setSite] = useState<DiveSite>(fromZone ?? SITES[0]);
+  const [picking, setPicking] = useState(!fromZone);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -34,6 +35,7 @@ export function DivePage() {
       return;
     }
     scene.onHud = setHud;
+    if (fromZone) scene.goTo(fromZone);
     if (fps > 0) scene.setMaxFps(fps);
     sceneRef.current = scene;
     return () => { scene.dispose(); sceneRef.current = null; };

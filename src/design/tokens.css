@@ -17,6 +17,8 @@
   --glass: oklch(0.985 0.004 230 / 0.82);
   --glass-line: oklch(0.5 0.12 222 / 0.28);
   --focus: oklch(0.5 0.15 240);
+  --dive-entry: oklch(0.5 0.11 175);
+  --dive-entry-soft: oklch(0.94 0.04 175);
   --mono: "JetBrains Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --danger: oklch(0.52 0.18 8);
   --danger-soft: oklch(0.95 0.03 8);
@@ -55,6 +57,8 @@
     --glass: oklch(0.15 0.016 245 / 0.78);
     --glass-line: oklch(0.86 0.15 195 / 0.26);
     --focus: oklch(0.86 0.15 195);
+    --dive-entry: oklch(0.84 0.13 170);
+    --dive-entry-soft: oklch(0.3 0.06 175);
     --mono: "JetBrains Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
     --danger: oklch(0.75 0.17 15);
     --danger-soft: oklch(0.3 0.08 15);
@@ -93,6 +97,8 @@
   --glass: oklch(0.15 0.016 245 / 0.78);
   --glass-line: oklch(0.86 0.15 195 / 0.26);
   --focus: oklch(0.86 0.15 195);
+  --dive-entry: oklch(0.84 0.13 170);
+  --dive-entry-soft: oklch(0.3 0.06 175);
   --mono: "JetBrains Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --danger: oklch(0.75 0.17 15);
   --danger-soft: oklch(0.3 0.08 15);
