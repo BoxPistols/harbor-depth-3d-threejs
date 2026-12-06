@@ -42,6 +42,19 @@ export function shoreAt(x: number): number {
   return base - west - east + 0.12 * (fbm(x * 2.3 + 11.3, 4.7) - 0.47) * out;
 }
 
+/** 尾根の形のノイズ。岩の稜線のように、谷が丸く山が尖った凹凸になる */
+const ridged = (x: number, y: number) => {
+  let s = 0, amp = 0.5, f = 1;
+  for (let i = 0; i < 3; i++) { s += amp * (1 - Math.abs(2 * smooth(x * f, y * f) - 1)); f *= 2; amp *= 0.5; }
+  return s;
+};
+/** 掘り下げた所の縁の勾配（深さ÷水平の距離）。1:5の法面 */
+const DREDGE_SLOPE = 1 / 5;
+/** 港口の陰にたまった砂の厚さ（m）。航路が1年以内に必要水深を下回る見込みになる量 */
+const MOUTH_DEPOSIT = 1.7;
+/** 掘り下げた所の水深。底は一定で、縁から外へ法面の勾配で浅くなる。distは底の縁からの距離（格子の割合） */
+const dredged = (floor: number, dist: number) => floor - Math.max(0, dist) * SIZE * METERS_PER_UNIT * DREDGE_SLOPE;
+
 /**
  * 架空の港の水深（m）。陸はNaN。x・zは測深の範囲に対する割合（0〜1が範囲の中）。
  * 範囲の外でも値を返す（海岸と沖が続く）。範囲の中の値は、格子の細かさによらず同じ式で決まる
@@ -50,8 +63,29 @@ export function harborDepthAt(x: number, z: number): number {
   const shore = shoreAt(x);
   if (x > 0.34 && x < 0.52 && z > 0.7 && z < 0.88) return 4.5 + (fbm(x * 9, z * 9) - 0.5); // 掘り込んだ船だまり
   if (z > shore) return NaN; // 陸
-  let d = 1 + 26 * Math.min(1, (shore - z) / 0.8) + (fbm(x * 5, z * 5) - 0.5) * 5;
-  d -= 8 * Math.exp(-((x - 0.76) ** 2 + (z - 0.33) ** 2) / 0.006); // 浅瀬
+  // 外海：沖へ深くなる斜面に、ゆるい起伏
+  const open = 1 + 26 * Math.min(1, (shore - z) / 0.8) + (fbm(x * 5, z * 5) - 0.5) * 5;
+  // 防波堤の内側：波が来ないので砂が落ち着き、浅く平らになる
+  const inner = 1.5 + 3.5 * Math.min(1, (shore - z) / 0.3) + (fbm(x * 7, z * 7) - 0.5) * 1.2;
+  const sheltered = ramp(0.06, 0.1, x) * (1 - ramp(0.59, 0.63, x)) * ramp(0.5, 0.6, z);
+  let d = open + (inner - open) * sheltered;
+
+  // 港口の航路と西岸壁の前は、船が通れるよう掘り下げてある。元が深い所はそのまま
+  d = Math.max(d, dredged(6.2 + (fbm(x * 14, z * 14) - 0.5) * 0.3, Math.abs(x - 0.43) - 0.065 + Math.max(0, z - 0.71, 0.4 - z)));
+  d = Math.max(d, dredged(4.15 + (fbm(x * 14, z * 14) - 0.5) * 0.3, Math.max(0.1 - x, x - 0.3, 0.58 - z, z - 0.78)));
+
+  // 西の防波堤の先端の陰：回り込んだ流れが弱まり、運ばれてきた砂がたまる
+  d -= MOUTH_DEPOSIT * Math.exp(-((x - 0.355) ** 2 + (z - 0.56) ** 2) / 0.0025);
+
+  // 東の浅瀬は岩礁。急な斜面で立ち上がり、頂上は尖った凹凸になる
+  const r2 = ((x - 0.76) ** 2 + (z - 0.33) ** 2) / 0.006;
+  d -= 7.0 * Math.exp(-(r2 ** 1.4)) + 1.0 * ridged(x * 40, z * 40) * Math.exp(-r2 * 0.6);
+
+  // 沖の砂地には、潮の流れでそろった砂漣（波長およそ60m）。岩礁の上と港の中には出ない
+  const phase = ((x * 0.87 + z * 0.5) / 0.05 + (fbm(x * 4, z * 4) - 0.5) * 3) * Math.PI * 2;
+  const sandy = ramp(0.55, 0.3, z) * (1 - Math.exp(-r2 * 0.3)) * ramp(0.35, 0.65, fbm(x * 3 + 7, z * 3));
+  d += 0.35 * Math.sin(phase) * sandy;
+
   return Math.max(0.5, d);
 }
 
