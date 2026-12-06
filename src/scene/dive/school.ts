@@ -61,7 +61,7 @@ varying vec3 vLocal;
 void main() {
   vec3 p = position;
   // 体をくねらせる：頭はほとんど動かず、尾へ向かって大きく振れる。波は頭から尾へ伝わる
-  float sway = 0.12 * (0.12 + smoothstep(0.4, -0.66, p.x));
+  float sway = 0.12 * (0.12 + (1.0 - smoothstep(-0.66, 0.4, p.x)));
   float wave = aPhase + p.x * 5.2;
   p.z += sin(wave) * sway;
   // 曲がった体に合わせて、法線も傾ける

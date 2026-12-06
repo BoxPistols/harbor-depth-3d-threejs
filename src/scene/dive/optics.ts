@@ -212,7 +212,7 @@ vec3 concreteAlbedo(vec3 wp, vec3 n, float seed) {
   vec3 c = uConcrete * (0.78 + 0.34 * fbm2(q * vec2(0.9, 0.3) + seed));
   float grown = smoothstep(0.3, 0.68, fbm2(q * 1.5 + 7.0 + seed) + (1.0 - smoothstep(0.0, 9.0, depth)) * 0.4);
   c = mix(c, uGrowth * (0.7 + 0.6 * vnoise(q * 9.0)), grown * 0.85);
-  return mix(c, uBarnacle, smoothstep(1.4, 0.1, depth) * smoothstep(0.42, 0.7, vnoise(q * 15.0)) * 0.6);
+  return mix(c, uBarnacle, (1.0 - smoothstep(0.1, 1.4, depth)) * smoothstep(0.42, 0.7, vnoise(q * 15.0)) * 0.6);
 }
 `;
 
@@ -234,7 +234,9 @@ void main() {
 #endif
   vec4 w = m * vec4(position, 1.0);
   vWorld = w.xyz;
-  vNormal = normalize(mat3(m) * normal);
+  // 岩は軸ごとに伸び縮みさせて置くので、各軸の伸びの2乗で割ってから回す（面の向きがゆがまない）
+  mat3 nm = mat3(m);
+  vNormal = normalize(nm * (normal / vec3(dot(nm[0], nm[0]), dot(nm[1], nm[1]), dot(nm[2], nm[2]))));
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 

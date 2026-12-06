@@ -68,6 +68,7 @@ export class DiveScene {
   private keys = new Set<string>();
   private stick = { x: 0, y: 0 };
   private riseButton = 0;
+  private paused = false;
   private drag: { id: number; x: number; y: number } | null = null;
   private seconds = 0;
   private maxDepth = 0;
@@ -128,6 +129,13 @@ export class DiveScene {
   setStick(x: number, y: number) { this.stick.x = x; this.stick.y = y; }
   /** 画面の浮上・潜降ボタン。1で浮上、-1で潜降、0で止める */
   setRise(v: number) { this.riseButton = v; }
+  /** ポイントを選んでいる間は、泳ぐ人を止めて、潜水時間も数えない。水と魚は動かし続ける */
+  setPaused(on: boolean) {
+    this.paused = on;
+    if (!on) return;
+    this.release();
+    this.stick.x = 0; this.stick.y = 0; this.riseButton = 0;
+  }
 
   private input(): DiverInput {
     const out: DiverInput = { forward: this.stick.y, strafe: this.stick.x, rise: this.riseButton };
@@ -185,9 +193,11 @@ export class DiveScene {
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
     this.timer.update(now);
+    const elapsed = this.timer.getDelta();
     // 画面を離れて戻ったときに、一度に大きく進まないようにする
-    const dt = Math.min(this.timer.getDelta(), 0.1);
-    this.step(dt);
+    const dt = Math.min(elapsed, 0.1);
+    // 潜水時間は、描画が遅いときも実際の時間で数える（動きの刻みだけを短く抑える）
+    this.step(dt, Math.min(elapsed, 1));
     if (now - this.lastHud >= HUD_EVERY) {
       this.lastHud = now;
       this.onHud?.(this.hud());
@@ -197,16 +207,18 @@ export class DiveScene {
     this.render();
   };
 
-  private step(dt: number) {
-    let turn = 0, tilt = 0;
-    for (const code of this.keys) {
-      const k = TURN_KEYS[code];
-      if (k) { turn += k[0]; tilt += k[1]; }
+  private step(dt: number, clock: number) {
+    if (!this.paused) {
+      let turn = 0, tilt = 0;
+      for (const code of this.keys) {
+        const k = TURN_KEYS[code];
+        if (k) { turn += k[0]; tilt += k[1]; }
+      }
+      if (turn || tilt) this.diver = lookDiver(this.diver, turn * KEY_TURN * dt, tilt * KEY_TURN * dt);
+      this.diver = stepDiver(this.diver, this.input(), dt, floorY);
+      this.seconds += clock;
+      this.maxDepth = Math.max(this.maxDepth, -this.diver.y);
     }
-    if (turn || tilt) this.diver = lookDiver(this.diver, turn * KEY_TURN * dt, tilt * KEY_TURN * dt);
-    this.diver = stepDiver(this.diver, this.input(), dt, floorY);
-    this.seconds += dt;
-    this.maxDepth = Math.max(this.maxDepth, -this.diver.y);
 
     // 港の中へ入ると、水が濁って緑に寄る。外海へ出ると澄む
     const d = this.diver, u = this.uniforms;

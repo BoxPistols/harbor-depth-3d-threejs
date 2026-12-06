@@ -54,6 +54,11 @@ test("潜る画面：横にはみ出さず、スティックと浮上・潜降�
   await page.mouse.down();
   await expect.poll(depth, { timeout: 20_000 }).toBeLessThan(start - 0.5);
   await page.mouse.up();
+  // 読み上げやスイッチの操作のようにclickだけが届いても、少しだけ潜降する（先に、浮上の勢いが止まるのを待つ）
+  await page.waitForTimeout(2000);
+  const settled = await depth();
+  await page.getByRole("button", { name: "潜降" }).dispatchEvent("click");
+  await expect.poll(depth, { timeout: 20_000 }).toBeGreaterThan(settled + 0.3);
   // 計器とボタンが重ならない
   const [a, b] = await Promise.all([".dive-gauges", ".dive-rise"].map((s) => page.locator(s).boundingBox()));
   expect(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);

@@ -8,6 +8,8 @@ test.beforeEach(() => { test.slow(); });
 const gauge = (page: Page, name: string) => page.locator(".dive-gauges div", { has: page.locator("dt", { hasText: new RegExp(`^${name}$`) }) }).locator("dd");
 const meters = async (page: Page, name: string) => parseFloat((await gauge(page, name).innerText()).replace("m", ""));
 const sites = (page: Page) => page.getByRole("dialog", { name: "潜るポイントを選ぶ" });
+/** 潜水時間（秒） */
+const seconds = async (page: Page) => { const [m, s] = (await gauge(page, "潜水時間").innerText()).split(":").map(Number); return m * 60 + s; };
 
 test("見出しの「潜る」から開き、ポイントを選ぶと計器が出て、キーで浮上・潜降と見回しができる", async ({ page }) => {
   await page.goto("/?fps=2");
@@ -62,10 +64,13 @@ test("ポイントを変えると場所と時間が変わり、「戻る」で�
   await expect(gauge(page, "潜水時間")).toHaveText(/^0:0\d$/);
   expect(await meters(page, "水深")).toBeLessThan(6);
 
-  // ダイアログは、選ばずに閉じられる
+  // ダイアログは、選ばずに閉じられる。開いている間は、潜水時間を進めない
   await page.getByRole("button", { name: /ポイント/ }).click();
+  const opened = await seconds(page);
+  await page.waitForTimeout(2500);
   await page.keyboard.press("Escape");
   await expect(sites(page)).toBeHidden();
+  expect(await seconds(page)).toBeLessThanOrEqual(opened + 1);
   await expect(gauge(page, "現在地")).toHaveText("港の中");
 
   await page.getByRole("link", { name: "戻る" }).click();

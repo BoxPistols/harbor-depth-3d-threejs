@@ -46,6 +46,8 @@ export function DivePage() {
   };
   // ダイアログを閉じたら、キーがそのまま泳ぎの操作になるよう、3Dに入力を移す
   useEffect(() => { if (!picking) canvasRef.current?.focus(); }, [picking]);
+  // ポイントを選んでいる間は、押したままのキーで泳ぎ続けたり、潜水時間が進んだりしないようにする
+  useEffect(() => { sceneRef.current?.setPaused(picking); }, [picking]);
 
   return (
     <div className="dive">
@@ -159,14 +161,28 @@ function Stick({ onMove }: { onMove: (x: number, y: number) => void }) {
   );
 }
 
+/** clickだけで押されたときに、浮上・潜降を続ける時間（ミリ秒） */
+const CLICK_BURST_MS = 600;
+
 /** 押している間だけ働くボタン */
 function HoldButton({ label, icon, onHold }: { label: string; icon: "up" | "down"; onHold: (on: boolean) => void }) {
+  // 指やキーで押したあとに来るclickは数えない。読み上げやスイッチの操作はclickだけが届くので、短い間だけ働かせる
+  const pressed = useRef(false);
+  const burst = useRef(0);
+  useEffect(() => () => window.clearTimeout(burst.current), []);
+  const press = () => { pressed.current = true; onHold(true); };
+  const click = () => {
+    if (pressed.current) { pressed.current = false; return; }
+    onHold(true);
+    window.clearTimeout(burst.current);
+    burst.current = window.setTimeout(() => onHold(false), CLICK_BURST_MS);
+  };
   return (
     <button type="button" className="btn glass-btn" aria-label={label}
-      onPointerDown={(e) => { capture(e); onHold(true); }}
+      onPointerDown={(e) => { capture(e); press(); }}
       onPointerUp={() => onHold(false)} onPointerCancel={() => onHold(false)}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") onHold(true); }}
-      onKeyUp={() => onHold(false)} onBlur={() => onHold(false)}>
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") press(); }}
+      onKeyUp={() => onHold(false)} onBlur={() => onHold(false)} onClick={click}>
       <Icon name={icon} size={20} />
     </button>
   );
