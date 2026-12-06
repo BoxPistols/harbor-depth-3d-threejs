@@ -18,6 +18,8 @@ const BPM = 124;
 export const STEP_SECONDS = 60 / BPM / 4;
 /** 先に予約しておく時間（秒）。描画で主の処理が詰まっても音が途切れないようにする */
 const LOOKAHEAD = 0.15;
+/** 場面を切り替えるときに先まで予約しておく秒数 */
+const PREFILL = 1;
 
 /** 水深（m）を音の高さ（MIDIの番号）にする。浅いほど高い */
 export function depthToNote(d: number): number {
@@ -147,6 +149,15 @@ export class SonarSound {
     this.blip(1568, t + 0.28, 0.05);
     this.applyScene(t);
     if (scene === "uplift") this.rumble(t + 1.8, 6.5);
+    this.prefill();
+  }
+
+  /**
+   * 表示を大きく切り替える直前に呼ぶ。切り替えで主スレッドが0.2〜0.3秒止まると、ふだんの先読み（0.15秒）では
+   * 予約が間に合わず拍がずれるので、PREFILL秒先まで予約しておく
+   */
+  prefill() {
+    this.schedule(PREFILL);
   }
 
   /** 船の真下の水深。次の拍から、この水深の音を鳴らす。panは左右の位置（-1〜1） */
@@ -276,13 +287,13 @@ export class SonarSound {
     g.gain.setTargetAtTime(this.scene === "underwater" ? 0.9 : 0.5, t, 0.4);
   }
 
-  /** 先の拍まで音を予約する */
-  private schedule() {
+  /** 先の拍まで音を予約する。aheadは何秒先まで予約するか */
+  private schedule(ahead = LOOKAHEAD) {
     const ctx = this.ctx;
     if (!this.on || !ctx || ctx.state !== "running") return;
     // タブを離れて戻ったときなどに遅れが大きければ、遅れを取り戻そうとせず今から刻み直す
     if (this.next < ctx.currentTime - 0.2) this.next = ctx.currentTime + 0.02;
-    while (this.next < ctx.currentTime + LOOKAHEAD) {
+    while (this.next < ctx.currentTime + ahead) {
       this.playStep(this.step, this.next);
       this.next += STEP_SECONDS;
       this.step++;
