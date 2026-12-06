@@ -60,10 +60,10 @@ export function useSeabedScene(
     };
   }, [canvasRef, labelHostRef]);
 
-  const { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years, snow, rays } = options;
+  const { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years, snow, rays, surround } = options;
   useEffect(() => {
-    sceneRef.current?.update({ resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years, snow, rays });
-  }, [resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years, snow, rays]);
+    sceneRef.current?.update({ resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years, snow, rays, surround });
+  }, [resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode, years, snow, rays, surround]);
 
   return sceneRef;
 }
