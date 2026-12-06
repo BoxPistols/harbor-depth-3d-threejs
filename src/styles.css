@@ -222,9 +222,11 @@ a.btn { text-decoration: none; color: inherit; }
 .showcase .cap { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.4; }
 .showcase .csub { margin: 0; font-size: 13px; color: var(--muted); }
 .showcase .chint { margin: 4px 0 0; display: flex; justify-content: center; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
-.showcase .dots { display: inline-flex; gap: 4px; }
-.showcase .dots i { width: 6px; height: 6px; border-radius: 2px; background: var(--line); }
-.showcase .dots i.on { background: var(--accent); }
+/* 場面を選ぶ操作。番号は押せる大きさ（44px）を保ち、今の場面は強調色の枠と地で示す */
+.showcase .snav { pointer-events: auto; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.showcase .snav .btn { min-width: 44px; min-height: 44px; padding: 0; justify-content: center; font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+.showcase .snav .num[aria-current="step"] { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); font-weight: 700; }
+.showcase .snav .icon[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .is-showcase .readout { display: none; }
 /* 展示会モードのサウンドの切り替え。パネルは触っても通す（3Dを操作できる）が、このボタンだけは押せるようにする。
    オンとオフは、文字（オン／オフ）・アイコン・枠の色・音量の目盛りの4つで示す */
@@ -248,7 +250,7 @@ a.btn { text-decoration: none; color: inherit; }
 .is-showcase .bar, .is-showcase .flow, .is-showcase .browser, .is-showcase .detail, .is-showcase .vtop, .is-showcase .compass { display: none; }
 .is-showcase .ops-layout { grid-template-columns: minmax(0, 1fr); }
 /* 説明のパネルは左上へ寄せる。下の中央は、スキャンの船が通り始める所なので空けておく */
-.is-showcase .showcase { left: 16px; top: 16px; bottom: auto; transform: none; text-align: left; padding: 10px 16px; width: min(480px, calc(100% - 32px)); }
+.is-showcase .showcase { left: 16px; top: 16px; bottom: auto; transform: none; text-align: left; padding: 10px 16px; width: min(560px, calc(100% - 32px)); }
 .is-showcase .showcase .chint { justify-content: flex-start; }
 .is-showcase .showcase .sound { align-self: flex-start; }
 .is-showcase .showcase .cap { font-size: 17px; }
