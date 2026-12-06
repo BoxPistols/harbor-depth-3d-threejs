@@ -89,6 +89,27 @@ export function harborDepthAt(x: number, z: number): number {
   return Math.max(0.5, d);
 }
 
+/** 1地点の底質。どれも0〜1の度合い（潜る画面で、海底の描き分けに使う） */
+export interface Bottom {
+  /** 岩（東の岩礁） */
+  rock: number;
+  /** 泥（防波堤の内側と船だまり） */
+  silt: number;
+  /** 砂漣のある砂地（沖） */
+  ripple: number;
+}
+
+/** 底質。水深の式（harborDepthAt）と同じ区分けから求める */
+export function harborBottomAt(x: number, z: number): Bottom {
+  const r2 = ((x - 0.76) ** 2 + (z - 0.33) ** 2) / 0.006;
+  const basin = x > 0.34 && x < 0.52 && z > 0.7 && z < 0.88;
+  return {
+    rock: Math.exp(-r2 * 0.55),
+    silt: basin ? 1 : ramp(0.06, 0.1, x) * (1 - ramp(0.59, 0.63, x)) * ramp(0.5, 0.6, z),
+    ripple: ramp(0.55, 0.3, z) * (1 - Math.exp(-r2 * 0.3)) * ramp(0.35, 0.65, fbm(x * 3 + 7, z * 3)),
+  };
+}
+
 /** 架空の港の水深（m）。陸はNaN。n×nの格子を行（z方向）ごとに並べる */
 export function makeHarborDepth(n: number): Float32Array {
   if (!Number.isInteger(n) || n < 2) throw new RangeError(`格子は2以上の整数が必要です（n=${n}）`);
