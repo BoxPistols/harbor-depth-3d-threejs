@@ -239,7 +239,7 @@ a.btn { text-decoration: none; color: inherit; }
 @keyframes meter { 0% { height: 4px; } 25% { height: 12px; } 50% { height: 7px; } 75% { height: 14px; } 100% { height: 4px; } }
 @media (prefers-reduced-motion: reduce) { .showcase .sound[aria-pressed="true"] .meter i { animation: none; height: 10px; } }
 /* 場面の切り替えの暗転。映像の切り替えのように、一度暗くしてから次の場面を見せる */
-.showcase-fade { position: absolute; inset: 0; z-index: 1; background: #000; opacity: 0; pointer-events: none; transition: opacity 280ms linear; }
+.showcase-fade { position: absolute; inset: 0; z-index: 1; background: var(--fade); opacity: 0; pointer-events: none; transition: opacity 280ms linear; }
 .showcase-fade.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .showcase-fade { transition: none; } }
 /* 展示会モード：最初から最後まで、一覧・詳細・操作を隠して3Dを画面いっぱいに広げる。

@@ -26,6 +26,8 @@ export const base = {
   "on-accent": { light: "oklch(0.99 0 0)", dark: "oklch(0.16 0.02 245)" },
   /** 選択中・再生中の外側の光（ダークだけ光る） */
   glow: { light: "oklch(0.5 0.12 222 / 0)", dark: "oklch(0.86 0.15 195 / 0.35)" },
+  /** 展示会モードの場面の切り替えで、画面を暗転させる色（どちらのテーマでも黒） */
+  fade: { light: "oklch(0 0 0)", dark: "oklch(0 0 0)" },
   /** 断面の始点 */
   start: { light: "oklch(0.58 0.15 60)", dark: "oklch(0.85 0.15 85)" },
   chart: { light: "oklch(0.5 0.12 222)", dark: "oklch(0.86 0.15 195)" },
