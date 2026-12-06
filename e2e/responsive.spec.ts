@@ -39,6 +39,20 @@ for (const path of ["/#/guide", "/#/noto"]) {
   });
 }
 
+// 業務の画面の色の凡例は、狭い画面では3Dの下の端に置き、区画の名札に重ならない
+test("業務の画面：色の凡例が区画の名札に重ならない", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".zlabel").first()).toBeVisible();
+  const hits = await page.evaluate(() => {
+    const l = document.querySelector(".legend2")!.getBoundingClientRect();
+    return [...document.querySelectorAll(".zlabel")].filter((z) => {
+      const r = z.getBoundingClientRect();
+      return l.left < r.right && r.left < l.right && l.top < r.bottom && r.top < l.bottom;
+    }).map((z) => z.textContent);
+  });
+  expect(hits).toEqual([]);
+});
+
 test("潜る画面：横にはみ出さず、スティックと浮上・潜降のボタンで操作できる", async ({ page }) => {
   await page.goto("/?fps=2#/dive");
   await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /港口の航路/ }).click();

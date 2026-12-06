@@ -543,6 +543,9 @@ input[type="range"]::-moz-range-thumb { width: 10px; height: 16px; background: v
 /* 狭い画面では、右上の強調の倍率を凡例の下へ移し、凡例と重ねない */
 @media (max-width: 720px) {
   .exag { left: 12px; right: auto; top: 52px; max-width: calc(100% - 24px); }
+  /* 狭い画面では上の操作が3Dの3分の1を占め、凡例が区画の名札に重なる。凡例だけ下の端（位置の表示の上、方位計の左）に移す */
+  .vtop { bottom: 12px; }
+  .vtop .legend2 { position: absolute; left: 0; bottom: 44px; max-width: calc(100% - 64px); }
 }
 
 /* 状態バー：画面の下の1行。データの範囲・細かさ・新しさと、データの出どころの断り（右端の1か所） */
