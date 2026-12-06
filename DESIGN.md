@@ -147,5 +147,4 @@ Webフォントは読み込まない（端末に入っている等幅を使う�
 1. 色は `src/design/tokens.ts` を変え、`UPDATE_TOKENS=1 npm test` で `tokens.css` を作り直す
 2. 部品の形は `src/styles.css`。色の値を CSS に直書きしない（トークンを使う）
 3. 新しい見た目の要素を足すときは、1章の「判断の基準」に照らす
-4. Storybook の Foundations で、ライト／ダークの両方を確かめる
-5. e2e（`npm run e2e`）でテーマの切り替えと、横にはみ出さないことを確かめる
+4. e2e（`npm run e2e`）でテーマの切り替えと、横にはみ出さないことを確かめる
