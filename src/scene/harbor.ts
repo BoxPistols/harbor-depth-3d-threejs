@@ -4,19 +4,12 @@ import * as THREE from "three";
 import { harbor as H } from "../design/tokens";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { SIZE, heightOf } from "./depth";
+import { BREAKWATERS, BREAKWATER_WIDTH } from "./harbor-layout";
 
 const LAND_Y = heightOf(NaN, 1);
 const BODY_DEPTH = 1.7;
 const wx = (x: number) => (x - 0.5) * SIZE;
 const wz = (z: number) => (z - 0.5) * SIZE;
-
-/** 防波堤の通り道（格子の割合）と、外海の側（進む向きの右=1・左=-1） */
-const BREAKWATERS: { path: [number, number][]; outside: 1 | -1; light: "red" | "white" }[] = [
-  // 西：岸から南へ延び、東へ折れる。港へ入る船から見て右手なので、灯台は赤
-  { path: [[0.07, 0.86], [0.07, 0.52], [0.3, 0.52]], outside: -1, light: "red" },
-  // 東：岸から南へ延び、西へ折れる。左手なので白
-  { path: [[0.62, 0.88], [0.62, 0.56], [0.55, 0.56]], outside: 1, light: "white" },
-];
 
 /** 船だまりに着いている漁船（向きはラジアン。0＝船首が沖＝南、船尾を岸壁に着ける） */
 const MOORED: { x: number; z: number; rot: number; hull: string }[] = [
@@ -45,7 +38,7 @@ export function buildHarbor(): THREE.Group {
   // ---- 防波堤：本体（ケーソン）＋外海の側の胸壁＋消波ブロック ----
   const blocks: THREE.Matrix4[] = [];
   const rnd = mulberry32(7);
-  const top = 0.16, width = 0.2;
+  const top = 0.16, width = BREAKWATER_WIDTH * SIZE;
   for (const bw of BREAKWATERS) {
     for (let i = 0; i < bw.path.length - 1; i++) {
       const [ax, az] = bw.path[i], [bx, bz] = bw.path[i + 1];
