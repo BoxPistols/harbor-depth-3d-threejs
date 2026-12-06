@@ -13,6 +13,7 @@ import { ZONES, applySediment, zoneAt } from "../domain/zones";
 import type { Boat } from "../domain/boats";
 import { buildHarbor } from "./harbor";
 import { ArtLayer, type ArtMode } from "./art";
+import { stopInertia } from "./controls";
 import { Cinematic } from "./cinematic";
 import { buildSurroundGeometry, buildSurveyBound, surroundBox } from "./surround";
 import { BOATS } from "../domain/boats";
@@ -251,6 +252,7 @@ export class SeabedScene {
   /** カメラを指定の位置と注視点に置く（ガイドの各段階で見せたい角度に合わせる） */
   setView(position: [number, number, number], target: [number, number, number]) {
     this.tween = null;
+    stopInertia(this.controls);
     this.camera.position.set(...position);
     this.controls.target.set(...target);
     this.controls.update();
