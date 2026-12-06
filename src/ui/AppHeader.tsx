@@ -25,6 +25,8 @@ export function AppHeader({ page, choice, setChoice, onHelp, children }: {
         <a href="#/" aria-current={page === "ops" ? "page" : undefined}><Icon name="zone" />業務の画面</a>
         <a href="#/guide" aria-current={page === "guide" ? "page" : undefined}><Icon name="book" />技術ガイド</a>
         <a href="#/noto" aria-current={page === "noto" ? "page" : undefined}><Icon name="quake" />地震の隆起</a>
+        {/* 潜る画面はこの見出しを出さず、3Dを全面に出す。戻るときは、画面の左上の「戻る」を使う */}
+        <a href="#/dive"><Icon name="dive" />潜る</a>
       </nav>
       <div className="grow">{children}</div>
       <button type="button" className="btn help-btn news-btn" onClick={openNews} aria-label={news.unread ? `お知らせ（新しい更新${news.unread}件）` : "お知らせ"}>
