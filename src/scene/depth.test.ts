@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { depthAt, gridToWorld, heightOf, makeHarborDepth, sampleProfile, worldToGrid } from "./depth";
+import { depthAt, gridToWorld, harborDepthAt, heightOf, makeHarborDepth, sampleProfile, shoreAt, worldToGrid } from "./depth";
 
 describe("makeHarborDepth", () => {
   it("n×nの値を返し、陸はNaN・水域は0.5m以上", () => {
@@ -51,5 +51,35 @@ describe("sampleProfile", () => {
     expect(p).toHaveLength(50);
     expect(p[0].distance).toBe(0);
     expect(p[49].distance).toBeCloseTo(8 * 120);
+  });
+});
+
+describe("harborDepthAt（測深の範囲の外まで続く水深）", () => {
+  it("範囲の中は、格子の水深と同じ値になる", () => {
+    const n = 32, d = makeHarborDepth(n);
+    for (let iz = 0; iz < n; iz++) {
+      // 格子は32bitの小数で持つので、同じ精度に丸めて比べる
+      for (let ix = 0; ix < n; ix++) expect(Math.fround(harborDepthAt(ix / (n - 1), iz / (n - 1)))).toBe(d[iz * n + ix]);
+    }
+  });
+
+  it("範囲の端で、海岸線と水深がつながる", () => {
+    const e = 1e-6;
+    expect(shoreAt(-e)).toBeCloseTo(shoreAt(0), 4);
+    expect(shoreAt(1 + e)).toBeCloseTo(shoreAt(1), 4);
+    for (const z of [0.1, 0.4, 0.7]) {
+      expect(harborDepthAt(-e, z)).toBeCloseTo(harborDepthAt(0, z), 2);
+      expect(harborDepthAt(1 + e, z)).toBeCloseTo(harborDepthAt(1, z), 2);
+    }
+    for (const x of [0.2, 0.5, 0.8]) expect(harborDepthAt(x, -e)).toBeCloseTo(harborDepthAt(x, 0), 2);
+  });
+
+  it("範囲の外は、沖が深い海、奥が陸で、東西の岸が沖へ回り込む（湾になる）", () => {
+    expect(harborDepthAt(0.5, -1)).toBeGreaterThan(20);
+    expect(harborDepthAt(0.5, 1.5)).toBeNaN();
+    // 範囲の中の海岸線（z=0.8前後）より沖の位置でも、東西の端は陸になる
+    expect(harborDepthAt(-1.4, 0.2)).toBeNaN();
+    expect(harborDepthAt(2.4, 0.2)).toBeNaN();
+    expect(harborDepthAt(0.5, 0.2)).toBeGreaterThan(0);
   });
 });
