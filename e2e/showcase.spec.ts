@@ -90,6 +90,45 @@ test("展示会モード：サウンドをONにしても続き、最初の場面
   await expect(show.getByRole("button", { name: "サウンド" })).toHaveAttribute("aria-pressed", "false");
 });
 
+test("展示会モード：番号・前後・キーで場面を選べ、一時停止でき、パネルの操作では終わらない", async ({ page }) => {
+  const u = ui(page);
+  await page.goto("/");
+  await waitForScene(page);
+  await u.view.getByRole("button", { name: "展示会モード" }).click();
+  const show = page.getByRole("status", { name: "展示会モード" });
+  const nav = show.getByRole("group", { name: "場面" });
+  const cap = show.locator(".cap");
+  await expect(cap).toHaveText("港の海底地形");
+  // 番号で6つ目の場面へ飛ぶ。途中の場面を通らなくても、その場面の表示になる
+  await nav.getByRole("button", { name: /^6\. / }).click();
+  await expect(cap).toHaveText("測深のスキャン");
+  await expect(nav.getByRole("button", { name: /^6\. / })).toHaveAttribute("aria-current", "step");
+  // 一時停止すると、場面の長さが過ぎても進まない
+  await nav.getByRole("button", { name: "一時停止" }).click();
+  await expect(nav.getByRole("button", { name: "自動で進める" })).toHaveAttribute("aria-pressed", "true");
+  await nav.getByRole("button", { name: "次の場面" }).click();
+  await expect(cap).toHaveText("協力漁船の航跡の重なり");
+  await nav.getByRole("button", { name: "前の場面" }).click();
+  await expect(cap).toHaveText("測深のスキャン");
+  // 4つ目の場面へ飛ぶと、前の場面を通らなくても必要水深との差の色と3年後の見込みになる
+  await nav.getByRole("button", { name: /^4\. / }).click();
+  await expect(cap).toHaveText("3年後の水深の見込み");
+  await expect(u.view.getByRole("button", { name: "必要水深との差", exact: true, includeHidden: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(u.view.getByRole("button", { name: "3年後", exact: true, includeHidden: true })).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(9000);
+  await expect(cap).toHaveText("3年後の水深の見込み");
+  // キー：→で次、1で最初、Tabでは終わらない
+  await page.keyboard.press("ArrowRight");
+  await expect(cap).toHaveText("水中からの視点");
+  await page.keyboard.press("1");
+  await expect(cap).toHaveText("港の海底地形");
+  await page.keyboard.press("Tab");
+  await expect(show).toBeVisible();
+  // Escで終える
+  await page.keyboard.press("Escape");
+  await expect(show).toBeHidden();
+});
+
 test.describe("ブース用の画面（#/showcase）", () => {
   test("初回の案内を出さず、開くとすぐ展示会モードになる", async ({ page }) => {
     await page.goto("/#/showcase");
