@@ -10,10 +10,7 @@
     "preview": "vite preview",
     "check": "tsc -b",
     "test": "vitest run",
-    "e2e": "playwright test --trace off",
-    "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build -o storybook-static",
-    "e2e:storybook": "npm run build-storybook && STORYBOOK=1 playwright test --trace off"
+    "e2e": "playwright test --trace off"
   },
   "license": "MIT",
   "dependencies": {
@@ -23,9 +20,6 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "@storybook/addon-a11y": "^11.0.2",
-    "@storybook/addon-docs": "^11.0.2",
-    "@storybook/react-vite": "^11.0.2",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",
     "@types/node": "^22.20.7",
@@ -34,7 +28,6 @@
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.0.1",
-    "storybook": "^11.0.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

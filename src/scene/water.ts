@@ -18,9 +18,10 @@ export function makeWaterUniforms(): WaterUniforms {
 
 /**
  * MeshStandardMaterialの計算が終わった後に、水中の表現を足す。
- * 光や影の計算は標準のものをそのまま使えるのが、ShaderMaterialで全部書くより良い点
+ * 光や影の計算は標準のものをそのまま使えるのが、ShaderMaterialで全部書くより良い点。
+ * contoursをfalseにすると等深線を引かない（測っていない、周りの地形に使う）
  */
-export function patchUnderwater(material: THREE.MeshStandardMaterial, u: WaterUniforms) {
+export function patchUnderwater(material: THREE.MeshStandardMaterial, u: WaterUniforms, contours = true) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, u);
     shader.vertexShader = shader.vertexShader
@@ -37,7 +38,7 @@ export function patchUnderwater(material: THREE.MeshStandardMaterial, u: WaterUn
           float dm = vWorld.y / uMaxY * ${MAX_DEPTH.toFixed(1)};
           float minor = 1.0 - smoothstep(0.0, fwidth(dm / 2.0) * 1.2, abs(fract(dm / 2.0 - 0.5) - 0.5));
           float major = 1.0 - smoothstep(0.0, fwidth(dm / 10.0) * 1.8, abs(fract(dm / 10.0 - 0.5) - 0.5));
-          gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 0.45, max(minor * 0.35, major * 0.7));
+          ${contours ? "gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 0.45, max(minor * 0.35, major * 0.7));" : ""}
           vec2 p = vWorld.xz * 4.5; float c = 0.0;
           for (int i = 0; i < 3; i++) {
             p += vec2(sin(p.y * 1.7 + uTime * 0.7), cos(p.x * 1.3 - uTime * 0.6)) * 0.55;
@@ -52,29 +53,48 @@ export function patchUnderwater(material: THREE.MeshStandardMaterial, u: WaterUn
       );
   };
   // 同じ差し込みをしたマテリアルどうしで、作ったシェーダーを使い回す目印
-  material.customProgramCacheKey = () => "underwater-v3";
+  material.customProgramCacheKey = () => (contours ? "underwater-v3" : "underwater-v3-plain");
 }
 
-/** 波打つ水面。法線は画素ごとに座標の傾き（dFdx・dFdy）から作る */
-export function makeWaterSurface(u: WaterUniforms): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
-  const geo = new THREE.PlaneGeometry(SIZE, SIZE, 120, 120).rotateX(-Math.PI / 2);
+/** 水面を広げるときの範囲（3Dの単位）。中心、薄くならない範囲の半分の大きさ、端を消していく幅、全体の大きさ */
+export interface WaterExtent { center: THREE.Vector2; half: THREE.Vector2; fade: number; size: THREE.Vector2 }
+
+/**
+ * 波打つ水面。法線は画素ごとに座標の傾き（dFdx・dFdy）から作る。
+ * extentを渡すと、その範囲まで広げ、端を背景へ薄く消す（周りの地形を描くとき）
+ */
+export function makeWaterSurface(u: WaterUniforms, extent?: WaterExtent): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial> {
+  // 広げたときも、波の形が出る細かさ（1マス0.25前後）を保つ
+  const geo = extent
+    ? new THREE.PlaneGeometry(extent.size.x, extent.size.y, Math.round(extent.size.x / 0.25), Math.round(extent.size.y / 0.25))
+      .rotateX(-Math.PI / 2).translate(extent.center.x, 0, extent.center.y)
+    : new THREE.PlaneGeometry(SIZE, SIZE, 120, 120).rotateX(-Math.PI / 2);
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { uTime: u.uTime, uSun: { value: new THREE.Vector3(-0.5, 0.8, 0.3).normalize() } },
+    uniforms: {
+      uTime: u.uTime, uSun: { value: new THREE.Vector3(-0.5, 0.8, 0.3).normalize() },
+      // 端を消す範囲。uFadeが0なら消さない
+      uBox: { value: new THREE.Vector4(extent?.center.x ?? 0, extent?.center.y ?? 0, extent?.half.x ?? 0, extent?.half.y ?? 0) },
+      uFade: { value: extent?.fade ?? 0 },
+    },
     vertexShader: /* glsl */ `
-      uniform float uTime;
+      uniform float uTime, uFade;
       varying vec3 vW;
       void main() {
         vec3 p = position;
         p.y += sin(p.x * 3.1 + uTime * 1.1) * 0.012 + sin(p.z * 4.3 - uTime * 0.8) * 0.01;
+        // 広い水面では、向きの違う波を足す（2つの波だけだと、遠くまでまっすぐな縞に見える）
+        if (uFade > 0.0) p.y += sin(dot(p.xz, vec2(1.7, 2.3)) + uTime * 0.9) * 0.009 + sin(dot(p.xz, vec2(-2.9, 1.1)) - uTime * 0.7) * 0.008;
         vec4 w = modelMatrix * vec4(p, 1.0);
         vW = w.xyz;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uSun;
+      uniform vec4 uBox;
+      uniform float uFade;
       varying vec3 vW;
       void main() {
         vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
@@ -84,7 +104,9 @@ export function makeWaterSurface(u: WaterUniforms): THREE.Mesh<THREE.PlaneGeomet
         float spec = pow(max(dot(n, normalize(uSun + v)), 0.0), 160.0);
         vec3 col = mix(vec3(0.07, 0.4, 0.5), vec3(0.85, 0.93, 0.95), fresnel) + spec;
         float alpha = cameraPosition.y < 0.0 ? 0.5 : mix(0.08, 0.6, fresnel);
-        gl_FragColor = vec4(col, alpha);
+        // 角を丸めた四角の外側へ向けて薄くする（周りの地形と同じ形）
+        float edge = uFade > 0.0 ? 1.0 - smoothstep(0.0, 1.0, length(max(abs(vW.xz - uBox.xy) - uBox.zw, 0.0)) / uFade) : 1.0;
+        gl_FragColor = vec4(col, alpha * edge);
       }`,
   });
   const mesh = new THREE.Mesh(geo, mat);

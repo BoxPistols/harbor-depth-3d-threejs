@@ -13,6 +13,8 @@ import { ZONES, applySediment, zoneAt } from "../domain/zones";
 import type { Boat } from "../domain/boats";
 import { buildHarbor } from "./harbor";
 import { ArtLayer, type ArtMode } from "./art";
+import { Cinematic } from "./cinematic";
+import { buildSurroundGeometry, buildSurveyBound, surroundBox } from "./surround";
 import { BOATS } from "../domain/boats";
 import { makeLightRays, makeMarineSnow, makeWaterSurface, makeWaterUniforms, patchUnderwater, type WaterUniforms } from "./water";
 
@@ -37,6 +39,8 @@ export interface SeabedOptions {
   snow?: boolean;
   /** 水面から差し込む光の筋 */
   rays?: boolean;
+  /** 測深の範囲の外に、海岸と沖を続けて描く（業務の画面）。見た目だけで、判定には使わない */
+  surround?: boolean;
 }
 
 /** 航跡の再生の状態。t は航海の距離の割合（0〜1） */
@@ -101,7 +105,11 @@ export class SeabedScene {
   private uniforms: WaterUniforms = makeWaterUniforms();
   private floorMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
   private terrain: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | null = null;
-  private water = makeWaterSurface(this.uniforms);
+  private water: ReturnType<typeof makeWaterSurface>;
+  /** 測深の範囲の外の地形と、範囲を示す線。surroundを使うときだけ作る */
+  private surround: THREE.Group | null = null;
+  private surroundMat: THREE.MeshStandardMaterial | null = null;
+  private boundMat: THREE.LineBasicMaterial | null = null;
   private snow = makeMarineSnow(this.uniforms);
   private rays: ReturnType<typeof makeLightRays>;
   private track: TrackState & { notified: number } = { t: 1, playing: false, notified: 0 };
@@ -132,8 +140,12 @@ export class SeabedScene {
   /** カメラを目標へ動かしている途中の状態 */
   /** 作品の表現（展示会モード）。進み具合は0〜1、secondsは始めから終わりまでの秒数 */
   private art: ArtLayer;
+  /** 展示会モードの仕上げ（後処理）。使うときに初めて作る */
+  private cinematic: Cinematic | null = null;
+  private cinematicOn = false;
   private artState = { mode: "none" as ArtMode, p: 0, seconds: 1, lastPing: 0, turn: 0 };
-  private tween: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; start: number; ms: number } | null = null;
+  /** カメラの移動。easeは終わりに向けてゆっくり（out）か、始めと終わりをゆっくり（inOut） */
+  private tween: { p0: THREE.Vector3; t0: THREE.Vector3; p1: THREE.Vector3; t1: THREE.Vector3; start: number; ms: number; ease?: "out" | "inOut" } | null = null;
 
   set onSelectZone(fn: (id: string) => void) { this.overlays.onSelectZone = fn; }
 
@@ -177,6 +189,7 @@ export class SeabedScene {
     gm.depthWrite = false;
     this.art = new ArtLayer(this.renderer.getPixelRatio());
     this.scene.add(this.art.group);
+    this.water = makeWaterSurface(this.uniforms, opts.surround ? surroundBox() : undefined);
     this.scene.add(this.water, this.snow, this.rays, this.section, this.overlays.group, this.floorGrid, this.harbor);
     if (labelHost) {
       this.labelRenderer = new CSS2DRenderer();
@@ -205,7 +218,15 @@ export class SeabedScene {
   update(next: SeabedOptions) {
     const prev = this.opts;
     this.opts = next;
-    if (next.resolution !== prev.resolution || next.exag !== prev.exag || next.years !== prev.years || next.colorMode !== prev.colorMode) {
+    if (!!next.surround !== !!prev.surround) {
+      // 水面は広さが変わるので作り直す
+      this.scene.remove(this.water);
+      this.water.geometry.dispose();
+      this.water.material.dispose();
+      this.water = makeWaterSurface(this.uniforms, next.surround ? surroundBox() : undefined);
+      this.scene.add(this.water);
+    }
+    if (next.resolution !== prev.resolution || next.exag !== prev.exag || next.years !== prev.years || next.colorMode !== prev.colorMode || !!next.surround !== !!prev.surround) {
       this.buildTerrain();
       this.section.clear(); // 古い高さの断面線は捨てる（形は呼ぶ側が渡し直す）
       if (this.overlayArgs) this.overlays.set(...this.overlayArgs); // 区画の面も新しい高さに沿わせ直す
@@ -280,6 +301,27 @@ export class SeabedScene {
     this.applyAll(this.opts);
   }
 
+  /** 展示会モードの仕上げ（ブルーム・周辺減光）を使うか。業務の画面と技術ガイドでは使わない */
+  setCinematic(on: boolean) {
+    this.cinematicOn = on;
+    if (on && !this.cinematic) {
+      this.cinematic = new Cinematic(this.renderer, this.scene, this.camera);
+      this.resize();
+    }
+    this.cinematic?.setTheme(this.opts.dark);
+  }
+
+  /**
+   * 今のカメラから、注視点へ向けてゆっくり寄る（展示会モード）。scaleは注視点までの距離の倍率（0.8なら2割寄る）。
+   * 動きを減らす設定なら動かさない
+   */
+  glide(scale: number, ms: number) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = this.controls.target.clone();
+    const p1 = t.clone().add(this.camera.position.clone().sub(t).multiplyScalar(scale));
+    this.tween = { p0: this.camera.position.clone(), t0: t.clone(), p1, t1: t, start: performance.now(), ms, ease: "inOut" };
+  }
+
   /** 区画と航跡を重ねる。visible=false で消す */
   setOverlays(views: ZoneView[], boats: Boat[], selectedZone: string | null, selectedBoat: string | null, visible = true) {
     this.overlayArgs = [views, boats, selectedZone, selectedBoat, visible];
@@ -325,6 +367,7 @@ export class SeabedScene {
     this.art.dispose();
     this.labelRenderer?.domElement.remove();
     this.disposeGroup(this.scene);
+    this.cinematic?.dispose();
     this.renderer.dispose();
   }
 
@@ -344,6 +387,36 @@ export class SeabedScene {
     this.scene.add(this.terrain);
     this.uniforms.uMaxY.value = heightOf(MAX_DEPTH, this.opts.exag);
     this.floorGrid.position.y = heightOf(MAX_DEPTH, this.opts.exag) - 0.15;
+    this.buildSurround();
+  }
+
+  /** 測深の範囲の外の地形を作り直す。高さの強調と色の意味が変わるたびに、地形と一緒に呼ぶ */
+  private buildSurround() {
+    if (this.surround) {
+      this.scene.remove(this.surround);
+      this.surround.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+      this.surround = null;
+    }
+    if (!this.opts.surround || !this.terrain) return;
+    if (!this.surroundMat) {
+      // 端を背景へ消すので、頂点の色の不透明度を使う
+      this.surroundMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, transparent: true });
+      // 測っていない所なので、等深線は引かない
+      patchUnderwater(this.surroundMat, this.uniforms, false);
+      this.boundMat = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55 });
+    }
+    const g = new THREE.Group();
+    g.name = "surround";
+    const mode = this.opts.colorMode === "need" ? "need" : "depth";
+    const land = new THREE.Mesh(buildSurroundGeometry(this.opts.exag, mode, this.terrain.geometry, this.opts.resolution), this.surroundMat);
+    land.receiveShadow = true;
+    land.renderOrder = -1; // 透明な物の中で最初に描く（水面や区画の面より先）
+    const bound = new THREE.LineLoop(buildSurveyBound(), this.boundMat!);
+    bound.renderOrder = 2;
+    g.add(land, bound);
+    g.visible = !this.art?.active && !this.opts.wireframe;
+    this.surround = g;
+    this.scene.add(g);
   }
 
   private applyAll(prev?: SeabedOptions) {
@@ -352,6 +425,8 @@ export class SeabedScene {
     const art = this.art.active;
     this.harbor.visible = !o.wireframe && !art; // 網目を見る章では、地形の形だけにする
     if (this.terrain) this.terrain.visible = !art;
+    if (this.surround) this.surround.visible = !art && !o.wireframe;
+    if (this.boundMat) themeColor(SCENE.surveyBound, o.dark, this.boundMat.color);
     if (!prev || prev.colored !== o.colored) {
       // 頂点色はマテリアルの色に掛け算されるので、色を付けるときは白、付けないときは灰色にする
       this.floorMat.vertexColors = o.colored;
@@ -364,6 +439,7 @@ export class SeabedScene {
     this.uniforms.uCaustics.value = o.caustics ? 1 : 0; // uniformの書き換えだけ。シェーダーは作り直さない
     this.uniforms.uDim.value = o.dim ? 1 : 0;
     this.scene.background = themeColor(SCENE.bg, o.dark);
+    this.cinematic?.setTheme(o.dark);
     if (!prev || prev.shadows !== o.shadows) {
       this.renderer.shadowMap.enabled = o.shadows;
       this.sun.castShadow = o.shadows;
@@ -377,6 +453,7 @@ export class SeabedScene {
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
     this.labelRenderer?.setSize(w, h);
+    this.cinematic?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -473,7 +550,8 @@ export class SeabedScene {
     this.tickArt(dt);
     if (this.tween) {
       const tw = this.tween, k = Math.min(1, (performance.now() - tw.start) / tw.ms);
-      const e = 1 - (1 - k) ** 3; // 終わりに向けてゆっくり
+      // out：終わりに向けてゆっくり。inOut：始めと終わりをゆっくり（展示会モードの長い寄り）
+      const e = tw.ease === "inOut" ? k * k * (3 - 2 * k) : 1 - (1 - k) ** 3;
       this.camera.position.lerpVectors(tw.p0, tw.p1, e);
       this.controls.target.lerpVectors(tw.t0, tw.t1, e);
       if (k >= 1) this.tween = null;
@@ -484,7 +562,8 @@ export class SeabedScene {
     this.scene.fog = under ? this.fog : null;
     this.snow.userData.uAlpha.value = under ? 0.85 : 0.35;
     this.rays.userData.uAlpha.value = under ? 0.42 : 0.16;
-    this.renderer.render(this.scene, this.camera);
+    if (this.cinematicOn && this.cinematic) this.cinematic.render();
+    else this.renderer.render(this.scene, this.camera);
     this.labelRenderer?.render(this.scene, this.camera);
     this.acc += performance.now() - t0;
     this.frames++;
