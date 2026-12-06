@@ -39,8 +39,13 @@ test("影と水面を描く技術ガイドの章でも Three.js の警告が出�
 test("展示会モード（水中の質感・航跡の再生・自動の回転）でも Three.js の警告が出ない", async ({ page }) => {
   const warnings = collectThreeWarnings(page);
   await page.goto("/#/showcase");
-  await waitForScene(page);
+  // 最初の場面（測深のスキャン）は区画の名前のラベルを出さないので、3Dの表示を待ち、航跡の再生と水中の場面へ番号のキーで移る
+  await expect(page.locator(".view canvas")).toBeVisible();
   await page.waitForTimeout(1500);
+  for (const key of ["4", "6"]) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(1500);
+  }
   expect(warnings).toEqual([]);
 });
 
