@@ -24,6 +24,7 @@ import type { useTheme } from "../ui/useTheme";
 import { HelpTip } from "../ui/help/HelpTip";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { Tour, type TourStep } from "../ui/help/Tour";
+import { diveHrefOfZone } from "../scene/dive/sites";
 import { Welcome } from "../ui/help/Welcome";
 import { StatusBar, daysAgoDate } from "../ui/StatusBar";
 import { ShowcaseUplift } from "../ui/ShowcaseUplift";
@@ -311,6 +312,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       { target: "actions", title: "次にできること", body: "選んだ区画でできる操作がここに出ます。管理者は「しゅんせつ要望を作る」。押すと、数値の入った下書きができます。" },
       { target: "flow", title: "業務の流れ", body: "今どの段階にいるかを示します。番号を押すと、その段階の画面に移れます。" },
       { target: "roles", title: "立場の切り替え", body: "立場を変えると、最初に開く一覧と、出てくる操作が変わります。使い方はいつでも右上から開けます。" },
+      { target: "dive-tab", title: "潜る画面", body: "上の「潜る」から、この港の海底を泳ぐ人の目の高さで見られます。業務とは別の遊びの画面です。区画の詳細の「ここから潜る」からも入れます。" },
     ],
     collect: [
       { target: "browser", title: "協力漁船の一覧", body: "漁の行き帰りに魚群探知機で水深を測ってくれる船です。最後の航海が古い船は橙で示します。", before: () => { setTab("boats"); setSel(null); sceneRef.current?.resetCamera(); } },
@@ -319,12 +321,14 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       { target: "detail", title: "データが古い区画", body: "「西岸壁の前」は240日前のデータです。データの欄の時計の印が目印です。", before: () => { setTab("zones"); setSel({ type: "zone", id: "z-berth" }); } },
       { target: "actions", title: "再測深を頼む", body: "データ収集の立場では、ここに「再測深を頼む」が出ます。押すと依頼の下書きができ、記録の一覧で進み具合を追えます。" },
       { target: "flow", title: "業務の流れ", body: "今どの段階にいるかを示します。番号を押すと、その段階の画面に移れます。" },
+      { target: "dive-tab", title: "潜る画面", body: "上の「潜る」から、この港の海底を泳ぐ人の目の高さで見られます。業務とは別の遊びの画面です。区画の詳細の「ここから潜る」からも入れます。" },
     ],
     fisher: [
       { target: "browser", title: "区画と漁場", body: "通り道の区画と、沖の漁場が並びます。漁業者の立場では、地図の色は水深（浅い＝黄〜深い＝紺）になります。", before: () => { setTab("zones"); setSel(null); sceneRef.current?.resetCamera(); } },
       { target: "view", title: "3Dの地図", body: "ドラッグで回転、ホイールで拡大。地形に重ねると、左下にその地点の水深が出ます。" },
       { target: "detail", title: "漁場の断面", body: "「沖の漁場」を選びました。漁場を横切る断面で、駆け上がり（急に浅くなる所）などの地形を確かめられます。", before: () => setSel({ type: "zone", id: "z-ground" }) },
       { target: "actions", title: "操業メモを残す", body: "気づいたことを、区画にひも付けてメモに残せます。記録の一覧から、あとで見返せます。" },
+      { target: "dive-tab", title: "潜る画面", body: "上の「潜る」から、この港の海底を泳ぐ人の目の高さで見られます。業務とは別の遊びの画面です。区画の詳細の「ここから潜る」からも入れます。" },
     ],
   };
   const hoverZone = hover && !Number.isNaN(hover.depth) ? zoneAt(hover.x / 10 + 0.5, hover.z / 10 + 0.5) : undefined;
@@ -441,6 +445,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
             )}
             <span className="vtools">
               <button type="button" className="icon-btn text-btn" onClick={() => setShowcase(true)} aria-label="展示会モード" title={`展示会モード（${showScenes.length}つの場面を自動で案内。画面に触れると止まる）`}><Icon name="presentation" /><span className="lbl">展示会モード</span></button>
+              <a className="icon-btn text-btn dive-link" href="#/dive" aria-label="この海に潜る" title="この港の海底を、泳ぐ人の目の高さで見る（遊びの画面）"><Icon name="dive" /><span className="lbl">この海に潜る</span></a>
               <button type="button" className="icon-btn" onClick={goHome} aria-label="全体に戻す" title="全体に戻す"><Icon name="home" /></button>
             </span>
           </div>
@@ -647,6 +652,7 @@ function ZoneDetail({ row, role, profile, years, unitPrice, setUnitPrice, record
         {role === "admin" && z.need !== null && <button type="button" className="btn primary" onClick={() => onCreate("dredge")}><Icon name="plus" />しゅんせつ要望を作る</button>}
         {role === "collect" && <button type="button" className={`btn${fresh.days > STALE_DAYS ? " primary" : ""}`} onClick={() => onCreate("resurvey")}><Icon name="plus" />再測深を頼む</button>}
         {role === "fisher" && <button type="button" className="btn primary" onClick={() => onCreate("memo")}><Icon name="plus" />操業メモを残す</button>}
+        <a className="btn dive-link" href={diveHrefOfZone(z.id)}><Icon name="dive" />ここから潜る</a>
       </div>
     </div>
   );

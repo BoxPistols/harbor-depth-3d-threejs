@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { harborDepthAt, makeHarborDepth } from "../depth";
 import { CLEARANCE, SURFACE_CAP, SWIM_SPEED, canEnter, forwardOf, headingOf, lookDiver, stepDiver, type DiverState } from "./diver";
-import { SITES, siteDepth, startAt } from "./sites";
+import { SITES, siteDepth, siteFromHash, siteOfZone, startAt } from "./sites";
+import { ZONES } from "../../domain/zones";
 import { LAND_TOP, PILE_CORE_BELOW, PILE_TOP, WALL_HALF, WALL_SEGMENTS, WALL_TOP, floorY, groundY, onPileCore, pileTopY, placeAt, seabedY, structureTopY, toNorm, toWorld } from "./world";
 
 const still = (x: number, y: number, z: number, yaw = 0, pitch = 0): DiverState => ({ x, y, z, vx: 0, vy: 0, vz: 0, yaw, pitch });
@@ -96,6 +97,20 @@ describe("潜るポイント", () => {
   });
   it("idは重ならない", () => {
     expect(new Set(SITES.map((s) => s.id)).size).toBe(SITES.length);
+  });
+  it("業務の画面のどの区画からも、区画の中心の水の中から潜れる", () => {
+    for (const z of ZONES) {
+      const site = siteOfZone(z.id)!;
+      const s = startAt(site);
+      expect(canEnter(s.x, s.z, floorY), z.name).toBe(true);
+      expect(s.y, z.name).toBeGreaterThanOrEqual(floorY(s.x, s.z) + CLEARANCE);
+      expect(s.y, z.name).toBeLessThanOrEqual(SURFACE_CAP);
+    }
+  });
+  it("URLの#から区画を読む。区画の指定が無いか、知らない区画ならundefined", () => {
+    expect(siteFromHash("#/dive/z-east")?.name).toBe("東側の通り道");
+    expect(siteFromHash("#/dive")).toBeUndefined();
+    expect(siteFromHash("#/dive/z-unknown")).toBeUndefined();
   });
 });
 
