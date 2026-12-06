@@ -40,6 +40,8 @@ const PATHS = {
   refresh: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5",
   external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
   play: "M7 4.5l12 7.5-12 7.5z",
+  prev: "M15 5l-7 7 7 7",
+  next: "M9 5l7 7-7 7",
   pause: "M8 5v14M16 5v14",
   volume: "M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
   mute: "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6",
