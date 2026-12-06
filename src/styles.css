@@ -325,7 +325,7 @@ kbd { font: inherit; font-size: 12px; opacity: 0.8; margin-left: 2px; }
 .drawer .news-meta { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; color: var(--muted); font-size: 12px; }
 .news-meta time { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .news-new { background: var(--accent-soft); color: var(--fg); }
-@media (max-width: 1100px) { .news-btn .lbl { display: none; } }
+@media (max-width: 1240px) { .news-btn .lbl { display: none; } }
 .icon-btn.plain { margin-left: 0; background: none; border-color: transparent; }
 .helptip { display: inline-flex; margin-left: 4px; vertical-align: middle; }
 .helptip > button {
@@ -425,7 +425,9 @@ dialog::backdrop { background: oklch(0.2 0 0 / 0.45); }
 .h-terms dt { font-weight: 700; }
 .h-terms dd { color: var(--muted); }
 
-@media (max-width: 1100px) { .bar .lead { display: none; } .roles button span { display: none; } }
+/* 立場のボタンは文字の途中で折り返さない。入りきらない幅では文字を隠してアイコンだけにする（お知らせが増えて1200px未満に収まらなくなったため） */
+.roles button { white-space: nowrap; }
+@media (max-width: 1240px) { .bar .lead { display: none; } .roles button span { display: none; } }
 @media (max-width: 1440px) {
   .ops-layout { grid-template-columns: 260px minmax(0, 1fr) 340px; }
   .bar > .seg button span { display: none; }
