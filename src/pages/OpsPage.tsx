@@ -258,7 +258,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       // 途中の切り替えは、一時停止の間も進める（同じ場面の中の見比べなので、止めると片方しか見られない）
       window.clearTimeout(thenTimer);
       const then = showScenes[k].then;
-      if (then) thenTimer = window.setTimeout(() => { then.run(); setShowThen(true); }, then.at);
+      if (then) thenTimer = window.setTimeout(() => { sound.prefill(); then.run(); setShowThen(true); }, then.at);
       sound.setScene(showScenes[k].sound);
       setFade(false);
       schedule();
