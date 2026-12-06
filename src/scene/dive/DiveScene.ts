@@ -33,6 +33,8 @@ const LOOK_PER_PIXEL = 0.0034;
 const KEY_TURN = 1.3;
 /** 計器へ知らせる間隔（ミリ秒） */
 const HUD_EVERY = 100;
+/** 小窓で見回す速さ（ラジアン/秒）。1周におよそ50秒 */
+const PREVIEW_TURN = 0.12;
 
 const MOVE_KEYS: Record<string, [keyof DiverInput, number]> = {
   KeyW: ["forward", 1], KeyS: ["forward", -1], KeyD: ["strafe", 1], KeyA: ["strafe", -1],
@@ -78,7 +80,11 @@ export class DiveScene {
   private reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   private mouth = new THREE.Vector3();
 
-  constructor(private canvas: HTMLCanvasElement, low: boolean) {
+  /**
+   * previewは、見出しの「潜る」に重ねる小窓に使う。キーとドラッグを受けず（業務の画面の操作を奪わない）、
+   * その場でゆっくり見回す
+   */
+  constructor(private canvas: HTMLCanvasElement, low: boolean, private preview = false) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(low ? 1 : 1.5, window.devicePixelRatio));
     // 明るい海面と暗い海底が同じ画面に入るので、明るさを丸めて白飛びを抑える
@@ -100,13 +106,15 @@ export class DiveScene {
     this.resizeObserver.observe(canvas);
     this.resize();
 
-    window.addEventListener("keydown", this.onKeyDown);
-    window.addEventListener("keyup", this.onKeyUp);
-    window.addEventListener("blur", this.release);
-    canvas.addEventListener("pointerdown", this.onPointerDown);
-    canvas.addEventListener("pointermove", this.onPointerMove);
-    canvas.addEventListener("pointerup", this.onPointerUp);
-    canvas.addEventListener("pointercancel", this.onPointerUp);
+    if (!preview) {
+      window.addEventListener("keydown", this.onKeyDown);
+      window.addEventListener("keyup", this.onKeyUp);
+      window.addEventListener("blur", this.release);
+      canvas.addEventListener("pointerdown", this.onPointerDown);
+      canvas.addEventListener("pointermove", this.onPointerMove);
+      canvas.addEventListener("pointerup", this.onPointerUp);
+      canvas.addEventListener("pointercancel", this.onPointerUp);
+    }
     this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -214,6 +222,7 @@ export class DiveScene {
         const k = TURN_KEYS[code];
         if (k) { turn += k[0]; tilt += k[1]; }
       }
+      if (this.preview && !this.reduceMotion) turn += PREVIEW_TURN / KEY_TURN;
       if (turn || tilt) this.diver = lookDiver(this.diver, turn * KEY_TURN * dt, tilt * KEY_TURN * dt);
       this.diver = stepDiver(this.diver, this.input(), dt, floorY);
       this.seconds += clock;
@@ -282,5 +291,7 @@ export class DiveScene {
     this.backdrop.geometry.dispose();
     this.backdrop.material.dispose();
     this.renderer.dispose();
+    // 小窓は何度も開け閉めするので、WebGLの文脈をすぐ手放す（ブラウザが持てる数には上限がある）
+    if (this.preview) this.renderer.forceContextLoss();
   }
 }

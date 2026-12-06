@@ -1,6 +1,7 @@
 // 潜るポイント。選ぶと、その場所の底の少し上から潜り始める。位置は港の範囲の割合（0〜1）
 import { CLEARANCE, SURFACE_CAP, type DiverState } from "./diver";
 import { floorY, toWorld } from "./world";
+import { ZONES } from "../../domain/zones";
 
 export interface DiveSite {
   id: string;
@@ -35,4 +36,20 @@ export function startAt(site: DiveSite): DiverState {
 export function siteDepth(site: DiveSite): number {
   const { x, z } = toWorld(site.nx, site.nz);
   return -floorY(x, z);
+}
+
+/** 業務の画面の区画から潜るときのポイント。区画の中心から、沖（北）を向いて潜る */
+export function siteOfZone(zoneId: string): DiveSite | undefined {
+  const z = ZONES.find((x) => x.id === zoneId);
+  if (!z) return undefined;
+  return { id: z.id, name: z.name, note: "業務の画面で選んだ区画の中心", nx: (z.x0 + z.x1) / 2, nz: (z.z0 + z.z1) / 2, heading: 0, above: 2 };
+}
+
+/** 区画から潜るときのURL（#/dive/区画のid） */
+export const diveHrefOfZone = (zoneId: string) => `#/dive/${zoneId}`;
+
+/** URLの#から、区画から潜るポイントを読む。区画の指定が無いときはundefined */
+export function siteFromHash(hash: string): DiveSite | undefined {
+  const m = /^#\/dive\/([\w-]+)/.exec(hash);
+  return m ? siteOfZone(m[1]) : undefined;
 }

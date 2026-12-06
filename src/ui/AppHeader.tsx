@@ -1,7 +1,8 @@
 // 全ページ共通の見出し：画面の切り替え（業務の画面／技術ガイド）と表示テーマ
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 import type { ThemeChoice } from "./useTheme";
+import { DivePreview } from "./DivePreview";
 import { NewsDrawer } from "./news/NewsDrawer";
 import { useNews } from "./news/useNews";
 
@@ -26,7 +27,7 @@ export function AppHeader({ page, choice, setChoice, onHelp, children }: {
         <a href="#/guide" aria-current={page === "guide" ? "page" : undefined}><Icon name="book" />技術ガイド</a>
         <a href="#/noto" aria-current={page === "noto" ? "page" : undefined}><Icon name="quake" />地震の隆起</a>
         {/* 潜る画面はこの見出しを出さず、3Dを全面に出す。戻るときは、画面の左上の「戻る」を使う */}
-        <a href="#/dive"><Icon name="dive" />潜る</a>
+        <DiveTab />
       </nav>
       <div className="grow">{children}</div>
       <button type="button" className="btn help-btn news-btn" onClick={openNews} aria-label={news.unread ? `お知らせ（新しい更新${news.unread}件）` : "お知らせ"}>
@@ -43,5 +44,30 @@ export function AppHeader({ page, choice, setChoice, onHelp, children }: {
       </div>
       {newsOpenUnread !== null && <NewsDrawer updates={news.updates} unread={newsOpenUnread} onClose={() => setNewsOpenUnread(null)} />}
     </header>
+  );
+}
+
+/** 小窓を出すまでの待ち（ミリ秒）。マウスが通り過ぎただけでは3Dを作らない */
+const PREVIEW_DELAY_MS = 300;
+
+/**
+ * 見出しの「潜る」。初めての人にも気づけるよう、色を分け、マウスを乗せるかキーボードで選ぶと小窓で中を見せる。
+ * 指で操作する端末にはホバーが無いので、業務の画面の3Dの上と区画の詳細にも入口を置いている
+ */
+function DiveTab() {
+  const [open, setOpen] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const show = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setOpen(true), PREVIEW_DELAY_MS); };
+  const hide = () => { window.clearTimeout(timer.current); setOpen(false); };
+  return (
+    <span className="dive-tab-wrap" onPointerEnter={(e) => { if (e.pointerType === "mouse") show(); }} onPointerLeave={hide}>
+      <a href="#/dive" className="dive-tab" data-tour="dive-tab" aria-describedby={open ? "dive-preview" : undefined}
+        onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) show(); }} onBlur={hide}
+        onKeyDown={(e) => { if (e.key === "Escape") hide(); }}>
+        <Icon name="dive" />潜る
+      </a>
+      {open && <DivePreview id="dive-preview" />}
+    </span>
   );
 }
