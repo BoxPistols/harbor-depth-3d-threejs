@@ -2,7 +2,9 @@
 
 <img src="docs/images/overview.jpg" alt="業務の画面：区画・協力漁船・記録を選んで、3Dで確かめながら判断を進める">
 
-**デモ：https://harbor-depth-3d-threejs.netlify.app**（初めて開くと、画面の見かたの案内が出ます）
+**デモ：** <https://harbor-depth-3d-threejs.netlify.app>
+
+初めて開くと、画面の見かたの案内が出ます。
 
 漁港の水深を3Dで見ながら、「浅くなった場所への対応」を進める業務画面の試作です。画面の企画・UI/UXの設計・見せ方の演出・実装までを、一人で通して作りました。
 
