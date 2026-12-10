@@ -1,13 +1,20 @@
-# PR を開く・更新するたびに Claude Code が自動でレビューし、気になる行にコメントを付ける。
-# Amazon Q Developer の GitHub アプリ（2027/1/30 終了）の代わり。
-# 認証は Claude の契約で作ったトークン（claude setup-token）を
-# リポジトリの Secrets に CLAUDE_CODE_OAUTH_TOKEN として登録して使う。
+# PR を開いたとき（下書きから戻したとき・開き直したときも）に Claude Code が自動でレビューし、
+# 気になる行にコメントを付ける。Amazon Q Developer の GitHub アプリ（2027/1/30 終了）の代わり。
+#
+# 使う前に必要なこと（2つとも）:
+#   1. このリポジトリに Claude GitHub App（https://github.com/apps/claude）を入れる。
+#      コメントの書き込みは、OIDC でこのアプリのトークンを受け取って行う
+#   2. Claude の契約で作ったトークン（claude setup-token）を、
+#      リポジトリの Secrets に CLAUDE_CODE_OAUTH_TOKEN として登録する
 # トークンが未登録のあいだは、レビューの手順を飛ばして成功で終わる。
+#
+# push のたびには動かさない。code-review プラグインは、Claude のコメントが
+# すでにある PR を飛ばすため、2回目以降の push で動かしても何もしないから。
 name: Claude Code Review
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened]
+    types: [opened, ready_for_review, reopened]
 
 concurrency:
   group: claude-review-${{ github.event.pull_request.number }}
