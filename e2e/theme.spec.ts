@@ -27,15 +27,23 @@ test("OSがダークなら自動でダークの色になる", async ({ page }) =
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(bg);
 });
 
-test("凡例の色見本（3Dの印の色）もテーマで切り替わる", async ({ page }) => {
+test("凡例の色見本（3Dの印の色）もテーマで切り替わり、区画の名札の数は変わらない", async ({ page }) => {
   await page.goto("/");
+  await waitForScene(page);
+  const labels = page.locator(".zlabel");
+  const count = await labels.count();
   const swatch = page.getByLabel("色の凡例").locator("i").first();
   const color = () => swatch.evaluate((el) => getComputedStyle(el).backgroundColor);
   const seg = page.getByRole("group", { name: "表示テーマ" });
+  const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await seg.getByRole("button", { name: "ライト" }).click();
+  await frames();
+  await expect(labels).toHaveCount(count);
   const light = await color();
   await seg.getByRole("button", { name: "ダーク" }).click();
   await expect.poll(color).not.toBe(light);
+  await frames();
+  await expect(labels).toHaveCount(count);
 });
 
 test("テーマが自動のままOSの配色が変わっても、区画の名札のフォーカスと数は変わらない", async ({ page }) => {
