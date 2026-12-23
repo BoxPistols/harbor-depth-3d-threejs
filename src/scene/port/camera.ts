@@ -21,7 +21,7 @@ const shotOf = ({ position: p, target: t }: View): Shot => {
 };
 
 export class CameraRig {
-  readonly camera = new THREE.PerspectiveCamera(36, 1, 1, 90000);
+  readonly camera = new THREE.PerspectiveCamera(36, 1, 1, 150000);
   readonly controls: OrbitControls;
   /** 画面の奥の方角（度。北が 0、時計回り）が1度以上変わったとき */
   onHeading: (deg: number) => void = () => {};

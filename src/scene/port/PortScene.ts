@@ -12,11 +12,15 @@ import type { Lens } from "../../site/views";
 import { createEngine, detectTier, tierFrom, type Engine } from "../engine";
 import { TONE_GLSL } from "../engine/tone";
 import type { Tier, Weather } from "../engine/types";
+import { createBuildings, type Buildings } from "./buildings";
 import { CameraRig, type Insets, type View } from "./camera";
 import { createLand, decodeLand, type Land } from "./land";
+import { loadPhoto } from "./files";
 import { ORDER, PortOverlays, type PlaceView, type TrackView, type ZoneView } from "./overlays";
 import { createSeabed, MODE, type Seabed, type SeabedColor } from "./seabed";
 import { createStructures } from "./structures";
+import { createSurroundings, type Surroundings } from "./surroundings";
+import { createTrees } from "./trees";
 import type { ScenePart } from "./types";
 
 export type { View } from "./camera";
@@ -71,6 +75,8 @@ export class PortScene {
   onPing: (depth: number, short: boolean, pan: number) => void = () => {};
   /** なくても使える部品を読めなかったとき */
   onNotice: (message: string) => void = () => {};
+  /** 街・建物・木などがそろったとき（読めなかった部品があっても呼ぶ） */
+  onFurnished: () => void = () => {};
   readonly tier: Tier;
 
   private gl: THREE.WebGLRenderer;
@@ -81,6 +87,10 @@ export class PortScene {
   private labels: CSS2DRenderer | null = null;
   private bed: Seabed | null = null;
   private land: Land | null = null;
+  private around: Surroundings | null = null;
+  private buildings: Buildings | null = null;
+  /** 陸に貼る画像。0 で写真、1 で地図 */
+  private mapOn = { value: 0 };
   private parts: ScenePart[] = [];
   private textures: THREE.Texture[] = [];
   private timer = new THREE.Timer();
@@ -165,9 +175,10 @@ export class PortScene {
     try {
       const [drawing, photo] = await Promise.all([
         step(loadDrawing(data, { signal }), 0.35),
-        step(this.photo(base + (tier === "high" ? "photo.webp" : "photo-s.webp")), 0.35),
+        step(loadPhoto(base + (tier === "high" ? "photo.webp" : "photo-s.webp"), Math.min(tier === "high" ? 16 : 4, this.gl.capabilities.getMaxAnisotropy())), 0.35),
       ]);
       if (this.disposed) { photo.dispose(); return; }
+      this.textures.push(photo);
       this.land = createLand(decodeLand(drawing.land, data.meta.land), drawing.walls, data.meta.walls.count, photo);
       this.adopt(this.land.object);
       const bed = this.bed = createSeabed({ meta: data.meta.depth, height: data.height, kind: data.kind }, SPACING[tier], tier !== "low", TONE_GLSL);
@@ -186,23 +197,39 @@ export class PortScene {
       this.ready = true;
       this.onProgress(1);
       this.onReady();
+      void this.furnish(photo);
     } catch (e) {
       if (!this.disposed) this.onError(e);
     }
   }
 
-  /** 写真を、画面の描画を止めずに開いて、テクスチャにする */
-  private async photo(url: string) {
-    const loader = new THREE.ImageBitmapLoader();
-    loader.setOptions({ imageOrientation: "flipY", premultiplyAlpha: "none" });
-    const t = new THREE.Texture(await loader.loadAsync(url));
-    t.flipY = false;
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = Math.min(this.tier === "high" ? 16 : 4, this.gl.capabilities.getMaxAnisotropy());
-    t.needsUpdate = true;
-    this.textures.push(t);
-    return t;
+  /** 港が見えてから、街・山並み・建物・木などを順に足す。1つ読めなくても、水深の仕事はそのまま続けられる */
+  private async furnish(photo: THREE.Texture) {
+    const { tier } = this, { base } = this.data;
+    const parts: [name: string, load: () => Promise<ScenePart>][] = [
+      ["周りの街と山", async () => this.around = await createSurroundings(base, tier, { mapOn: this.mapOn })],
+      ["建物", async () => this.buildings = await createBuildings(base, tier, { photo })],
+      ["木", () => createTrees(base, tier)],
+    ];
+    const lost: string[] = [];
+    await Promise.all(parts.map(async ([name, load]) => {
+      try {
+        const part = await load();
+        if (this.disposed) { part.dispose(); return; }
+        this.addPart(part);
+        this.applyLamps();
+        this.engine.refreshShadow();
+      } catch (e) {
+        if (this.disposed) return;
+        console.warn(`${name}を読み込めませんでした`, e);
+        lost.push(name);
+      }
+    }));
+    if (this.disposed) return;
+    if (lost.length) this.onNotice(`${lost.join("・")}を読み込めませんでした。水深と区画はそのまま使えます。`);
+    this.onFurnished();
   }
+  private applyLamps() { this.buildings?.setLamps(this.opts.dark ? 1 : 0); this.dirty = true; }
 
   /** 部品を場面に足す。霞は、すべての材質にここで足す */
   private addPart(p: ScenePart) { this.parts.push(p); this.adopt(p.object); }
@@ -222,7 +249,7 @@ export class PortScene {
     const prev = this.opts;
     this.opts = next;
     this.goal = { mode: MODE[next.color], exag: next.exag, years: next.years, clarity: next.color === "real" ? 0 : 1, contours: next.contours ? 1 : 0 };
-    if (next.dark !== prev.dark) { this.applyWeather(); this.applyStyle(); this.overlays.setDark(next.dark); }
+    if (next.dark !== prev.dark) { this.applyWeather(); this.applyStyle(); this.applyLamps(); this.overlays.setDark(next.dark); }
     if (next.color !== prev.color || next.years !== prev.years) this.applyZoneViews();
     this.overlays.setVisible({ zones: next.zones, tracks: next.tracks, places: next.places });
     this.dirty = true;
