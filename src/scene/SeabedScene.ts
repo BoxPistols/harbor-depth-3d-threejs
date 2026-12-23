@@ -48,17 +48,22 @@ export interface SeabedOptions {
 export interface TrackState { t: number; playing: boolean }
 
 /** 必要水深との差で色を付ける。区画の外と漁場は、水深の色を薄くして背景にする */
-const NEED = { short: threeColor(mark.danger.light), near: threeColor(mark.caution.light), safe: threeColor(mark.safe.light) };
+const needSet = (t: "light" | "dark") => ({ short: threeColor(mark.danger[t]), near: threeColor(mark.caution[t]), safe: threeColor(mark.safe[t]) });
+const NEED = { light: needSet("light"), dark: needSet("dark") };
 const GRAY = threeColor(SCENE.unknown);
 const SECTION_LINE = threeColor(SCENE.sectionLine);
 const FLOOR_PLAIN = threeColor(SCENE.floorPlain);
 /** 頂点色をそのまま出すときのマテリアルの色（掛け算しても変わらない白） */
 const NO_TINT = new THREE.Color(1, 1, 1);
-export const needColor: ColorFn = (d, nx, nz, c) => {
-  const z = zoneAt(nx, nz);
-  if (Number.isNaN(d) || !z || z.need === null) return depthColor(d, c).lerp(GRAY, 0.6);
-  const diff = d - z.need;
-  return c.copy(diff < 0 ? NEED.short : diff < 1 ? NEED.near : NEED.safe);
+/** テーマごとの色で塗る関数を返す。凡例の色見本（--danger-mark など）と同じ値になる */
+export const needColor = (dark: boolean): ColorFn => {
+  const need = dark ? NEED.dark : NEED.light;
+  return (d, nx, nz, c) => {
+    const z = zoneAt(nx, nz);
+    if (Number.isNaN(d) || !z || z.need === null) return depthColor(d, c).lerp(GRAY, 0.6);
+    const diff = d - z.need;
+    return c.copy(diff < 0 ? need.short : diff < 1 ? need.near : need.safe);
+  };
 };
 
 export interface SeabedStats {
@@ -231,8 +236,16 @@ export class SeabedScene {
       this.buildTerrain();
       this.section.clear(); // 古い高さの断面線は捨てる（形は呼ぶ側が渡し直す）
       if (this.overlayArgs) this.overlays.set(...this.overlayArgs); // 区画の面も新しい高さに沿わせ直す
+    } else if (next.colorMode === "need" && next.dark !== prev.dark) {
+      // 必要水深との差の色はテーマで変わる。形は同じなので、地形だけ塗り直す（断面線は残す）
+      this.buildTerrain();
     }
     this.applyAll(prev);
+    if (next.dark !== prev.dark && this.art.active) {
+      // 展示会モードの作品の色（海岸線・音波の扇・航跡）もテーマで変わる
+      this.art.setMode(this.artState.mode, this.depth, next.resolution, next.exag, BOATS, next.dark);
+      this.art.setProgress(this.artState.p); // setMode は進み具合を0に戻すので、今の位置に戻す
+    }
     this.resetCounters(); // 前の条件の数値を混ぜない
   }
 
@@ -382,7 +395,7 @@ export class SeabedScene {
     }
     const n = this.opts.resolution;
     this.depth = applySediment(makeHarborDepth(n), n, this.opts.years ?? 0, ZONES);
-    const colorFn = this.opts.colorMode === "need" ? needColor : undefined;
+    const colorFn = this.opts.colorMode === "need" ? needColor(this.opts.dark) : undefined;
     this.terrain = new THREE.Mesh(buildTerrainGeometry(this.depth, n, this.opts.exag, colorFn), this.floorMat);
     this.terrain.castShadow = this.terrain.receiveShadow = true;
     this.terrain.visible = !this.art?.active;
@@ -429,6 +442,11 @@ export class SeabedScene {
     if (this.terrain) this.terrain.visible = !art;
     if (this.surround) this.surround.visible = !art && !o.wireframe;
     if (this.boundMat) themeColor(SCENE.surveyBound, o.dark, this.boundMat.color);
+    if (this.overlays.dark !== o.dark) {
+      // 区画と航跡の色はテーマで変わるので、描き直す
+      this.overlays.dark = o.dark;
+      if (this.overlayArgs) this.overlays.set(...this.overlayArgs);
+    }
     if (!prev || prev.colored !== o.colored) {
       // 頂点色はマテリアルの色に掛け算されるので、色を付けるときは白、付けないときは灰色にする
       this.floorMat.vertexColors = o.colored;

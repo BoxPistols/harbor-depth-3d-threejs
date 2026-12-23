@@ -6,19 +6,13 @@ import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { SIZE, depthAt, heightOf } from "./depth";
 import type { Zone, ZoneStatus } from "../domain/zones";
 import type { Boat } from "../domain/boats";
-import { mark } from "../design/tokens";
+import { mark, type ThemePair } from "../design/tokens";
+import { themeColor } from "../design/three";
 
 export interface ZoneView { zone: Zone; status: ZoneStatus }
 
-/**
- * 状態ごとの色（sRGB の16進）。値は src/design/tokens.ts の mark（3D の印の色）。
- * 3D の印は今ライトとダークで同じ値なので、ライトの値を使う
- */
-export const STATUS_COLOR: Record<ZoneStatus, string> = {
-  danger: mark.danger.light, caution: mark.caution.light, ok: mark.ok.light, fishing: mark.ok.light,
-};
-const SELECTED = mark.selected.light;
-const BOAT = mark.boat.light;
+/** 状態ごとの色。値は src/design/tokens.ts の mark（3D の印の色）で、テーマごとに違う */
+export const STATUS_MARK = { danger: mark.danger, caution: mark.caution, ok: mark.ok, fishing: mark.fishing } satisfies Record<ZoneStatus, ThemePair>;
 /** 航跡を何区間に分けて描くか。再生はこの区間の単位で伸びる */
 const TRACK_SEGMENTS = 120;
 const SHORT: Record<ZoneStatus, string> = { danger: "下回る", caution: "注意", ok: "問題なし", fishing: "漁場" };
@@ -31,6 +25,9 @@ export class Overlays {
   private labels: CSS2DObject[] = [];
   private tracks: { curve: THREE.CatmullRomCurve3; line: THREE.Line; ghost: THREE.Line; head: THREE.Mesh; ping: THREE.Mesh }[] = [];
   private progress = 1;
+  /** 今のテーマ。色はこれで選ぶ。変えたら set() で描き直す */
+  dark = false;
+  private color(pair: ThemePair) { return themeColor(pair, this.dark); }
 
   constructor(private getDepth: () => { depth: Float32Array; n: number; exag: number }) {}
 
@@ -42,7 +39,7 @@ export class Overlays {
   }
 
   /** 区画の面：細かい格子を地形の高さに沿わせる。透明にして、下の地形の色を残す */
-  private zoneFill(z: Zone, color: string, opacity: number) {
+  private zoneFill(z: Zone, color: THREE.Color, opacity: number) {
     const k = 24, pos: number[] = [], idx: number[] = [];
     for (let j = 0; j <= k; j++) {
       for (let i = 0; i <= k; i++) {
@@ -64,7 +61,7 @@ export class Overlays {
     return mesh;
   }
 
-  private zoneOutline(z: Zone, color: string) {
+  private zoneOutline(z: Zone, color: THREE.Color) {
     const pts: THREE.Vector3[] = [];
     const corners: [number, number][] = [[z.x0, z.z0], [z.x1, z.z0], [z.x1, z.z1], [z.x0, z.z1], [z.x0, z.z0]];
     for (let c = 0; c < 4; c++) {
@@ -104,20 +101,20 @@ export class Overlays {
     const curve = new THREE.CatmullRomCurve3(pts);
     const opacity = selected || !anySelected ? 1 : 0.3;
     const geo = new THREE.BufferGeometry().setFromPoints(curve.getSpacedPoints(TRACK_SEGMENTS));
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: BOAT, transparent: true, opacity }));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: this.color(mark.boat), transparent: true, opacity }));
     line.renderOrder = 3;
     // 再生中だけ出す、これから通る道筋（薄い線）
-    const ghost = new THREE.Line(geo.clone(), new THREE.LineBasicMaterial({ color: BOAT, transparent: true, opacity: opacity * 0.25 }));
+    const ghost = new THREE.Line(geo.clone(), new THREE.LineBasicMaterial({ color: this.color(mark.boat), transparent: true, opacity: opacity * 0.25 }));
     ghost.renderOrder = 3;
     const head = new THREE.Mesh(
       new THREE.ConeGeometry(0.06, 0.18, 12),
-      new THREE.MeshBasicMaterial({ color: selected ? SELECTED : BOAT }),
+      new THREE.MeshBasicMaterial({ color: this.color(selected ? mark.selected : mark.boat) }),
     );
     head.rotation.order = "YXZ";
     // 魚群探知機の音の輪。再生中に船の下で広がる
     const ping = new THREE.Mesh(
       new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: BOAT, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ color: this.color(mark.boat), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
     );
     ping.renderOrder = 3;
     const g = new THREE.Group();
@@ -161,7 +158,7 @@ export class Overlays {
     if (!visible) return;
     for (const v of views) {
       const sel = v.zone.id === selectedZone;
-      const color = sel ? SELECTED : STATUS_COLOR[v.status];
+      const color = this.color(sel ? mark.selected : STATUS_MARK[v.status]);
       const base = v.status === "ok" || v.status === "fishing" ? 0.1 : 0.22;
       // 選んだ区画は枠と名札で示し、面は薄くして下の色（判定）を隠さない
       this.group.add(this.zoneFill(v.zone, color, sel ? 0.12 : base), this.zoneOutline(v.zone, color), this.label(v, sel));

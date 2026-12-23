@@ -1,0 +1,75 @@
+// 色の組み合わせが読めるか（WCAG 2 のコントラスト比）を、ライトとダークの両方で確かめる。
+// 文字は 4.5:1 以上、文字でない印（凡例の色見本・3D の印・フォーカスの枠）は 3:1 以上
+import { describe, expect, it } from "vitest";
+import { toLinearRgb } from "./color";
+import { base, mark, scene, semantic, type Theme } from "./tokens";
+
+const luminance = (c: string) => {
+  const { r, g, b } = toLinearRgb(c);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+const THEMES: Theme[] = ["light", "dark"];
+const B = (k: keyof typeof base, t: Theme) => base[k][t];
+
+/** 基準に届かない組を「名前 比」の形で返す（失敗したとき、どの組かが分かるように） */
+function below(pairs: [string, string, string][], min: number) {
+  return pairs
+    .map(([name, fg, bg]) => [name, contrast(fg, bg)] as const)
+    .filter(([, r]) => r < min)
+    .map(([name, r]) => `${name} ${r.toFixed(2)}`);
+}
+
+describe.each(THEMES)("コントラスト（%s）", (t) => {
+  const grounds = (["bg", "surface", "sunken"] as const).map((g) => [g, B(g, t)] as const);
+
+  it("本文・補足・操作の文字は、地（bg・surface・sunken）に対して 4.5:1 以上", () => {
+    const pairs = (["fg", "muted", "accent", "dive-entry"] as const).flatMap((k) =>
+      grounds.map(([g, bg]): [string, string, string] => [`${k}/${g}`, B(k, t), bg]));
+    expect(below(pairs, 4.5)).toEqual([]);
+  });
+
+  it("塗った地の上の文字（on-accent・淡い地の上の fg）は 4.5:1 以上", () => {
+    const pairs: [string, string, string][] = [
+      ["on-accent/accent", B("on-accent", t), B("accent", t)],
+      ["fg/accent-soft", B("fg", t), B("accent-soft", t)],
+      ["fg/dive-entry-soft", B("fg", t), B("dive-entry-soft", t)],
+    ];
+    expect(below(pairs, 4.5)).toEqual([]);
+  });
+
+  it("意味の色の文字は、自分の淡い地と surface に対して 4.5:1 以上。淡い地の上の fg も同じ", () => {
+    const pairs = Object.entries(semantic).flatMap(([k, v]): [string, string, string][] => [
+      [`${k}/${k}-soft`, v.fg[t], v.soft[t]],
+      [`${k}/surface`, v.fg[t], B("surface", t)],
+      [`fg/${k}-soft`, B("fg", t), v.soft[t]],
+    ]);
+    expect(below(pairs, 4.5)).toEqual([]);
+  });
+
+  it("フォーカスの枠と断面の始点は、地に対して 3:1 以上", () => {
+    const pairs: [string, string, string][] = [
+      ["focus/bg", B("focus", t), B("bg", t)],
+      ["focus/surface", B("focus", t), B("surface", t)],
+      ["start/surface", B("start", t), B("surface", t)],
+    ];
+    expect(below(pairs, 3)).toEqual([]);
+  });
+
+  it("3D の印は、3D の背景と凡例の地（surface）に対して 3:1 以上", () => {
+    const pairs = Object.entries(mark).flatMap(([k, v]): [string, string, string][] => [
+      [`${k}-mark/scene.bg`, v[t], scene.bg[t]],
+      [`${k}-mark/surface`, v[t], B("surface", t)],
+    ]);
+    expect(below(pairs, 3)).toEqual([]);
+  });
+
+  it("区画の状態（下回る・注意・問題なし・漁場）の印は、すべて違う色", () => {
+    const values = [mark.danger, mark.caution, mark.ok, mark.fishing].map((p) => p[t].toLowerCase());
+    expect(new Set(values).size).toBe(values.length);
+  });
+});

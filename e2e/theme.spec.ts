@@ -26,3 +26,14 @@ test("OSがダークなら自動でダークの色になる", async ({ page }) =
   await page.emulateMedia({ colorScheme: "light" });
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(bg);
 });
+
+test("凡例の色見本（3Dの印の色）もテーマで切り替わる", async ({ page }) => {
+  await page.goto("/");
+  const swatch = page.getByLabel("色の凡例").locator("i").first();
+  const color = () => swatch.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const seg = page.getByRole("group", { name: "表示テーマ" });
+  await seg.getByRole("button", { name: "ライト" }).click();
+  const light = await color();
+  await seg.getByRole("button", { name: "ダーク" }).click();
+  await expect.poll(color).not.toBe(light);
+});

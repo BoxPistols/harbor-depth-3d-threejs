@@ -171,7 +171,8 @@ a.btn { text-decoration: none; color: inherit; }
 .sicon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 2px; background: var(--sunken); color: var(--muted); }
 .s-danger.sicon { background: var(--danger-soft); color: var(--danger); }
 .s-caution.sicon { background: var(--caution-soft); color: var(--caution); }
-.s-ok.sicon, .s-fishing.sicon { background: var(--ok-soft); color: var(--ok); }
+.s-ok.sicon { background: var(--ok-soft); color: var(--ok); }
+.s-fishing.sicon { background: var(--fishing-soft); color: var(--fishing); }
 .s-boat.sicon { background: var(--boat-soft); color: var(--boat); }
 .st.s-danger { color: var(--danger); font-weight: 600; }
 .st.s-caution { color: var(--caution); font-weight: 600; }
@@ -273,6 +274,7 @@ a.btn { text-decoration: none; color: inherit; }
 .badge { flex: none; font-size: 12px; padding: 2px 8px; border-radius: 2px; background: var(--ok-soft); color: var(--fg); white-space: nowrap; }
 .badge.s-danger { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
 .badge.s-caution { background: var(--caution-soft); color: var(--caution); font-weight: 600; }
+.badge.s-fishing { background: var(--fishing-soft); color: var(--fishing); }
 .kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .kpi { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 2px; padding: 8px 10px; background: var(--surface); }
 .kpi .kl { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
@@ -294,7 +296,7 @@ a.btn { text-decoration: none; color: inherit; }
 .link small { margin-left: auto; font-size: 12px; color: var(--muted); }
 .link svg { color: var(--muted); flex: none; }
 .dot { width: 10px; height: 10px; border-radius: 2px; background: var(--ok); flex: none; }
-.dot.s-danger { background: var(--danger); } .dot.s-caution { background: var(--caution); }
+.dot.s-danger { background: var(--danger); } .dot.s-caution { background: var(--caution); } .dot.s-fishing { background: var(--fishing); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions .btn { padding: 7px 14px; }
 .btn.danger { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
