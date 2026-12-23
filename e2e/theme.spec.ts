@@ -38,14 +38,29 @@ test("凡例の色見本（3Dの印の色）もテーマで切り替わる", asy
   await expect.poll(color).not.toBe(light);
 });
 
-test("テーマが自動のままOSの配色が変わっても、区画の名札のフォーカスは外れない", async ({ page }) => {
+test("テーマが自動のままOSの配色が変わっても、区画の名札のフォーカスと数は変わらない", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/");
   await waitForScene(page);
-  const label = page.locator(".zlabel").first();
+  const labels = page.locator(".zlabel");
+  const count = await labels.count();
+  const swatch = page.getByLabel("色の凡例").locator("i").first();
+  const swatchColor = () => swatch.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const focused = () => page.evaluate(() => (document.activeElement?.classList.contains("zlabel") ? document.activeElement.textContent : null));
+  // 3D にテーマが届いたのを待つ：凡例の色が変わり、その後に描画が2回進む（3D の更新は React の描画の後に走る）
+  const settle = async (before: string) => {
+    await expect.poll(swatchColor).not.toBe(before);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  };
+  const label = labels.first();
   await label.focus();
   const name = await label.textContent();
-  await page.emulateMedia({ colorScheme: "dark" });
-  await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
-  await expect.poll(() => page.evaluate(() => document.activeElement?.classList.contains("zlabel") ? document.activeElement.textContent : null)).toBe(name);
+  for (const scheme of ["dark", "light"] as const) {
+    const before = await swatchColor();
+    await page.emulateMedia({ colorScheme: scheme });
+    await settle(before);
+    await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
+    expect(await focused()).toBe(name);
+    await expect(labels).toHaveCount(count);
+  }
 });
