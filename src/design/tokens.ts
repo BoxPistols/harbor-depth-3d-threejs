@@ -42,7 +42,7 @@ export const base = {
 } satisfies Record<string, ThemePair>;
 
 /**
- * 業務の意味の色：危険・注意・問題なし・漁船・完了。
+ * 業務の意味の色：危険・注意・問題なし・漁場・漁船・完了。
  * fg は --danger、soft は --danger-soft のように出る
  */
 export const semantic = {
@@ -58,6 +58,11 @@ export const semantic = {
     fg: { light: "oklch(0.48 0.025 240)", dark: "oklch(0.78 0.03 220)" },
     soft: { light: "oklch(0.94 0.008 230)", dark: "oklch(0.26 0.025 235)" },
   },
+  /** 漁場（必要水深の判定をしない区画）。3D の mark.fishing と同じ紫の系統 */
+  fishing: {
+    fg: { light: "oklch(0.5 0.12 300)", dark: "oklch(0.8 0.1 300)" },
+    soft: { light: "oklch(0.95 0.03 300)", dark: "oklch(0.3 0.06 300)" },
+  },
   boat: {
     fg: { light: "oklch(0.48 0.13 135)", dark: "oklch(0.87 0.19 140)" },
     soft: { light: "oklch(0.95 0.04 135)", dark: "oklch(0.3 0.07 140)" },
@@ -69,19 +74,21 @@ export const semantic = {
 } satisfies Record<string, SemanticColor>;
 
 /**
- * 3D の印の色：区画の面と枠、航跡、選択の印。凡例の色見本もこれを使う（3D を説明する見本なので）。
- * 光が当たる面に塗るので、画面の文字の色（semantic の fg）より明るい。
- * CSS には --danger-mark のように出る。今はライトとダークで同じ値（ダーク用の調整は別の PR）
+ * 3D の印の色：区画の面と枠、航跡、選択の印、必要水深との差の地形の色。凡例の色見本もこれを使う（3D を説明する見本なので）。
+ * 光が当たる面に塗るので、画面の文字の色（semantic の fg）より明るい。CSS には --danger-mark のように出る。
+ * ダークは暗い背景で光るように明るく、ライトは明るい背景（scene.bg）に対して 3:1 以上になるよう暗くする（contrast.test.ts で確かめる）
  */
 export const mark = {
-  danger: { light: "#e0577e", dark: "#e0577e" },
-  caution: { light: "#e8973a", dark: "#e8973a" },
-  /** 問題なし・漁場の区画 */
-  ok: { light: "#a7b4bc", dark: "#a7b4bc" },
+  danger: { light: "#e04872", dark: "#e0577e" },
+  caution: { light: "#c26900", dark: "#e8973a" },
+  /** 問題なしの区画。判定の邪魔をしないよう、ほぼ無彩色 */
+  ok: { light: "#718391", dark: "#a7b4bc" },
+  /** 漁場の区画（必要水深の判定をしない）。業務の色（赤・橙・青・緑）と重ならない紫にして、問題なしと見分ける */
+  fishing: { light: "#8d73bb", dark: "#b59be6" },
   /** 必要水深に対して余裕あり（地形の色分け） */
-  safe: { light: "#7fb3cf", dark: "#7fb3cf" },
-  boat: { light: "#7cc35a", dark: "#7cc35a" },
-  selected: { light: "#37c2e3", dark: "#37c2e3" },
+  safe: { light: "#4b86a8", dark: "#7fb3cf" },
+  boat: { light: "#528e25", dark: "#7cc35a" },
+  selected: { light: "#008aaf", dark: "#37c2e3" },
 } satisfies Record<string, ThemePair>;
 
 /** 水深の色。浅い→深いの順の段階と、陸。テーマで変えない */

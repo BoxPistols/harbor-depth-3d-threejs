@@ -10,7 +10,7 @@ Storybook はその置き場所であり、確認の場所でもある。
 | 層 | 今どこにあるか | 困りごと |
 |---|---|---|
 | 色のトークン（画面） | `src/design/tokens.ts`（唯一の定義）から生成した `src/design/tokens.css` | 解消済み（手順2の前半）。ダークの値の重複は生成で出すだけになった |
-| 色（3D） | `src/design/tokens.ts` の `mark`（印）・`depth`（水深）・`scene`（背景・霧・光・線）。`src/design/three.ts` の `threeColor()` で `THREE.Color` にする | 解消済み（手順2）。凡例の色見本も `var(--*-mark)` で同じ値を使う。16進の直書きは単体テストで止める。3D の印はまだライトとダークで同じ値 |
+| 色（3D） | `src/design/tokens.ts` の `mark`（印）・`depth`（水深）・`scene`（背景・霧・光・線）。`src/design/three.ts` の `threeColor()` で `THREE.Color` にする | 解消済み（手順2）。凡例の色見本も `var(--*-mark)` で同じ値を使う。16進の直書きは単体テストで止める。3D の印もライトとダークで値を分け、コントラストを単体テストで確かめる |
 | 部品（画面） | `.btn`・`.seg`・`.toggle`・`.chip`・`.badge` などの CSS クラスと、`OpsPage.tsx` 内の `Kpi`・`ZoneDetail` など | ページの中にあり、単体で見たり試したりできない |
 | 部品（3D） | `SeabedScene` が地形・水面・区画・航跡・名札・断面線をまとめて持つ | 1つの部品だけを条件を変えて見る場所がない |
 
@@ -53,7 +53,7 @@ React からは `useSeabedScene` の境界を保ったまま組み合わせる�
 ## 3. 進め方
 
 1. **土台（このPR）**：Storybook を入れる。Foundations（色・水深の段階・アイコン、画面と3Dの色の並べ比べ）、2D 部品（RecordEditor・ProfileChart・HelpTip・Welcome・HelpDrawer・Tour）、3D（SeabedScene を Controls で操作）のストーリーを置く
-2. **トークンの一本化**（済み。値を変えたら `UPDATE_TOKENS=1 npm test` で `tokens.css` を作り直す）：`src/design/tokens.ts` を唯一の定義にし、意味ごとに文字（`fg`）・淡い地（`soft`）・3D の印（`mark`）の役割を持たせた。画面は生成した `tokens.css`、3D は `threeColor()` で同じ値を使う。次は値の見直し（3D の印のダーク用の値、「問題なし」と「漁場」の色分け、コントラストのテスト）
+2. **トークンの一本化**（済み。値を変えたら `UPDATE_TOKENS=1 npm test` で `tokens.css` を作り直す）：`src/design/tokens.ts` を唯一の定義にし、意味ごとに文字（`fg`）・淡い地（`soft`）・3D の印（`mark`）の役割を持たせた。画面は生成した `tokens.css`、3D は `threeColor()` / `themeColor()` で同じ値を使う。3D の印（`mark`）はライトとダークで値を分け、テーマを切り替えると区画・航跡・必要水深との差の地形を塗り直す。「漁場」は「問題なし」と分けて紫（`mark.fishing`・`semantic.fishing`）にした。読めるかどうかは `src/design/contrast.test.ts` で確かめる（文字 4.5:1、凡例の色見本・3D の印・フォーカスの枠 3:1。ライトの 3D の印は明るい背景に対して 3:1 になるよう濃くした）
 3. **部品の切り出し**：`OpsPage.tsx` 内の `Kpi`・`ZoneDetail`・`BoatDetail`・`Overview` と、`.btn`・`.seg` などを React 部品にする
 4. **3D 部品の分割**：`SeabedScene` から ZoneOverlay・BoatTrack・SectionLine を分け、それぞれのストーリーを作る
 5. **見た目の回帰テスト**：ストーリーの撮影を CI に入れる

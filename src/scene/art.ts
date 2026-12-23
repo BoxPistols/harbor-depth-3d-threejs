@@ -14,8 +14,6 @@ export const SWATH_HALF_ANGLE = 60;
 export const SURVEY_SPACING = 0.2;
 /** 点で描く格子の細かさ。業務の地形（256）より粗くして、点の並びが見えるようにする */
 const POINT_N = 160;
-const ACCENT = mark.selected.light;
-const BOAT = mark.boat.light;
 
 /** 水深d（m）の海底に音波が届く幅の半分（3Dの単位） */
 export function halfSwath(d: number): number {
@@ -113,13 +111,13 @@ export class ArtLayer {
   private coast = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }));
   /** 航跡の曲線（長時間露光で、船がいまどこにいるかを求める） */
   private curves: THREE.CatmullRomCurve3[] = [];
-  private boat: THREE.Mesh;
+  private boat: THREE.Mesh<THREE.ConeGeometry, THREE.MeshBasicMaterial>;
   private exposure = new THREE.Group();
   private exposureMats: THREE.ShaderMaterial[] = [];
   private lines = surveyLines();
   private mode: ArtMode = "none";
   /** 点の作り直しの判断に使う（強調の倍率・水深が変わったら作り直す） */
-  private builtFor: { depth: Float32Array; exag: number } | null = null;
+  private builtFor: { depth: Float32Array; exag: number; dark: boolean } | null = null;
 
   constructor(private pixelRatio: number) {
     this.points = new THREE.Points(new THREE.BufferGeometry(), revealMaterial(true, false, 40));
@@ -127,14 +125,14 @@ export class ArtLayer {
     const fanGeo = new THREE.BufferGeometry();
     fanGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
     this.fan = new THREE.Mesh(fanGeo, new THREE.MeshBasicMaterial({
-      color: ACCENT, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      color: themeColor(mark.selected, false), transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     }));
     this.fan.frustumCulled = false;
     const edgeGeo = new THREE.BufferGeometry();
     edgeGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
-    this.fanEdge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: ACCENT, transparent: true, opacity: 0.9, depthWrite: false }));
+    this.fanEdge = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: themeColor(mark.selected, false), transparent: true, opacity: 0.9, depthWrite: false }));
     this.fanEdge.frustumCulled = false;
-    this.boat = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.32, 16), new THREE.MeshBasicMaterial({ color: ACCENT }));
+    this.boat = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.32, 16), new THREE.MeshBasicMaterial({ color: themeColor(mark.selected, false) }));
     this.coast.frustumCulled = false;
     this.group.add(this.points, this.coast, this.exposure, this.fan, this.fanEdge, this.boat);
     this.group.visible = false;
@@ -149,13 +147,18 @@ export class ArtLayer {
   setMode(mode: ArtMode, depth: Float32Array, n: number, exag: number, boats: Boat[], dark: boolean) {
     this.mode = mode;
     themeColor(scene.artCoast, dark, this.coast.material.color);
+    for (const m of [this.fan.material, this.fanEdge.material, this.boat.material]) themeColor(mark.selected, dark, m.color);
     this.group.visible = mode !== "none";
     if (mode === "none") return;
     if (!this.builtFor || this.builtFor.depth !== depth || this.builtFor.exag !== exag) {
       this.buildPoints(depth, n, exag);
-      this.buildExposure(depth, n, boats);
+      this.buildExposure(depth, n, boats, dark);
       this.buildCoast(depth, n);
-      this.builtFor = { depth, exag };
+      this.builtFor = { depth, exag, dark };
+    } else if (this.builtFor.dark !== dark) {
+      // 航跡の色は頂点に焼き込むので、テーマが変わったら作り直す
+      this.buildExposure(depth, n, boats, dark);
+      this.builtFor.dark = dark;
     }
     const blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending;
     for (const m of [this.points.material, ...this.exposureMats]) { m.blending = blending; m.uniforms.uLift.value = dark ? 0.15 : 0; m.needsUpdate = true; }
@@ -236,7 +239,10 @@ export class ArtLayer {
         rev.push(revealAt(x, z, d, this.lines));
       }
     }
-    const g = this.points.geometry;
+    // 形を丸ごと作り直す。setAttribute で属性を差し替えるだけだと、古い属性の GPU のバッファが解放されない
+    const g = new THREE.BufferGeometry();
+    this.points.geometry.dispose();
+    this.points.geometry = g;
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute("aReveal", new THREE.Float32BufferAttribute(rev, 1));
@@ -262,14 +268,17 @@ export class ArtLayer {
         }
       }
     }
-    this.coast.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    const g = new THREE.BufferGeometry(); // buildPoints と同じく、古い形は解放して作り直す
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    this.coast.geometry.dispose();
+    this.coast.geometry = g;
   }
 
-  private buildExposure(depth: Float32Array, n: number, boats: Boat[]) {
+  private buildExposure(depth: Float32Array, n: number, boats: Boat[], dark: boolean) {
     this.exposure.traverse((o) => { if (o !== this.exposure) (o as THREE.Mesh).geometry?.dispose(); });
     this.exposure.clear();
     this.exposureMats.forEach((m) => m.dispose());
-    const boat = new THREE.Color(BOAT);
+    const boat = themeColor(mark.boat, dark);
     const track = revealMaterial(false, true, 30);
     const rings = revealMaterial(false, true, 12);
     rings.uniforms.uBase.value = 0.8;

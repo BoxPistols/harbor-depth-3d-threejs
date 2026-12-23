@@ -26,16 +26,19 @@
   --caution-soft: oklch(0.95 0.04 70);
   --ok: oklch(0.48 0.025 240);
   --ok-soft: oklch(0.94 0.008 230);
+  --fishing: oklch(0.5 0.12 300);
+  --fishing-soft: oklch(0.95 0.03 300);
   --boat: oklch(0.48 0.13 135);
   --boat-soft: oklch(0.95 0.04 135);
   --done: oklch(0.48 0.1 160);
   --done-soft: oklch(0.95 0.03 160);
-  --danger-mark: #e0577e;
-  --caution-mark: #e8973a;
-  --ok-mark: #a7b4bc;
-  --safe-mark: #7fb3cf;
-  --boat-mark: #7cc35a;
-  --selected-mark: #37c2e3;
+  --danger-mark: #e04872;
+  --caution-mark: #c26900;
+  --ok-mark: #718391;
+  --fishing-mark: #8d73bb;
+  --safe-mark: #4b86a8;
+  --boat-mark: #528e25;
+  --selected-mark: #008aaf;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -66,6 +69,8 @@
     --caution-soft: oklch(0.31 0.06 85);
     --ok: oklch(0.78 0.03 220);
     --ok-soft: oklch(0.26 0.025 235);
+    --fishing: oklch(0.8 0.1 300);
+    --fishing-soft: oklch(0.3 0.06 300);
     --boat: oklch(0.87 0.19 140);
     --boat-soft: oklch(0.3 0.07 140);
     --done: oklch(0.84 0.13 165);
@@ -73,6 +78,7 @@
     --danger-mark: #e0577e;
     --caution-mark: #e8973a;
     --ok-mark: #a7b4bc;
+    --fishing-mark: #b59be6;
     --safe-mark: #7fb3cf;
     --boat-mark: #7cc35a;
     --selected-mark: #37c2e3;
@@ -106,6 +112,8 @@
   --caution-soft: oklch(0.31 0.06 85);
   --ok: oklch(0.78 0.03 220);
   --ok-soft: oklch(0.26 0.025 235);
+  --fishing: oklch(0.8 0.1 300);
+  --fishing-soft: oklch(0.3 0.06 300);
   --boat: oklch(0.87 0.19 140);
   --boat-soft: oklch(0.3 0.07 140);
   --done: oklch(0.84 0.13 165);
@@ -113,6 +121,7 @@
   --danger-mark: #e0577e;
   --caution-mark: #e8973a;
   --ok-mark: #a7b4bc;
+  --fishing-mark: #b59be6;
   --safe-mark: #7fb3cf;
   --boat-mark: #7cc35a;
   --selected-mark: #37c2e3;

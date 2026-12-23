@@ -6,19 +6,13 @@ import { CSS2DObject } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { SIZE, depthAt, heightOf } from "./depth";
 import type { Zone, ZoneStatus } from "../domain/zones";
 import type { Boat } from "../domain/boats";
-import { mark } from "../design/tokens";
+import { mark, type ThemePair } from "../design/tokens";
+import { themeColor } from "../design/three";
 
 export interface ZoneView { zone: Zone; status: ZoneStatus }
 
-/**
- * 状態ごとの色（sRGB の16進）。値は src/design/tokens.ts の mark（3D の印の色）。
- * 3D の印は今ライトとダークで同じ値なので、ライトの値を使う
- */
-export const STATUS_COLOR: Record<ZoneStatus, string> = {
-  danger: mark.danger.light, caution: mark.caution.light, ok: mark.ok.light, fishing: mark.ok.light,
-};
-const SELECTED = mark.selected.light;
-const BOAT = mark.boat.light;
+/** 状態ごとの色。値は src/design/tokens.ts の mark（3D の印の色）で、テーマごとに違う */
+export const STATUS_MARK = { danger: mark.danger, caution: mark.caution, ok: mark.ok, fishing: mark.fishing } satisfies Record<ZoneStatus, ThemePair>;
 /** 航跡を何区間に分けて描くか。再生はこの区間の単位で伸びる */
 const TRACK_SEGMENTS = 120;
 const SHORT: Record<ZoneStatus, string> = { danger: "下回る", caution: "注意", ok: "問題なし", fishing: "漁場" };
@@ -31,6 +25,14 @@ export class Overlays {
   private labels: CSS2DObject[] = [];
   private tracks: { curve: THREE.CatmullRomCurve3; line: THREE.Line; ghost: THREE.Line; head: THREE.Mesh; ping: THREE.Mesh }[] = [];
   private progress = 1;
+  /** 今のテーマ。色はこれで選ぶ。変えるときは setDark() を使う */
+  private dark = false;
+  /** 材質に色の組を覚えさせ、今のテーマの色を塗る。テーマが変わったら setDark() がこの組で塗り直す */
+  private tint<M extends THREE.MeshBasicMaterial | THREE.LineBasicMaterial>(m: M, pair: ThemePair): M {
+    m.userData.pair = pair;
+    themeColor(pair, this.dark, m.color);
+    return m;
+  }
 
   constructor(private getDepth: () => { depth: Float32Array; n: number; exag: number }) {}
 
@@ -42,7 +44,7 @@ export class Overlays {
   }
 
   /** 区画の面：細かい格子を地形の高さに沿わせる。透明にして、下の地形の色を残す */
-  private zoneFill(z: Zone, color: string, opacity: number) {
+  private zoneFill(z: Zone, color: ThemePair, opacity: number) {
     const k = 24, pos: number[] = [], idx: number[] = [];
     for (let j = 0; j <= k; j++) {
       for (let i = 0; i <= k; i++) {
@@ -58,13 +60,13 @@ export class Overlays {
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setIndex(idx);
     // depthWriteを切ると、重なった透明な面どうしで描く順の問題が出にくい
-    const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
+    const m = this.tint(new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }), color);
     const mesh = new THREE.Mesh(g, m);
     mesh.renderOrder = 1;
     return mesh;
   }
 
-  private zoneOutline(z: Zone, color: string) {
+  private zoneOutline(z: Zone, color: ThemePair) {
     const pts: THREE.Vector3[] = [];
     const corners: [number, number][] = [[z.x0, z.z0], [z.x1, z.z0], [z.x1, z.z1], [z.x0, z.z1], [z.x0, z.z0]];
     for (let c = 0; c < 4; c++) {
@@ -75,7 +77,7 @@ export class Overlays {
       }
     }
     pts.push(pts[0].clone());
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color }));
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), this.tint(new THREE.LineBasicMaterial(), color));
     line.renderOrder = 2;
     return line;
   }
@@ -104,20 +106,20 @@ export class Overlays {
     const curve = new THREE.CatmullRomCurve3(pts);
     const opacity = selected || !anySelected ? 1 : 0.3;
     const geo = new THREE.BufferGeometry().setFromPoints(curve.getSpacedPoints(TRACK_SEGMENTS));
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: BOAT, transparent: true, opacity }));
+    const line = new THREE.Line(geo, this.tint(new THREE.LineBasicMaterial({ transparent: true, opacity }), mark.boat));
     line.renderOrder = 3;
     // 再生中だけ出す、これから通る道筋（薄い線）
-    const ghost = new THREE.Line(geo.clone(), new THREE.LineBasicMaterial({ color: BOAT, transparent: true, opacity: opacity * 0.25 }));
+    const ghost = new THREE.Line(geo.clone(), this.tint(new THREE.LineBasicMaterial({ transparent: true, opacity: opacity * 0.25 }), mark.boat));
     ghost.renderOrder = 3;
     const head = new THREE.Mesh(
       new THREE.ConeGeometry(0.06, 0.18, 12),
-      new THREE.MeshBasicMaterial({ color: selected ? SELECTED : BOAT }),
+      this.tint(new THREE.MeshBasicMaterial(), selected ? mark.selected : mark.boat),
     );
     head.rotation.order = "YXZ";
     // 魚群探知機の音の輪。再生中に船の下で広がる
     const ping = new THREE.Mesh(
       new THREE.RingGeometry(0.85, 1, 40).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: BOAT, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+      this.tint(new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }), mark.boat),
     );
     ping.renderOrder = 3;
     const g = new THREE.Group();
@@ -161,13 +163,26 @@ export class Overlays {
     if (!visible) return;
     for (const v of views) {
       const sel = v.zone.id === selectedZone;
-      const color = sel ? SELECTED : STATUS_COLOR[v.status];
+      const color = sel ? mark.selected : STATUS_MARK[v.status];
       const base = v.status === "ok" || v.status === "fishing" ? 0.1 : 0.22;
       // 選んだ区画は枠と名札で示し、面は薄くして下の色（判定）を隠さない
       this.group.add(this.zoneFill(v.zone, color, sel ? 0.12 : base), this.zoneOutline(v.zone, color), this.label(v, sel));
     }
     for (const b of boats) this.group.add(this.boatTrack(b, b.id === selectedBoat, !!selectedBoat));
     this.setProgress(this.progress); // 描き直しても、再生の位置は保つ
+  }
+
+  /**
+   * テーマを変える。形も名札も作り直さず、材質の色だけを塗り直す
+   * （名札を作り直すと、キーボードで名札に置いたフォーカスが外れるため）
+   */
+  setDark(dark: boolean) {
+    if (dark === this.dark) return;
+    this.dark = dark;
+    this.group.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+      if (m?.userData?.pair) themeColor(m.userData.pair as ThemePair, dark, m.color);
+    });
   }
 
   clear() {
