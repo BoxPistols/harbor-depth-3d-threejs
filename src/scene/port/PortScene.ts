@@ -2,7 +2,7 @@
 // React からは「作る・値を渡す（update）・捨てる（dispose）」と、区画・断面・航跡・視点の指示だけを呼ぶ
 import * as THREE from "three";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
-import { depth as DEPTH, mark, scene as SCENE } from "../../design/tokens";
+import { depth as DEPTH, mapStyle, mark, scene as SCENE } from "../../design/tokens";
 import { themeColor, threeColor } from "../../design/three";
 import { heightAt, sampleAt, sampleProfile, type ProfilePoint, type Sample, type SeaField } from "../../site/field";
 import { loadDrawing, type SiteData } from "../../site/load";
@@ -10,12 +10,17 @@ import { cellsIn, edgeDistance, inside } from "../../site/polygon";
 import type { Pt } from "../../site/types";
 import type { Lens } from "../../site/views";
 import { createEngine, detectTier, tierFrom, type Engine } from "../engine";
-import { TONE_GLSL } from "../engine/tone";
+import { patch } from "../engine/patch";
+import { TONE_GLSL, paintFor } from "../engine/tone";
 import type { Tier, Weather } from "../engine/types";
+import { AROUND_RECT, CORE_RECT, createBasemap, keepMapColors, loadMap, type Basemap, type MapData, type MapLabel } from "./basemap";
+import { createBlocks } from "./blocks";
+import { createBoats } from "./boats";
 import { createBuildings, type Buildings } from "./buildings";
 import { CameraRig, type Insets, type View } from "./camera";
 import { createLand, decodeLand, type Land } from "./land";
 import { loadPhoto } from "./files";
+import { createNumbers, soundingsIn, type DepthNumbers } from "./numbers";
 import { ORDER, PortOverlays, type PlaceView, type TrackView, type ZoneView } from "./overlays";
 import { createSeabed, MODE, type Seabed, type SeabedColor } from "./seabed";
 import { createStructures } from "./structures";
@@ -38,6 +43,10 @@ export interface PortOptions {
   zones: boolean;
   tracks: boolean;
   places: boolean;
+  /** 陸の下地。空中写真か、地図か */
+  base: "photo" | "map";
+  /** 水深の数字を海面に並べる */
+  soundings: boolean;
 }
 
 /** 航跡の再生の状態。t は航海の距離の割合（0〜1） */
@@ -47,7 +56,7 @@ export interface PickResult { x: number; z: number; sample: Sample }
 /** 航跡を最初から最後まで再生する秒数 */
 const TRACK_SECONDS = 26;
 /** 昼は、写真に写っている影と同じ向きの太陽。夕方は、暗いテーマで使う */
-const DAY: Weather = { sun: 50, azimuth: 142, cover: 0.3, haze: 0.32, wind: 5.5 };
+const DAY: Weather = { sun: 50, azimuth: 142, cover: 0.28, haze: 0.2, wind: 5.5 };
 const DUSK: Weather = { sun: 6, azimuth: 248, cover: 0.42, haze: 0.42, wind: 4 };
 /** 段ごとの、海底の網の目の大きさ（m） */
 const SPACING: Record<Tier, number> = { high: 2.5, medium: 4, low: 8 };
@@ -59,6 +68,11 @@ const texture = (data: Uint8Array, cols: number, rows: number, format: THREE.Pix
   t.needsUpdate = true;
   return t;
 };
+
+/** 3Dに浮かべる地名。道や橋の名前は、地図を出したときに地図の側で見せる */
+const PLACES: Partial<Record<MapLabel["kind"], PlaceView["kind"]>> = { sea: "sea", river: "sea", facility: "port", place: "land", park: "land" };
+const placesOf = (labels: MapLabel[]): PlaceView[] => labels.filter((l) => PLACES[l.kind] && l.rank <= 2 && (l.kind === "sea" || Math.hypot(l.x, l.z) < 2700))
+  .sort((a, b) => a.rank - b.rank).map((l) => ({ name: l.name, x: l.x, z: l.z, kind: PLACES[l.kind]!, y: l.kind === "facility" ? 14 : 3 }));
 
 /** なめらかに目標へ近づける値 */
 interface Eased { mode: number; exag: number; years: number; clarity: number; contours: number }
@@ -91,6 +105,13 @@ export class PortScene {
   private buildings: Buildings | null = null;
   /** 陸に貼る画像。0 で写真、1 で地図 */
   private mapOn = { value: 0 };
+  private photo: THREE.Texture | null = null;
+  /** 地図のデータ。地名と、地図の下地に使う。1度だけ読む */
+  private mapData: Promise<MapData> | null = null;
+  private basemap: Basemap | null = null;
+  private numbers: DepthNumbers | null = null;
+  /** 写真にしか合わない部品（船・車）。地図のときは隠す */
+  private photoOnly: THREE.Object3D[] = [];
   private parts: ScenePart[] = [];
   private textures: THREE.Texture[] = [];
   private timer = new THREE.Timer();
@@ -135,6 +156,7 @@ export class PortScene {
     this.rig = new CameraRig(canvas, home);
     this.overlays = new PortOverlays((x, z) => heightAt(field, x, z, this.goal.years));
     this.overlays.setDark(opts.dark);
+    this.overlays.setVisible({ zones: opts.zones, tracks: opts.tracks, places: opts.places });
     this.goal = { mode: MODE[opts.color], exag: opts.exag, years: opts.years, clarity: opts.color === "real" ? 0 : 1, contours: opts.contours ? 1 : 0 };
     this.eased = { ...this.goal };
 
@@ -179,7 +201,9 @@ export class PortScene {
       ]);
       if (this.disposed) { photo.dispose(); return; }
       this.textures.push(photo);
+      this.photo = photo;
       this.land = createLand(decodeLand(drawing.land, data.meta.land), drawing.walls, data.meta.walls.count, photo);
+      keepMapColors(this.land.materials[0] as THREE.MeshStandardMaterial, this.mapOn);
       this.adopt(this.land.object);
       const bed = this.bed = createSeabed({ meta: data.meta.depth, height: data.height, kind: data.kind }, SPACING[tier], tier !== "low", TONE_GLSL);
       this.engine.air(bed.material);
@@ -192,6 +216,7 @@ export class PortScene {
       this.applyStyle();
       this.applyZones();
       this.applyEased();
+      this.applySoundings();
       this.engine.refreshShadow();
       this.dirty = true;
       this.ready = true;
@@ -208,9 +233,19 @@ export class PortScene {
     const { tier } = this, { base } = this.data;
     const parts: [name: string, load: () => Promise<ScenePart>][] = [
       ["周りの街と山", async () => this.around = await createSurroundings(base, tier, { mapOn: this.mapOn })],
-      ["建物", async () => this.buildings = await createBuildings(base, tier, { photo })],
-      ["木", () => createTrees(base, tier)],
+      ["建物", async () => this.plain(this.buildings = await createBuildings(base, tier, { photo }), "0.62")],
+      ["木", async () => this.plain(await createTrees(base, tier), "0.36, 0.46, 0.33")],
+      ["消波ブロック", async () => this.plain(await createBlocks(base, tier), "0.55")],
+      ["船と車", async () => {
+        const fleet = await createBoats(base, tier);
+        if (this.disposed) return fleet;
+        this.overlays.setBoatModel(fleet.single);
+        this.photoOnly.push(fleet.object);
+        return fleet;
+      }],
     ];
+    // 地名は、読めなくても仕事に差し支えないので、知らせは出さない
+    void this.loadMapData().then((m) => { if (!this.disposed) this.setPlaces(placesOf(m.labels)); }, (e) => { if (!this.disposed) console.warn("地名を読み込めませんでした", e); });
     const lost: string[] = [];
     await Promise.all(parts.map(async ([name, load]) => {
       try {
@@ -226,8 +261,72 @@ export class PortScene {
       }
     }));
     if (this.disposed) return;
+    void this.applyBase();
     if (lost.length) this.onNotice(`${lost.join("・")}を読み込めませんでした。水深と区画はそのまま使えます。`);
     this.onFurnished();
+  }
+  /** 地図の下地のときに、写真の色の代わりに単色で見せる */
+  private plain<P extends ScenePart>(part: P, color: string): P {
+    const seen = new Set<THREE.Material>();
+    part.object.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (!m || seen.has(m)) return;
+      seen.add(m);
+      patch(m, `plain ${color}`, (s) => {
+        s.uniforms.uPlain = this.mapOn;
+        s.fragmentShader = s.fragmentShader.replace("void main() {", "uniform float uPlain;\nvoid main() {")
+          .replace("#include <roughnessmap_fragment>", `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${color}), uPlain);\n#include <roughnessmap_fragment>`);
+      });
+    });
+    return part;
+  }
+  private loadMapData() {
+    if (!this.mapData) {
+      this.mapData = loadMap(this.data.base, this.abort.signal);
+      this.mapData.catch(() => { this.mapData = null; }); // 次に選んだときに、もう一度読む
+    }
+    return this.mapData;
+  }
+  /** 陸の下地を、写真か地図にする */
+  private async applyBase() {
+    if (this.opts.base === "map" && !this.basemap) {
+      let map: MapData;
+      try {
+        map = await this.loadMapData();
+      } catch (e) {
+        if (!this.disposed) this.onNotice(e instanceof Error ? e.message : "地図を読み込めませんでした。");
+        return;
+      }
+      if (this.disposed) return;
+      this.basemap ??= createBasemap(map, this.tier, this.opts.dark ? "dark" : "light", { labels: false });
+    }
+    // 待っている間に選び直されていることがあるので、いまの選択で決める
+    const { photo, land, basemap } = this, theme = this.opts.dark ? "dark" : "light", on = this.opts.base === "map" && !!basemap;
+    if (!land || !photo) return;
+    if (on) basemap!.setTheme(theme);
+    land.setMap(on ? basemap!.core : photo, !on);
+    this.around?.setMap(on ? basemap!.around : null, AROUND_RECT);
+    this.around?.setFar(threeColor(mapStyle.ground[theme]));
+    for (const o of this.photoOnly) o.visible = !on;
+    this.mapOn.value = on ? 1 : 0;
+    this.labels?.domElement.classList.toggle("on-map", on && theme === "light");
+    this.engine.refreshShadow();
+    this.dirty = true;
+  }
+
+  /** 水深の数字。必要水深より浅い点は、目立つ色にする */
+  private applySoundings() {
+    const { soundings, dark, years } = this.opts;
+    if (!this.bed) return;
+    if (this.numbers) this.numbers.object.visible = soundings;
+    if (!soundings) return;
+    const theme = dark ? "dark" : "light", paint = (c: string) => paintFor(threeColor(c));
+    const colors = { ink: paint(mapStyle.sounding[theme]), halo: paint(mapStyle.soundingHalo[theme]), alert: paint(mapStyle.soundingShallow[theme]) };
+    const points = soundingsIn(CORE_RECT, (x, z) => { const s = sampleAt(this.field, x, z, years); return s.kind === "measured" ? s.depth : null; })
+      .map((p) => ({ ...p, alert: p.depth < (this.zoneAt(p.x, p.z)?.need ?? 0) }));
+    if (this.numbers) { this.numbers.set(points); this.numbers.setColors(colors); }
+    else { this.numbers = createNumbers(points, colors); this.scene.add(this.numbers.object); }
+    this.dirty = true;
   }
   private applyLamps() { this.buildings?.setLamps(this.opts.dark ? 1 : 0); this.dirty = true; }
 
@@ -252,6 +351,8 @@ export class PortScene {
     if (next.dark !== prev.dark) { this.applyWeather(); this.applyStyle(); this.applyLamps(); this.overlays.setDark(next.dark); }
     if (next.color !== prev.color || next.years !== prev.years) this.applyZoneViews();
     this.overlays.setVisible({ zones: next.zones, tracks: next.tracks, places: next.places });
+    if (next.base !== prev.base || (next.base === "map" && next.dark !== prev.dark)) void this.applyBase();
+    if (next.soundings !== prev.soundings || (next.soundings && (next.dark !== prev.dark || next.years !== prev.years))) this.applySoundings();
     this.dirty = true;
   }
 
@@ -286,6 +387,7 @@ export class PortScene {
     this.selectedZone = selected;
     if (this.bed) { if (same) this.applyNeeds(); else this.applyZones(); }
     this.applyZoneViews();
+    this.applySoundings();
     this.dirty = true;
   }
   private applyZoneViews() { this.overlays.setZones(this.zoneViews, this.selectedZone, this.opts.color === "real"); }
@@ -524,6 +626,8 @@ export class PortScene {
     this.labels?.domElement.remove();
     this.land?.dispose();
     this.bed?.dispose();
+    this.numbers?.dispose();
+    this.basemap?.dispose();
     for (const p of this.parts) p.dispose();
     for (const t of this.textures) t.dispose();
     this.engine.dispose();

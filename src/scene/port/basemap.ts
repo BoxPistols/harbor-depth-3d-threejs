@@ -497,7 +497,7 @@ if (uMapOn > 0.) {
   float open = whole > 1e-5 ? clamp(dot(reflectedLight.directDiffuse, vec3(1.)) / whole, 0., 1.) : 0.;
   shade = clamp(.6 + .4 * lit * open / flatLit, .55, 1.06);
 #endif
-  outgoingLight = mix(outgoingLight, toneInverse(min(diffuseColor.rgb * shade, vec3(.9))), uMapOn);
+  outgoingLight = mix(outgoingLight, toneInverse(min(diffuseColor.rgb * shade * .78, vec3(.9))), uMapOn);
 }
 #include <opaque_fragment>`);
 });

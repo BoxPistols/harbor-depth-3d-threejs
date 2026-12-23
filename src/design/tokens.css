@@ -19,6 +19,8 @@
   --veil-strong: oklch(0.3 0.03 238 / 0.12);
   --on-view: oklch(0.995 0 0);
   --view-shade: oklch(0.24 0.035 235 / 0.8);
+  --on-map: oklch(0.27 0.03 240);
+  --map-halo: oklch(0.99 0.005 90 / 0.92);
   --scrim: oklch(0.2 0.02 238 / 0.42);
   --focus: oklch(0.5 0.15 240);
   --dive-entry: oklch(0.5 0.11 175);
@@ -72,6 +74,8 @@
     --veil-strong: oklch(0.95 0.02 225 / 0.15);
     --on-view: oklch(0.97 0.012 90);
     --view-shade: oklch(0.14 0.02 240 / 0.85);
+    --on-map: oklch(0.97 0.012 90);
+    --map-halo: oklch(0.14 0.02 240 / 0.85);
     --scrim: oklch(0.1 0.012 240 / 0.6);
     --focus: oklch(0.86 0.1 215);
     --dive-entry: oklch(0.84 0.13 170);
@@ -125,6 +129,8 @@
   --veil-strong: oklch(0.95 0.02 225 / 0.15);
   --on-view: oklch(0.97 0.012 90);
   --view-shade: oklch(0.14 0.02 240 / 0.85);
+  --on-map: oklch(0.97 0.012 90);
+  --map-halo: oklch(0.14 0.02 240 / 0.85);
   --scrim: oklch(0.1 0.012 240 / 0.6);
   --focus: oklch(0.86 0.1 215);
   --dive-entry: oklch(0.84 0.13 170);

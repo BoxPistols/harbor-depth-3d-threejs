@@ -33,7 +33,7 @@ export interface SiteMeta {
   sea: GridMeta;
   /** 周り 8km の海面の場。uint8×2：岸までの距離・外海への開き */
   seaFar: GridMeta;
-  /** 陸の面。頂点（int16×3：x と z は 5cm 単位、y は cm）と三角形（uint32） */
+  /** 陸の面。頂点（int16。x・y・z の順の列ごとの差分。x と z は 5cm、y は 1cm 単位）と、三角形の番号（int32。差分） */
   land: { file: string; vertices: number; triangles: number };
   /** 岸壁・防波堤の縦の面。int16×6 の並び（x0, z0, y0, x1, z1, y1） */
   walls: { file: string; count: number };

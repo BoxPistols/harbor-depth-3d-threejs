@@ -150,6 +150,10 @@
 .zlabel.is-dot span { display: none; }
 .plabel { font-size: 12px; font-weight: 600; color: var(--on-view); text-shadow: 0 0 3px var(--view-shade), 0 1px 4px var(--view-shade), 0 0 10px var(--view-shade); white-space: nowrap; }
 .plabel.p-sea { font-size: 15px; font-weight: 500; letter-spacing: 0.6em; margin-right: -0.6em; opacity: 0.9; }
+.plabel.p-port { font-size: 12.5px; font-weight: 700; }
+/* 明るい地図の上では、暗い字に明るい縁 */
+.on-map .plabel { color: var(--on-map); text-shadow: 0 0 2px var(--map-halo), 0 0 3px var(--map-halo), 0 0 6px var(--map-halo); }
+.plabel.is-dot { visibility: hidden; }
 .slabel { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--fg); color: var(--surface); font-size: 12px; font-weight: 700; line-height: 1; }
 
 /* 読み込みの間の幕 */

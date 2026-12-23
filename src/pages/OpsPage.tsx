@@ -109,6 +109,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const options: PortOptions = {
     dark: on?.dusk ?? theme.dark, color: on ? on.look : look, years: year, exag: layers.exag, contours: layers.contours,
     zones: on ? on.zones : layers.zones, tracks: on ? on.tracks : layers.tracks, places: on ? on.places : layers.places,
+    base: on ? "photo" : layers.base, soundings: on ? false : layers.soundings,
   };
   const cuttingRef = useRef(cutting);
   cuttingRef.current = cutting;

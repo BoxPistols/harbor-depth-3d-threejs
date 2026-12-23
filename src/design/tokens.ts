@@ -40,6 +40,9 @@ export const base = {
   /** 3D の上に板を敷かずに置く地名と、その縁取り */
   "on-view": { light: "oklch(0.995 0 0)", dark: "oklch(0.97 0.012 90)" },
   "view-shade": { light: "oklch(0.24 0.035 235 / 0.8)", dark: "oklch(0.14 0.02 240 / 0.85)" },
+  /** 明るい地図の上に置く地名と、その縁 */
+  "on-map": { light: "oklch(0.27 0.03 240)", dark: "oklch(0.97 0.012 90)" },
+  "map-halo": { light: "oklch(0.99 0.005 90 / 0.92)", dark: "oklch(0.14 0.02 240 / 0.85)" },
   /** ダイアログや案内の後ろを暗くする幕 */
   scrim: { light: "oklch(0.2 0.02 238 / 0.42)", dark: "oklch(0.1 0.012 240 / 0.6)" },
   focus: { light: "oklch(0.5 0.15 240)", dark: "oklch(0.86 0.1 215)" },
