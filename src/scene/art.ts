@@ -239,7 +239,10 @@ export class ArtLayer {
         rev.push(revealAt(x, z, d, this.lines));
       }
     }
-    const g = this.points.geometry;
+    // 形を丸ごと作り直す。setAttribute で属性を差し替えるだけだと、古い属性の GPU のバッファが解放されない
+    const g = new THREE.BufferGeometry();
+    this.points.geometry.dispose();
+    this.points.geometry = g;
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute("aReveal", new THREE.Float32BufferAttribute(rev, 1));
@@ -265,7 +268,10 @@ export class ArtLayer {
         }
       }
     }
-    this.coast.geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    const g = new THREE.BufferGeometry(); // buildPoints と同じく、古い形は解放して作り直す
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    this.coast.geometry.dispose();
+    this.coast.geometry = g;
   }
 
   private buildExposure(depth: Float32Array, n: number, boats: Boat[], dark: boolean) {

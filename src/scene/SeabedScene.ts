@@ -237,8 +237,8 @@ export class SeabedScene {
       this.section.clear(); // 古い高さの断面線は捨てる（形は呼ぶ側が渡し直す）
       if (this.overlayArgs) this.overlays.set(...this.overlayArgs); // 区画の面も新しい高さに沿わせ直す
     } else if (next.colorMode === "need" && next.dark !== prev.dark) {
-      // 必要水深との差の色はテーマで変わる。形は同じなので、地形だけ塗り直す（断面線は残す）
-      this.buildTerrain();
+      // 必要水深との差の色はテーマで変わる。水深も形も同じなので、地形の色だけ塗り直す（断面線は残す）
+      this.buildTerrain(true);
     }
     this.applyAll(prev);
     if (next.dark !== prev.dark && this.art.active) {
@@ -388,13 +388,14 @@ export class SeabedScene {
 
   // ---- ここから内部の処理 ----
 
-  private buildTerrain() {
+  /** keepDepth=true なら水深を作り直さず、今の水深で地形を作り直す（色だけを変えるとき） */
+  private buildTerrain(keepDepth = false) {
     if (this.terrain) {
       this.scene.remove(this.terrain);
       this.terrain.geometry.dispose(); // 古い形はGPUから消す。忘れると解像度を変えるたびにメモリが増える
     }
     const n = this.opts.resolution;
-    this.depth = applySediment(makeHarborDepth(n), n, this.opts.years ?? 0, ZONES);
+    if (!keepDepth) this.depth = applySediment(makeHarborDepth(n), n, this.opts.years ?? 0, ZONES);
     const colorFn = this.opts.colorMode === "need" ? needColor(this.opts.dark) : undefined;
     this.terrain = new THREE.Mesh(buildTerrainGeometry(this.depth, n, this.opts.exag, colorFn), this.floorMat);
     this.terrain.castShadow = this.terrain.receiveShadow = true;
@@ -442,11 +443,7 @@ export class SeabedScene {
     if (this.terrain) this.terrain.visible = !art;
     if (this.surround) this.surround.visible = !art && !o.wireframe;
     if (this.boundMat) themeColor(SCENE.surveyBound, o.dark, this.boundMat.color);
-    if (this.overlays.dark !== o.dark) {
-      // 区画と航跡の色はテーマで変わるので、描き直す
-      this.overlays.dark = o.dark;
-      if (this.overlayArgs) this.overlays.set(...this.overlayArgs);
-    }
+    this.overlays.setDark(o.dark); // 区画と航跡の色はテーマで変わる（色だけ塗り直す）
     if (!prev || prev.colored !== o.colored) {
       // 頂点色はマテリアルの色に掛け算されるので、色を付けるときは白、付けないときは灰色にする
       this.floorMat.vertexColors = o.colored;
