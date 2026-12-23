@@ -1,15 +1,15 @@
-// 潜るポイント。選ぶと、その場所の底の少し上から潜り始める。位置は港の範囲の割合（0〜1）
-import { CLEARANCE, SURFACE_CAP, type DiverState } from "./diver";
-import { floorY, toWorld } from "./world";
-import { ZONES } from "../../domain/zones";
+// 潜るポイント。選ぶと、その場所の底の少し上から潜り始める。位置は港の座標（m。xが東、zが南）
+import { ZONES, zoneCenter } from "../../site/zones";
+import { CLEARANCE, SURFACE_CAP, canEnter, type DiverState } from "./diver";
+import { floorY } from "./world";
 
 export interface DiveSite {
   id: string;
   name: string;
   /** 何が見られるか（1行） */
   note: string;
-  nx: number;
-  nz: number;
+  x: number;
+  z: number;
   /** 潜り始めの向き（度。北が0、時計回り） */
   heading: number;
   /** 底からの高さ（m） */
@@ -17,32 +17,31 @@ export interface DiveSite {
 }
 
 export const SITES: DiveSite[] = [
-  { id: "reef", name: "東の岩礁", note: "砂地から立ち上がる岩の斜面。浅い頂上は必要水深を下回る", nx: 0.7, nz: 0.33, heading: 100, above: 2.4 },
-  { id: "breakwater", name: "西防波堤の先端", note: "外海の側に積まれた消波ブロックと、立ち上がる防波堤の壁", nx: 0.335, nz: 0.497, heading: 255, above: 3 },
-  { id: "channel", name: "港口の航路", note: "掘り下げた航路の底と、斜めの縁（法面）", nx: 0.497, nz: 0.6, heading: 350, above: 1.6 },
-  { id: "sand", name: "沖の砂地", note: "深い砂地に続く砂漣。光が届きにくく、青緑に沈む", nx: 0.5, nz: 0.15, heading: 300, above: 2 },
-  { id: "basin", name: "船だまり", note: "岸壁に囲まれた浅い泥の底。港の中は水が濁る", nx: 0.43, nz: 0.8, heading: 180, above: 1.5 },
+  { id: "breakwater", name: "沖の防波堤のすそ", note: "外海の波を受ける消波ブロックの山。すき間に魚が集まる", x: 208, z: 408, heading: 285, above: 1.2 },
+  { id: "channel", name: "港口", note: "船が必ず通る所。外からの砂がたまりやすい", x: 92, z: 160, heading: 190, above: 1.2 },
+  { id: "sand", name: "南の漁場の砂地", note: "遠州灘へ続く砂の底。砂漣が並ぶ", x: 200, z: 770, heading: 320, above: 1.8 },
+  { id: "basin", name: "荷さばき所の前", note: "水揚げの船が着く、静かな泥の底", x: 60, z: -90, heading: 350, above: 1.2 },
+  { id: "shoal", name: "東防波堤の内側", note: "砂がたまって浅くなっている所。海面がすぐ上に見える", x: 440, z: 118, heading: 110, above: 1 },
 ];
 
 /** ポイントから潜り始めるときの状態。底からの高さは、海面の下に収まる範囲に丸める */
 export function startAt(site: DiveSite): DiverState {
-  const { x, z } = toWorld(site.nx, site.nz);
-  const floor = floorY(x, z);
-  const y = Math.min(SURFACE_CAP, floor + Math.max(CLEARANCE, site.above));
+  // 区画の中心が浅すぎて泳げないときは、近くの泳げる所へずらす
+  let { x, z } = site;
+  for (let r = 0; r < 60 && !canEnter(x, z, floorY); r += 0.5) { x = site.x + Math.cos(r * 2.4) * r; z = site.z + Math.sin(r * 2.4) * r; }
+  const y = Math.min(SURFACE_CAP, floorY(x, z) + Math.max(CLEARANCE, site.above));
   return { x, y, z, vx: 0, vy: 0, vz: 0, yaw: (site.heading * Math.PI) / 180, pitch: -0.12 };
 }
 
 /** ポイントの底の水深（m） */
-export function siteDepth(site: DiveSite): number {
-  const { x, z } = toWorld(site.nx, site.nz);
-  return -floorY(x, z);
-}
+export const siteDepth = (site: DiveSite) => -floorY(site.x, site.z);
 
-/** 業務の画面の区画から潜るときのポイント。区画の中心から、沖（北）を向いて潜る */
+/** 業務の画面の区画から潜るときのポイント。区画の中心から、沖（南）を向いて潜る */
 export function siteOfZone(zoneId: string): DiveSite | undefined {
-  const z = ZONES.find((x) => x.id === zoneId);
-  if (!z) return undefined;
-  return { id: z.id, name: z.name, note: "業務の画面で選んだ区画の中心", nx: (z.x0 + z.x1) / 2, nz: (z.z0 + z.z1) / 2, heading: 0, above: 2 };
+  const zone = ZONES.find((q) => q.id === zoneId);
+  if (!zone) return undefined;
+  const [x, z] = zoneCenter(zone);
+  return { id: zone.id, name: zone.name, note: "業務の画面で選んだ区画の中心", x, z, heading: 180, above: 1.5 };
 }
 
 /** 区画から潜るときのURL（#/dive/区画のid） */

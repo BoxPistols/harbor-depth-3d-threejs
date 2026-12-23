@@ -42,7 +42,7 @@ export async function createBlocks(base: string, tier: Tier): Promise<ScenePart>
   object.name = "blocks";
   if (tier === "low") return { object, dispose() {} };
   const b = decodeBlocks(await readBin(base, "blocks.bin")), shape = block(tier === "high" ? 8 : 5);
-  const material = patch(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0 }), "blocks", (s) => {
+  const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 }), "blocks", (s) => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBlock; varying float vHigh;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBlock = position * 2.4 + instanceMatrix[3].xyz; vHigh = (instanceMatrix * vec4(position, 1.)).y;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>

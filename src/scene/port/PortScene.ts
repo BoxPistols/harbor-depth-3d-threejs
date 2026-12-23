@@ -232,7 +232,7 @@ export class PortScene {
   private async furnish(photo: THREE.Texture) {
     const { tier } = this, { base } = this.data;
     const parts: [name: string, load: () => Promise<ScenePart>][] = [
-      ["周りの街と山", async () => this.around = await createSurroundings(base, tier, { mapOn: this.mapOn })],
+      ["周りの街と山", async () => this.around = await createSurroundings(base, tier, { mapOn: this.mapOn, core: photo })],
       ["建物", async () => this.plain(this.buildings = await createBuildings(base, tier, { photo }), "0.62")],
       ["木", async () => this.plain(await createTrees(base, tier), "0.36, 0.46, 0.33")],
       ["消波ブロック", async () => this.plain(await createBlocks(base, tier), "0.55")],
@@ -492,6 +492,7 @@ export class PortScene {
     this.bed?.set({ mode, exag, years, contours, digs: this.digs });
     this.engine.setSea({ clarity, exag });
     this.overlays.setExag(exag);
+    this.engine.setGrade((1 - clarity) * (1 - this.mapOn.value) * (this.opts.dark ? 0.65 : 1));
   }
 
   // ---- 指した地点 ----

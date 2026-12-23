@@ -67,7 +67,7 @@
 .stage > * { position: absolute; }
 .stage :is(.float, .popover, button, input, label) { pointer-events: auto; }
 .stage-top { inset: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.stage-row { display: flex; justify-content: center; gap: 6px; }
+.stage-row { position: relative; z-index: 2; display: flex; justify-content: center; gap: 6px; }
 .stage .float { border-radius: 12px; }
 .looks { background: var(--glass); }
 .looks button { min-height: 32px; }

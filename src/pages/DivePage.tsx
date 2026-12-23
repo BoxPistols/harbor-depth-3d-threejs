@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { DiveScene, type DiveHud } from "../scene/dive/DiveScene";
+import { loadWorld } from "../scene/dive/load";
 import { SITES, siteDepth, siteFromHash, type DiveSite } from "../scene/dive/sites";
 
 /** スティックを端まで倒したときの、中心からの距離（px） */
@@ -15,7 +16,10 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 export function DivePage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<DiveScene | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"" | "webgl" | "data">("");
+  const [ready, setReady] = useState(false);
+  /** 読み直した回数 */
+  const [attempt, setAttempt] = useState(0);
   const [hud, setHud] = useState<DiveHud | null>(null);
   // 業務の画面の区画から来たときは、その区画から潜る。ふつうに開いたときは、まず潜るポイントを選ぶ
   const [fromZone] = useState(() => siteFromHash(window.location.hash));
@@ -27,19 +31,27 @@ export function DivePage() {
     if (!canvas) return;
     // ?fps=2のように付けると描く回数を抑える（e2e用）。そのときと、指で操作する端末では、描画を軽くする
     const fps = Number(new URLSearchParams(window.location.search).get("fps"));
-    let scene: DiveScene;
-    try {
-      scene = new DiveScene(canvas, fps > 0 || window.matchMedia("(pointer: coarse)").matches);
-    } catch {
-      setFailed(true);
-      return;
-    }
-    scene.onHud = setHud;
-    if (fromZone) scene.goTo(fromZone);
-    if (fps > 0) scene.setMaxFps(fps);
-    sceneRef.current = scene;
-    return () => { scene.dispose(); sceneRef.current = null; };
-  }, []);
+    let live = true;
+    loadWorld().then(() => {
+      if (!live) return;
+      let scene: DiveScene;
+      try {
+        scene = new DiveScene(canvas, fps > 0 || window.matchMedia("(pointer: coarse)").matches);
+      } catch {
+        setFailed("webgl");
+        return;
+      }
+      scene.onHud = setHud;
+      if (fromZone) scene.goTo(fromZone); else scene.setPaused(true);
+      if (fps > 0) scene.setMaxFps(fps);
+      sceneRef.current = scene;
+      setReady(true);
+    }, (e: unknown) => {
+      console.warn("港のデータを読めません", e);
+      if (live) setFailed("data");
+    });
+    return () => { live = false; sceneRef.current?.dispose(); sceneRef.current = null; setReady(false); };
+  }, [attempt]);
 
   const choose = (s: DiveSite) => {
     sceneRef.current?.goTo(s);
@@ -54,7 +66,9 @@ export function DivePage() {
   return (
     <div className="dive">
       {failed ? (
-        <div className="fallback">この環境ではWebGLが使えないため、3Dを表示できません。</div>
+        <div className="fallback" role="alert">
+          {failed === "webgl" ? "この環境ではWebGLが使えないため、3Dを表示できません。" : <p>港のデータを読めませんでした。通信の状態を確かめてください。<button type="button" className="btn" onClick={() => { setFailed(""); setAttempt((n) => n + 1); }}>もう一度読み込む</button></p>}
+        </div>
       ) : (
         <canvas ref={canvasRef} tabIndex={0} aria-label="水中の港の3D表示。ドラッグか矢印キーで見回し、W・A・S・Dで泳ぐ。Spaceで浮上、Shiftで潜降" />
       )}
@@ -94,7 +108,8 @@ export function DivePage() {
         </>
       )}
 
-      {picking && !failed && <SiteDialog current={site} onChoose={choose} onClose={() => setPicking(false)} />}
+      {!ready && !failed && <p className="glass dive-loading" role="status">港のデータを読み込んでいます</p>}
+      {picking && ready && <SiteDialog current={site} onChoose={choose} onClose={() => setPicking(false)} />}
     </div>
   );
 }
@@ -113,7 +128,7 @@ function SiteDialog({ current, onChoose, onClose }: { current: DiveSite; onChoos
           <h2 id="dive-sites-title"><Icon name="dive" size={18} />潜るポイントを選ぶ</h2>
           <button type="button" className="icon-btn plain" onClick={onClose} aria-label="閉じる"><Icon name="x" /></button>
         </div>
-        <p className="muted">架空の港の水深のデータから作った海底を、実際の大きさで泳げます。業務の画面とは別の、遊びの画面です。水の色や魚は雰囲気のための表現で、計器の値だけは泳いでいる位置の実際の値を出します。</p>
+        <p className="muted">福田漁港の実測の水深から作った海底を、実際の大きさで泳げます。業務の画面とは別の、遊びの画面です。水の色・にごり・魚は雰囲気のための表現で、計器の値だけは泳いでいる位置の実際の値を出します。</p>
         <ul>
           {SITES.map((s) => (
             <li key={s.id}>

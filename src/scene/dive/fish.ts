@@ -1,7 +1,7 @@
 // 回遊魚の群れの動き。1匹ずつが、近くの仲間に対する3つの決まり（離れすぎない・向きをそろえる・ぶつからない）で泳ぐと、
 // 全体が1つの群れとしてまとまって動く。泳ぐ人が近づくと逃げ、海底・構造物・海面には入らない。
 // Three.jsに依存しない純粋な計算なので、テストで確かめられる
-import { HALF } from "./world";
+import { within } from "./world";
 
 export interface Vec3 { x: number; y: number; z: number }
 
@@ -50,7 +50,7 @@ function rand(s: School): number {
 
 /** その地点に、群れが泳げる深さの水があるか */
 const hasWater = (x: number, z: number, floorAt: (x: number, z: number) => number) =>
-  Math.abs(x) < HALF - 20 && Math.abs(z) < HALF - 20 && floorAt(x, z) < -MIN_WATER;
+  within(x, z, 20) && floorAt(x, z) < -MIN_WATER;
 
 /** 群れが泳ぐ高さ（m）。底からheightだけ上。浅い所では、底と海面の間に収める */
 function levelY(floor: number, height: number): number {

@@ -17,6 +17,7 @@
 .dive-keys { left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2; display: flex; gap: 16px; padding: 8px 14px; font-size: 13px; white-space: nowrap; pointer-events: none; }
 .dive-keys span { display: inline-flex; align-items: center; gap: 4px; }
 .dive-keys kbd { margin: 0; min-width: 22px; padding: 1px 5px; border-radius: 5px; background: var(--veil-strong); text-align: center; opacity: 1; }
+.dive-loading { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; padding: 12px 20px; }
 .dive-stick, .dive-rise { display: none; position: absolute; bottom: 28px; z-index: 2; }
 .dive-stick { left: 24px; width: 132px; height: 132px; border-radius: 50%; background: var(--glass); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); touch-action: none; place-items: center; }
 .dive-stick span { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); opacity: 0.85; pointer-events: none; }

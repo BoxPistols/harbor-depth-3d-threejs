@@ -17,6 +17,8 @@ interface AroundMeta {
 export interface SurroundingsOptions {
   /** 0 で写真、1 で地図。芯の陸と同じ値を渡すと、境目の色がそろう */
   mapOn?: THREE.IUniform<number>;
+  /** 芯の写真（land.ts と同じもの）。渡すと、周りの写真の色を芯の縁に合わせて、境目を目立たなくする */
+  core?: THREE.Texture;
 }
 export interface Surroundings extends ScenePart {
   /** 陸に貼る画像を地図などに差し替える。null で写真に戻す */
@@ -27,6 +29,8 @@ export interface Surroundings extends ScenePart {
 
 /** 写真を反射率として使うための係数。芯の陸の面（land.ts）とそろえる */
 const ALBEDO = 0.8;
+/** 芯の写真の範囲の半分（m） */
+const CORE = 819.2;
 /** 段ごとの、街並みと木の数の上限（港に近い順） */
 const MOST: Record<Tier, { buildings: number; trees: number }> = {
   high: { buildings: Infinity, trees: Infinity },
@@ -114,7 +118,7 @@ function crown(): THREE.BufferGeometry {
   return g;
 }
 
-export async function createSurroundings(base: string, tier: Tier, { mapOn = { value: 0 } }: SurroundingsOptions = {}): Promise<Surroundings> {
+export async function createSurroundings(base: string, tier: Tier, { mapOn = { value: 0 }, core }: SurroundingsOptions = {}): Promise<Surroundings> {
   const meta = await readJson<AroundMeta>(base, "around.json"), { ground: g, photo: p, ridge: r, objects: o } = meta;
   const [groundBin, ridgeBin, townBin, photo, mask, ridgePhoto] = await Promise.all([
     readBin(base, g.file, g.vertices * 6 + g.triangles * 6),
@@ -145,12 +149,29 @@ export async function createSurroundings(base: string, tier: Tier, { mapOn = { v
   groundShape.computeVertexNormals();
   const groundMaterial = keepMapColors(patch(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), "around-ground", (s) => {
     withAround(s);
+    s.uniforms.tCore = { value: core ?? null };
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vPlace;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlace = position.xz;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vPlace;${AROUND_GLSL.replace("uniform float uMapOn;", "")}`)
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec2 vPlace; uniform sampler2D tCore;
+float dryHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float dryNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(dryHash(i), dryHash(i + vec2(1, 0)), f.x), mix(dryHash(i + vec2(0, 1)), dryHash(i + vec2(1, 1)), f.x), f.y); }${AROUND_GLSL.replace("uniform float uMapOn;", "")}`)
       .replace("#include <map_fragment>", `
 // 海と川は、海面の描画に任せて穴を空ける
 if (texture2D(tMask, aroundUv(vPlace, uMaskRect)).r < .5) discard;
-diffuseColor.rgb = texture2D(tAround, aroundUv(vPlace, uRect)).rgb * mix(${ALBEDO.toFixed(2)}, 1., uMapOn);`);
+diffuseColor.rgb = texture2D(tAround, aroundUv(vPlace, uRect)).rgb * mix(${ALBEDO.toFixed(2)}, 1., uMapOn);
+if (uMapOn < .5) {
+  // 粗い写真が近くでのっぺりしないように、砂や草の細かい濃淡を足す
+  float close = 1. - smoothstep(150., 700., length(vViewPosition));
+  diffuseColor.rgb *= 1. + close * ((dryNoise(vPlace * .55) - .5) * .16 + (dryNoise(vPlace * 2.7) - .5) * .2);${core ? `
+  // 芯の写真とは撮った日や明るさが違うので、いちばん近い縁の色の比で合わせ、離れるにつれて元の色へ戻す
+  vec2 rim = clamp(vPlace, -${CORE}, ${CORE}), off = vPlace - rim; float gap = length(off);
+  if (gap < 420.) {
+    vec2 out1 = gap > .01 ? off / gap : vec2(0.);
+    vec3 inside = textureLod(tCore, aroundUv(rim - out1 * 16., vec4(-${CORE}, -${CORE}, ${2 * CORE}, ${2 * CORE})), 5.).rgb;
+    vec3 beyond = textureLod(tAround, aroundUv(rim + out1 * 22., uRect), 3.).rgb;
+    diffuseColor.rgb *= mix(vec3(1.), clamp(inside / max(beyond, .01), .55, 1.8), exp(-gap / 130.) * (1. - smoothstep(300., 420., gap)));
+  }` : ""}
+}`);
   }), mapOn);
   const ground = new THREE.Mesh(groundShape, groundMaterial);
   ground.receiveShadow = true;

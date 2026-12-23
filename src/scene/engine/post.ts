@@ -31,12 +31,20 @@ const UP = /* glsl */ `
   }`;
 
 const FINISH = /* glsl */ `
-  uniform sampler2D tScene, tBloom; uniform float uBloom; in vec2 vUv; out vec4 o;
+  uniform sampler2D tScene, tBloom; uniform float uBloom, uGrade; in vec2 vUv; out vec4 o;
   ${TONE_GLSL}
+  // 写真の現像にあたる調整：黒を締め、中ほどの明暗の差と鮮やかさを少し足す。明るい側は白飛びしないよう、なだらかに寄せる
+  vec3 develop(vec3 c) {
+    c = max((c - 0.09) / 0.91 * 1.13, 0.0);
+    c = mix(c, 1.0 - 0.2 * exp(-(c - 0.8) / 0.2), step(0.8, c));
+    c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
+    return clamp(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.16), 0.0, 1.0);
+  }
   void main() {
     vec3 c = mix(texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb, textureLod(tBloom, vUv, 0.0).rgb, uBloom);
     c = clamp(toneMapNeutral(max(c, 0.0)), 0.0, 1.0);
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));   // リニア → sRGB
+    if (uGrade > 0.0) c = mix(c, develop(c), uGrade);
     // 8ビットに丸めるときの段を、1段より細かい決まった模様で散らす（空のなめらかな濃淡に、縞を出さない）
     float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
     o = vec4(c + dither / 255.0, 1.0);
@@ -44,6 +52,8 @@ const FINISH = /* glsl */ `
 
 export interface Post {
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
+  /** 写真らしい締まりを足す強さ（0〜1） */
+  setGrade(v: number): void;
   setSize(width: number, height: number): void;
   dispose(): void;
 }
@@ -54,7 +64,7 @@ export function createPost(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: De
   const steps = Array.from({ length: detail.bloom }, () => hdrTarget(1, 1));
   const down = makePass(DOWN, { tFrom: { value: null }, uFirst: { value: false } });
   const up = makePass(UP, { tFrom: { value: null } }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
-  const finish = makePass(FINISH, { tScene: { value: view.texture }, tBloom: { value: steps[0].texture }, uBloom: { value: BLOOM } });
+  const finish = makePass(FINISH, { tScene: { value: view.texture }, tBloom: { value: steps[0].texture }, uBloom: { value: BLOOM }, uGrade: { value: 0 } });
   return {
     render(scene, camera) {
       const before = gl.getRenderTarget();
@@ -70,9 +80,9 @@ export function createPost(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: De
         up.uniforms.tFrom.value = steps[i].texture;
         draw(up, steps[i - 1]);
       }
-      finish.uniforms.uBloom.value = BLOOM / 1;
       draw(finish, before);
     },
+    setGrade(v) { finish.uniforms.uGrade.value = v; },
     setSize(width, height) {
       view.setSize(width, height);
       steps.forEach((target, i) => target.setSize(Math.max(1, width >> i + 1), Math.max(1, height >> i + 1)));

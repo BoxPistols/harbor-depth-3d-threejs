@@ -73,6 +73,8 @@ export interface Engine {
   /** 天気を変える。同じ値なら何もしない */
   setWeather(weather: Weather): void;
   setSea(look: Partial<SeaLook>): void;
+  /** 写真らしい締まりを足す強さ（0〜1）。画面全体の色が変わるので、凡例と色を見比べる表示では 0 にする。low では効かない */
+  setGrade(v: number): void;
   /** 港の形を渡す。null なら外海 */
   setSite(site: SeaSite | null): void;
   /** 霞（遠くほど空の色へ近づく）を材質に足す */

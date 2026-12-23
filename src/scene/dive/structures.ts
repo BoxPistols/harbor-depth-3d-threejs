@@ -1,47 +1,9 @@
-// 潜る画面の構造物：防波堤の壁と、外海の側に積んだ消波ブロック、岩礁に散らばる岩。
-// ブロックと岩は数が多いので、同じ形を何個も置く描き方（インスタンス）にし、泳ぐ人のまわりだけを置く
+// 潜る画面の構造物：防波堤の外と内の斜面に積んだ消波ブロック。
+// 数が多いので、同じ形を何個も置く描き方（インスタンス）にし、泳ぐ人のまわりだけを置く
 import * as THREE from "three";
 import { dive as COLOR } from "../../design/tokens";
-import { CONCRETE, OUTPUT, STONE, colorUniform as c, diveMaterial, type DiveUniforms } from "./optics";
-import { PILE_CORE_BELOW, WALL_HALF, WALL_SEGMENTS, WALL_TOP, bottomAt, groundY, onPileCore, pileTopY, seabedY } from "./world";
-
-/** 防波堤の箱の下の端（m）。海底より十分に深くしておく */
-const WALL_BOTTOM = -34;
-
-const WALL_FRAGMENT = /* glsl */ `
-${CONCRETE}
-varying vec3 vWorld;
-varying vec3 vNormal;
-void main() {
-  if (hiddenAboveSurface(vWorld)) discard;
-  vec3 n = normalize(vNormal);
-  vec3 albedo = concreteAlbedo(vWorld, n, 3.0);
-  // 型枠の継ぎ目：ケーソン（箱）ごとの縦の線と、打ち継ぎの横の線
-  vec2 q = abs(n.x) > abs(n.z) ? vWorld.zy : vWorld.xy;
-  float near = 1.0 - smoothstep(6.0, 18.0, length(vWorld - cameraPosition));
-  float joint = max(1.0 - smoothstep(0.0, 0.05, abs(fract(q.x / 10.0) - 0.5) * 10.0), 1.0 - smoothstep(0.0, 0.03, abs(fract(q.y / 2.5) - 0.5) * 2.5));
-  albedo *= 1.0 - 0.35 * joint * near * (1.0 - abs(n.y));
-  gl_FragColor = vec4(diveWater(albedo * diveLight(vWorld, n), vWorld), 1.0);
-  ${OUTPUT}
-}`;
-
-/** 防波堤の壁。区間ごとの箱を、角で途切れないよう幅の半分だけ延ばして置く（world.tsの当たりと同じ形） */
-export function makeWalls(u: DiveUniforms, low: boolean): THREE.Group {
-  const group = new THREE.Group();
-  const material = diveMaterial(u, {
-    low,
-    fragmentShader: WALL_FRAGMENT,
-    uniforms: { uConcrete: c(COLOR.concrete), uGrowth: c(COLOR.growth), uBarnacle: c(COLOR.barnacle) },
-  });
-  for (const s of WALL_SEGMENTS) {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(WALL_HALF * 2, WALL_TOP - WALL_BOTTOM, s.len + WALL_HALF * 2), material);
-    mesh.position.set((s.ax + s.bx) / 2, (WALL_TOP + WALL_BOTTOM) / 2, (s.az + s.bz) / 2);
-    // 箱の長い向き（z）を、区間の向きに合わせる
-    mesh.rotation.y = Math.atan2(s.dx, s.dz);
-    group.add(mesh);
-  }
-  return group;
-}
+import { CONCRETE, OUTPUT, colorUniform as c, diveMaterial, type DiveUniforms } from "./optics";
+import { PILE_CORE_BELOW, floorY, pileAt } from "./world";
 
 /** いくつかの形を1つにまとめる（頂点を共有しない形にして、位置と法線をつなぐ） */
 export function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -75,28 +37,6 @@ function makeBlockGeometry(low: boolean): THREE.BufferGeometry {
   }));
 }
 
-/** 岩の形：球を、向きごとの乱数で出っ張らせたり引っ込めたりする。上下は少しつぶす */
-function makeRockGeometry(low: boolean): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(1, low ? 1 : 2);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const v = new THREE.Vector3();
-  const lump = (x: number, y: number, z: number) => Math.sin(x * 2.3 + 1.7) * Math.sin(y * 2.9 + 0.4) * Math.sin(z * 2.1 + 4.2) + 0.5 * Math.sin(x * 5.1 + y * 4.3 + z * 4.7);
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i).normalize();
-    v.multiplyScalar(1 + 0.2 * lump(v.x, v.y, v.z));
-    pos.setXYZ(i, v.x, v.y * 0.65, v.z);
-  }
-  // 面ごとの法線（角ばった面）と、球の向き（なめらか）の中間にして、角は残しつつ面のつなぎ目を和らげる
-  geo.computeVertexNormals();
-  const nor = geo.attributes.normal as THREE.BufferAttribute;
-  const n = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    n.fromBufferAttribute(nor, i).lerp(v.fromBufferAttribute(pos, i).normalize(), 0.55).normalize();
-    nor.setXYZ(i, n.x, n.y, n.z);
-  }
-  return geo;
-}
-
 const BLOCK_FRAGMENT = /* glsl */ `
 ${CONCRETE}
 varying vec3 vWorld;
@@ -111,26 +51,6 @@ void main() {
   vec3 albedo = concreteAlbedo(vWorld, n, hash21(vOrigin.zx) * 40.0) * tone;
   float open = mix(1.0, 0.5 + 0.5 * n.y, 0.55) * (1.0 - 0.6 * vShade);
   gl_FragColor = vec4(diveWater(albedo * diveLight(vWorld, n) * open, vWorld), 1.0);
-  ${OUTPUT}
-}`;
-
-const ROCK_FRAGMENT = /* glsl */ `
-${STONE}
-varying vec3 vWorld;
-varying vec3 vNormal;
-varying vec3 vOrigin;
-varying float vShade;
-void main() {
-  vec3 n = normalize(vNormal);
-  vec2 p = vWorld.xz + vWorld.y * 0.6;
-  float e = 0.1;
-  float h0 = fbm2(p * 4.2), hx = fbm2((p + vec2(e, 0.0)) * 4.2), hz = fbm2((p + vec2(0.0, e)) * 4.2);
-  float near = 1.0 - smoothstep(5.0, 16.0, length(vWorld - cameraPosition));
-  n = normalize(n + vec3(h0 - hx, 0.0, h0 - hz) * 4.0 * near);
-  // 岩の下の方は、砂に埋まった境目が暗く見える
-  float seat = smoothstep(-0.15, 0.5, vWorld.y - vOrigin.y + vShade);
-  vec3 albedo = stoneAlbedo(vWorld) * (0.55 + 0.45 * seat);
-  gl_FragColor = vec4(diveWater(albedo * diveLight(vWorld, n), vWorld), 1.0);
   ${OUTPUT}
 }`;
 
@@ -214,40 +134,15 @@ export function makeBlocks(u: DiveUniforms, low: boolean): Scatter {
   return new Scatter(makeBlockGeometry(low), material, {
     spacing: 1.75, radius: 34, layers: 2, max: 3200,
     place: (ix, iz, x, z, out) => {
-      const top = pileTopY(x, z);
-      // 山が海底より下に入る所（すそ）と、山の無い所には置かない
-      if (top === -Infinity || top < seabedY(x, z) + 0.2) return null;
+      // すそへ行くほど、まばらにする
+      if (pileAt(x, z) < 0.25 + 0.5 * rand(ix, iz, 9)) return null;
+      const top = floorY(x, z);
       const lower = (ix & 3) === 1;
       // 泳ぐ人は山の表面より上にしか入れないので、ブロックの先が表面を大きく越えない深さに置く
       out.position.set(x, top - (lower ? PILE_CORE_BELOW - 0.35 : 0.8) + 0.3 * (rand(ix, iz, 3) - 0.5), z);
       out.rotation.set(rand(ix, iz, 5) * Math.PI * 2, rand(ix, iz, 6) * Math.PI * 2, rand(ix, iz, 7) * Math.PI * 2);
       out.scale.setScalar(0.95 + 0.2 * rand(ix, iz, 8));
       return lower ? 1 : 0;
-    },
-  });
-}
-
-/** 岩礁に散らばる岩。岩の度合いが高い所ほど多く、斜面の急な所は小さくする */
-export function makeRocks(u: DiveUniforms, low: boolean): Scatter {
-  const material = diveMaterial(u, {
-    low,
-    fragmentShader: ROCK_FRAGMENT,
-    uniforms: { uRock: c(COLOR.rock), uAlgaeGreen: c(COLOR.algaeGreen), uAlgaeCoralline: c(COLOR.algaeCoralline), uAlgaeBrown: c(COLOR.algaeBrown) },
-  });
-  return new Scatter(makeRockGeometry(low), material, {
-    spacing: 2.4, radius: 34, layers: 1, max: 1400,
-    place: (ix, iz, x, z, out) => {
-      const rock = bottomAt(x, z).rock;
-      if (rock < 0.25 || rand(ix, iz, 31) > rock * 0.85 || onPileCore(x, z)) return null;
-      const y = groundY(x, z);
-      if (y > -1) return null;
-      const slope = Math.hypot(groundY(x + 1, z) - groundY(x - 1, z), groundY(x, z + 1) - groundY(x, z - 1)) / 2;
-      // 大きな岩は少なく、小さな岩は多い。急な斜面では、泳ぐ人の通る高さに出ないよう小さくする
-      const size = (0.3 + 0.9 * rand(ix, iz, 32) ** 2.2) / (1 + 1.6 * slope);
-      out.position.set(x, y - size * 0.22, z);
-      out.rotation.set((rand(ix, iz, 33) - 0.5) * 0.7, rand(ix, iz, 34) * Math.PI * 2, (rand(ix, iz, 35) - 0.5) * 0.7);
-      out.scale.set(size * (0.8 + 0.5 * rand(ix, iz, 36)), size, size * (0.8 + 0.5 * rand(ix, iz, 37)));
-      return size * 0.22;
     },
   });
 }
