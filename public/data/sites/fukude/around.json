@@ -1,0 +1,17 @@
+{
+ "ground": {
+  "file": "around-ground.bin",
+  "vertices": 31557,
+  "triangles": 62044
+ },
+ "photo": {
+  "file": "around.webp",
+  "small": "around-s.webp",
+  "rect": [
+   -4096,
+   -4096,
+   4096,
+   1024
+  ]
+ }
+}

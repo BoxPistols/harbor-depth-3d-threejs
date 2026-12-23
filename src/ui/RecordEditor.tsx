@@ -1,6 +1,6 @@
 // 記録（しゅんせつ要望・再測深依頼・操業メモ）の作成・編集・削除
 import { useState, type FormEvent, type KeyboardEvent } from "react";
-import { ZONES } from "../domain/zones";
+import { ZONES } from "../site/zones";
 import {
   ConflictError, NotFoundError, ValidationError, recordsApi, validate,
   KIND_LABEL, STATUS_LABEL, VALUE_LABEL,

@@ -36,13 +36,14 @@ export type RecordInput = Omit<HarborRecord, "id" | "updatedAt" | "version">;
 /** 更新で変えてよい項目。id・種類・版・更新日はサーバーが決める */
 export type RecordPatch = Partial<Pick<HarborRecord, "zoneId" | "title" | "value" | "status" | "memo">>;
 
-const KEY = "harbor-records-v1";
+// v1 は架空の港の区画にひも付いた記録。区画が変わったので、混ざらないように名前を分ける（v1 の中身は消さずに残す）
+const KEY = "harbor-records-v2";
 const today = () => new Date().toISOString().slice(0, 10);
 
 const SEED: HarborRecord[] = [
-  { id: "r-1", kind: "dredge", zoneId: "z-east", title: "東側の通り道の浅瀬を掘り下げたい", value: 980, status: "submitted", memo: "漁協の総会で要望あり", updatedAt: "2026-11-18", version: 1 },
-  { id: "r-2", kind: "resurvey", zoneId: "z-berth", title: "西岸壁の前を測り直したい", value: 30, status: "draft", memo: "", updatedAt: "2026-11-25", version: 1 },
-  { id: "r-3", kind: "memo", zoneId: "z-ground", title: "南西の駆け上がりで反応あり", value: 18, status: "done", memo: "", updatedAt: "2026-11-30", version: 1 },
+  { id: "r-1", kind: "dredge", zoneId: "z-channel", title: "中の航路の浅い所を掘り下げたい", value: 980, status: "submitted", memo: "総会で要望あり（架空の例）", updatedAt: "2026-11-18", version: 1 },
+  { id: "r-2", kind: "resurvey", zoneId: "z-east", title: "東の岸壁の前を測り直したい", value: 30, status: "draft", memo: "", updatedAt: "2026-11-25", version: 1 },
+  { id: "r-3", kind: "memo", zoneId: "z-ground", title: "港の南の漁場、東寄りで反応あり", value: 8, status: "done", memo: "", updatedAt: "2026-11-30", version: 1 },
 ];
 
 const KINDS: RecordKind[] = ["dredge", "resurvey", "memo"];

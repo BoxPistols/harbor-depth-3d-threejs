@@ -13,29 +13,36 @@ export interface SemanticColor { fg: ThemePair; soft: ThemePair }
  * キーがそのまま CSS 変数の名前になる（bg → --bg）
  */
 export const base = {
-  // 船の計器盤（DESIGN.md）：ダークは黒に近い紺×シアン、ライトは計測紙×深い青緑
-  bg: { light: "oklch(0.968 0.006 230)", dark: "oklch(0.165 0.016 245)" },
-  surface: { light: "oklch(0.993 0.003 230)", dark: "oklch(0.198 0.02 245)" },
-  sunken: { light: "oklch(0.94 0.009 230)", dark: "oklch(0.135 0.014 245)" },
-  fg: { light: "oklch(0.22 0.022 245)", dark: "oklch(0.94 0.018 210)" },
-  muted: { light: "oklch(0.45 0.026 240)", dark: "oklch(0.74 0.03 220)" },
-  line: { light: "oklch(0.86 0.016 235)", dark: "oklch(0.33 0.035 225)" },
+  // 現場の眺めの上に置く板（DESIGN.md）：ライトは昼の港に、ダークは日の入りのころの港に重ねる。
+  // 眺めの色（海の緑・砂・草）とけんかしないよう、板はほぼ無彩色にして、強い色は意味のある所だけに使う
+  bg: { light: "oklch(0.972 0.004 225)", dark: "oklch(0.19 0.014 240)" },
+  surface: { light: "oklch(0.995 0.002 225)", dark: "oklch(0.228 0.016 240)" },
+  sunken: { light: "oklch(0.945 0.006 225)", dark: "oklch(0.162 0.012 240)" },
+  fg: { light: "oklch(0.235 0.022 238)", dark: "oklch(0.955 0.008 220)" },
+  muted: { light: "oklch(0.46 0.022 236)", dark: "oklch(0.775 0.018 226)" },
+  line: { light: "oklch(0.885 0.01 230)", dark: "oklch(0.36 0.02 236)" },
   /** 主な操作・選択中 */
-  accent: { light: "oklch(0.5 0.12 222)", dark: "oklch(0.86 0.15 195)" },
-  "accent-soft": { light: "oklch(0.93 0.035 215)", dark: "oklch(0.3 0.06 210)" },
-  "on-accent": { light: "oklch(0.99 0 0)", dark: "oklch(0.16 0.02 245)" },
-  /** 選択中・再生中の外側の光（ダークだけ光る） */
-  glow: { light: "oklch(0.5 0.12 222 / 0)", dark: "oklch(0.86 0.15 195 / 0.35)" },
+  accent: { light: "oklch(0.47 0.108 234)", dark: "oklch(0.82 0.095 222)" },
+  "accent-soft": { light: "oklch(0.935 0.028 228)", dark: "oklch(0.32 0.045 230)" },
+  "on-accent": { light: "oklch(0.99 0 0)", dark: "oklch(0.18 0.03 240)" },
   /** 展示会モードの場面の切り替えで、画面を暗転させる色（どちらのテーマでも黒） */
   fade: { light: "oklch(0 0 0)", dark: "oklch(0 0 0)" },
   /** 断面の始点 */
   start: { light: "oklch(0.58 0.15 60)", dark: "oklch(0.85 0.15 85)" },
-  chart: { light: "oklch(0.5 0.12 222)", dark: "oklch(0.86 0.15 195)" },
-  "chart-area": { light: "oklch(0.5 0.12 222 / 0.12)", dark: "oklch(0.86 0.15 195 / 0.14)" },
-  /** 3D の上に重ねる半透明の板（HUD） */
-  glass: { light: "oklch(0.985 0.004 230 / 0.82)", dark: "oklch(0.15 0.016 245 / 0.78)" },
-  "glass-line": { light: "oklch(0.5 0.12 222 / 0.28)", dark: "oklch(0.86 0.15 195 / 0.26)" },
-  focus: { light: "oklch(0.5 0.15 240)", dark: "oklch(0.86 0.15 195)" },
+  chart: { light: "oklch(0.47 0.108 234)", dark: "oklch(0.82 0.095 222)" },
+  "chart-area": { light: "oklch(0.47 0.108 234 / 0.12)", dark: "oklch(0.82 0.095 222 / 0.15)" },
+  /** 3D の上に重ねる半透明の板。下の眺めの明暗によらず文字が読める濃さにする（contrast.test.ts） */
+  glass: { light: "oklch(0.995 0.002 225 / 0.9)", dark: "oklch(0.2 0.016 240 / 0.86)" },
+  "glass-line": { light: "oklch(0.3 0.03 238 / 0.13)", dark: "oklch(0.95 0.02 225 / 0.15)" },
+  /** 板の中の、押せる所や溝の淡い地。板の上に重ねて使う */
+  veil: { light: "oklch(0.3 0.03 238 / 0.06)", dark: "oklch(0.95 0.02 225 / 0.08)" },
+  "veil-strong": { light: "oklch(0.3 0.03 238 / 0.12)", dark: "oklch(0.95 0.02 225 / 0.15)" },
+  /** 3D の上に板を敷かずに置く地名と、その縁取り */
+  "on-view": { light: "oklch(0.995 0 0)", dark: "oklch(0.97 0.012 90)" },
+  "view-shade": { light: "oklch(0.24 0.035 235 / 0.8)", dark: "oklch(0.14 0.02 240 / 0.85)" },
+  /** ダイアログや案内の後ろを暗くする幕 */
+  scrim: { light: "oklch(0.2 0.02 238 / 0.42)", dark: "oklch(0.1 0.012 240 / 0.6)" },
+  focus: { light: "oklch(0.5 0.15 240)", dark: "oklch(0.86 0.1 215)" },
   /** 潜る画面への入口。業務の操作の青と分けて、水の中の青緑にする */
   "dive-entry": { light: "oklch(0.5 0.11 175)", dark: "oklch(0.84 0.13 170)" },
   "dive-entry-soft": { light: "oklch(0.94 0.04 175)", dark: "oklch(0.3 0.06 175)" },
@@ -47,11 +54,11 @@ export const base = {
  */
 export const semantic = {
   danger: {
-    fg: { light: "oklch(0.52 0.18 8)", dark: "oklch(0.75 0.17 15)" },
+    fg: { light: "oklch(0.515 0.18 12)", dark: "oklch(0.765 0.15 16)" },
     soft: { light: "oklch(0.95 0.03 8)", dark: "oklch(0.3 0.08 15)" },
   },
   caution: {
-    fg: { light: "oklch(0.52 0.13 60)", dark: "oklch(0.85 0.15 85)" },
+    fg: { light: "oklch(0.505 0.125 60)", dark: "oklch(0.85 0.14 85)" },
     soft: { light: "oklch(0.95 0.04 70)", dark: "oklch(0.31 0.06 85)" },
   },
   ok: {
@@ -107,6 +114,8 @@ export const scene = {
   fog: "#0b4f5f",
   /** 断面の線と端の印 */
   sectionLine: "#f4f4f2",
+  /** 区画の枠と航跡の下に敷く縁。写真の明るい所でも線が読めるようにする */
+  lineCasing: "#0b1a22",
   /** 色を付けない表示の地形 */
   floorPlain: "#c9cdd0",
   /** 必要水深との差の表示で、区画の外を薄めるときに混ぜる灰色 */
@@ -192,18 +201,103 @@ export const dive = {
   fishBelly: "#e4eaea",
 };
 
+/**
+ * 地図の色（陸の写真の代わりに貼る地図、src/scene/port/basemap.ts）。CSS には出さない。
+ * 上に重ねる水深・区画・航跡の色が主役なので、彩度を抑える。線は面より濃く、文字は地に対して 4.5:1 以上にする
+ */
+export const mapStyle = {
+  ground: { light: "#f3f1eb", dark: "#1c232a" },
+  farm: { light: "#edefdd", dark: "#1f2928" },
+  grass: { light: "#e1ead2", dark: "#212e28" },
+  scrub: { light: "#d9e5c9", dark: "#213129" },
+  forest: { light: "#cadcbd", dark: "#1d3228" },
+  sand: { light: "#f2e6c9", dark: "#34322a" },
+  sandDot: { light: "#d3c094", dark: "#524d3c" },
+  industry: { light: "#e6e4ea", dark: "#262b34" },
+  school: { light: "#efe4db", dark: "#2d2b2e" },
+  park: { light: "#c9e2bf", dark: "#203a2a" },
+  pitch: { light: "#b9d8af", dark: "#274733" },
+  grave: { light: "#dfddd2", dark: "#2a2d2c" },
+  solar: { light: "#dae1ee", dark: "#222d40" },
+  solarLine: { light: "#a9b9d5", dark: "#3a4d6c" },
+  parking: { light: "#e9e9ec", dark: "#272f36" },
+  /** 防波堤・岸壁・桟橋 */
+  pier: { light: "#d3d6d8", dark: "#3b444c" },
+  pierLine: { light: "#8c959b", dark: "#6d7983" },
+  /** 生け垣と並木 */
+  hedge: { light: "#b1cba2", dark: "#2f4d3b" },
+  water: { light: "#b4d4e9", dark: "#10273a" },
+  waterLine: { light: "#7fb0d0", dark: "#2f5a78" },
+  building: { light: "#dad4ca", dark: "#313b44" },
+  buildingLine: { light: "#aca497", dark: "#4d5a65" },
+  /** 温室 */
+  glass: { light: "#e3ebe8", dark: "#293639" },
+  glassLine: { light: "#aebfb8", dark: "#465a5c" },
+  road: { light: "#ffffff", dark: "#495661" },
+  roadLine: { light: "#b5b0a5", dark: "#11161b" },
+  /** 国道 */
+  national: { light: "#f4c273", dark: "#a97a31" },
+  nationalLine: { light: "#c0842a", dark: "#17120b" },
+  /** 県道 */
+  pref: { light: "#fae39c", dark: "#77693a" },
+  prefLine: { light: "#c4a243", dark: "#14130d" },
+  /** 農道・歩く道（細い線） */
+  track: { light: "#a99a7d", dark: "#6d6a5c" },
+  cycle: { light: "#4d8f70", dark: "#58a07f" },
+  rail: { light: "#6f757b", dark: "#8b959e" },
+  power: { light: "#a49bb4", dark: "#5e5870" },
+  text: { light: "#37424b", dark: "#ccd6dd" },
+  halo: { light: "#fbfaf6", dark: "#12181d" },
+  /** 地区の名前 */
+  place: { light: "#262f37", dark: "#e6edf1" },
+  parkText: { light: "#2f6539", dark: "#8fc99a" },
+  waterText: { light: "#1f5f8a", dark: "#86bbdb" },
+  waterHalo: { light: "#dcebf5", dark: "#0d1f2e" },
+  /** 国道・県道の番号の印 */
+  shield: { light: "#2b5da6", dark: "#3f74bd" },
+  shieldText: { light: "#ffffff", dark: "#ffffff" },
+  /**
+   * 海の上の水深の数字。水の色が明るくても暗くても読めるよう、明るい字に暗い縁を付ける。
+   * 真っ白や鮮やかな黄は、3D の最後の明るさの変換で出せず（にじむ、桃色に寄る）、少し抑えた色にしてある
+   */
+  sounding: { light: "#e6edf0", dark: "#dfe8ec" },
+  soundingHalo: { light: "#123243", dark: "#0a1a26" },
+  /** 必要水深より浅い点の数字 */
+  soundingShallow: { light: "#e8c04a", dark: "#e2b642" },
+} satisfies Record<string, ThemePair>;
+
 export type Theme = keyof ThemePair;
 
 /** 書体。テーマで変わらない。数値・座標・単位・コードは等幅（DESIGN.md の3） */
 export const fonts = {
+  /** 画面の文字。数字と英字は OS の画面用の書体、日本語はそれに合うゴシックになる */
+  sans: 'system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif',
+  /** 座標・コード・ファイル名 */
   mono: '"JetBrains Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace',
 } as const;
+
+/** 角の丸み。板・操作・小さい札の3段だけ。テーマで変わらない */
+export const shape = { "r-panel": "14px", "r-ctl": "8px", "r-chip": "5px" } as const;
+
+/** 影。眺めの上に浮く板（panel）と、その上に開くもの（pop）の2段 */
+export const elevation = {
+  "shadow-panel": {
+    light: "0 1px 2px oklch(0.25 0.03 238 / 0.10), 0 10px 30px oklch(0.25 0.03 238 / 0.14)",
+    dark: "0 1px 2px oklch(0 0 0 / 0.4), 0 12px 34px oklch(0 0 0 / 0.38)",
+  },
+  "shadow-pop": {
+    light: "0 2px 6px oklch(0.25 0.03 238 / 0.14), 0 18px 48px oklch(0.25 0.03 238 / 0.24)",
+    dark: "0 2px 6px oklch(0 0 0 / 0.5), 0 20px 52px oklch(0 0 0 / 0.55)",
+  },
+} satisfies Record<string, ThemePair>;
 
 /** CSS 変数の名前と値の一覧（テーマごと） */
 export function cssVariables(theme: Theme): [string, string][] {
   return [
     ...Object.entries(base).map(([k, v]): [string, string] => [`--${k}`, v[theme]]),
     ...Object.entries(fonts).map(([k, v]): [string, string] => [`--${k}`, v]),
+    ...Object.entries(shape).map(([k, v]): [string, string] => [`--${k}`, v]),
+    ...Object.entries(elevation).map(([k, v]): [string, string] => [`--${k}`, v[theme]]),
     ...Object.entries(semantic).flatMap(([k, v]): [string, string][] => [
       [`--${k}`, v.fg[theme]],
       [`--${k}-soft`, v.soft[theme]],

@@ -1,0 +1,64 @@
+{
+ "depth": {
+  "file": "depth.bin",
+  "cols": 1640,
+  "rows": 1080,
+  "step": 1,
+  "x0": -820,
+  "z0": -260
+ },
+ "kind": {
+  "file": "kind.bin",
+  "cols": 1640,
+  "rows": 1080,
+  "step": 1,
+  "x0": -820,
+  "z0": -260
+ },
+ "sea": {
+  "file": "sea.bin",
+  "cols": 820,
+  "rows": 820,
+  "step": 2,
+  "x0": -820,
+  "z0": -820
+ },
+ "land": {
+  "file": "land.bin",
+  "vertices": 34310,
+  "triangles": 65694
+ },
+ "walls": {
+  "file": "walls.bin",
+  "count": 2144
+ },
+ "id": "fukude",
+ "name": "福田漁港",
+ "place": "静岡県磐田市",
+ "origin": {
+  "epsg": 6676,
+  "e": -54500.0,
+  "n": -147900.0
+ },
+ "geo": {
+  "lon0": 137.905344463,
+  "lonX": 1.09105917132e-05,
+  "lonZ": 6.44099101103e-08,
+  "lat0": 34.665340887,
+  "latX": 5.32179308481e-08,
+  "latZ": -9.01474497244e-06
+ },
+ "survey": {
+  "sea": "2025-10-18",
+  "land": "2021-09-23",
+  "datum": "T.P."
+ },
+ "seaFar": {
+  "file": "sea-far.bin",
+  "cols": 512,
+  "rows": 512,
+  "step": 32,
+  "x0": -8192,
+  "z0": -8192
+ }
+}

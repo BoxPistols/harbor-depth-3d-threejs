@@ -1,0 +1,47 @@
+/* 潜る画面（#/dive）：3Dを全面に出し、操作と計器を重ねる。見出しと状態バーは出さない */
+.dive { position: fixed; inset: 0; overflow: hidden; background: var(--sunken); }
+.dive canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -2px; }
+.dive canvas.dragging { cursor: grabbing; }
+.glass-btn { background: var(--glass); border-color: var(--glass-line); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); min-height: 44px; border-radius: 12px; }
+.dive-top { position: absolute; left: 12px; top: 12px; z-index: 2; display: flex; gap: 8px; }
+.dive-top .btn { align-self: auto; }
+.dive-site { color: var(--muted); padding-left: 8px; margin-left: 2px; border-left: 1px solid var(--glass-line); }
+.dive-gauges { left: 12px; top: 68px; z-index: 2; display: grid; grid-template-columns: auto auto; gap: 6px 20px; padding: 14px 18px; min-width: 230px; border-radius: var(--r-panel); pointer-events: none; }
+.dive-gauges > div { display: flex; flex-direction: column; }
+.dive-gauges .main, .dive-gauges .wide { grid-column: 1 / -1; }
+.dive-gauges dt { font-size: 12px; color: var(--muted); }
+.dive-gauges dd { font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; }
+.dive-gauges .main dd { font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; }
+.dive-gauges .wide dd { font-size: 14px; font-weight: 400; }
+.dive .compass { top: 12px; bottom: auto; z-index: 2; transform: none; }
+.dive-keys { left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2; display: flex; gap: 16px; padding: 8px 14px; font-size: 13px; white-space: nowrap; pointer-events: none; }
+.dive-keys span { display: inline-flex; align-items: center; gap: 4px; }
+.dive-keys kbd { margin: 0; min-width: 22px; padding: 1px 5px; border-radius: 5px; background: var(--veil-strong); text-align: center; opacity: 1; }
+.dive-stick, .dive-rise { display: none; position: absolute; bottom: 28px; z-index: 2; }
+.dive-stick { left: 24px; width: 132px; height: 132px; border-radius: 50%; background: var(--glass); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); touch-action: none; place-items: center; }
+.dive-stick span { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); opacity: 0.85; pointer-events: none; }
+.dive-rise { right: 24px; flex-direction: column; gap: 12px; }
+.dive-rise .btn { width: 56px; height: 56px; padding: 0; touch-action: none; }
+/* 指で操作する端末では、キーの説明の代わりに、スティックと浮上・潜降のボタンを出す */
+@media (pointer: coarse) {
+  .dive-keys { display: none; }
+  .dive-stick { display: grid; }
+  .dive-rise { display: flex; }
+}
+@media (max-width: 720px) {
+  .dive-site { display: none; }
+  .dive-gauges { min-width: 0; grid-template-columns: repeat(3, auto); gap: 2px 14px; padding: 10px 14px; }
+  .dive-gauges .main { grid-column: 1 / -1; }
+  .dive-gauges .main dd { font-size: 26px; }
+}
+.dive-sites { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border-radius: var(--r-panel); }
+.dive-sites-in { padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 12px; }
+.dive-sites-head { display: flex; justify-content: space-between; align-items: center; margin-right: -8px; }
+.dive-sites h2 { display: flex; gap: 8px; align-items: center; font-size: 18px; }
+.dive-sites p { font-size: 13px; line-height: 1.7; }
+.dive-sites ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dive-site-btn { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; min-height: 44px; padding: 12px 14px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.dive-site-btn:hover, .dive-site-btn[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.dive-site-btn b { font-size: 15px; }
+.dive-site-btn .depth { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); align-self: center; }
+.dive-site-btn .note { grid-column: 1 / -1; font-size: 13px; color: var(--muted); line-height: 1.6; }

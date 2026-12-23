@@ -1,0 +1,91 @@
+/* 前に出る板：はじめての案内・使い方・お知らせ・出典・ツアー */
+dialog { color: var(--fg); background: var(--surface); border: 1px solid var(--line); padding: 0; box-shadow: var(--shadow-pop); }
+dialog::backdrop { background: var(--scrim); }
+
+/* 中央の板 */
+.welcome, .modal { border-radius: var(--r-panel); max-height: calc(100dvh - 32px); overflow: auto; }
+.welcome { width: min(840px, calc(100vw - 32px)); padding: 28px 32px 22px; }
+.welcome h3 { margin: 24px 0 10px; font-size: 14px; }
+.w-head { display: flex; gap: 16px; align-items: flex-start; }
+.w-head h2 { font-size: 22px; line-height: 1.35; }
+.w-head p { margin-top: 6px; font-size: 14px; line-height: 1.75; color: var(--muted); }
+.w-mark { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
+.w-layout { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 6px; margin-top: 20px; }
+.w-col { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; border-radius: 10px; padding: 14px 8px; background: var(--veil); font-size: 13px; }
+.w-col svg { color: var(--accent); }
+.w-col span { font-size: 12px; color: var(--muted); }
+.w-roles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.w-role { display: flex; flex-direction: column; gap: 6px; text-align: left; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 16px; cursor: pointer; }
+.w-role:hover, .w-role:focus-visible { border-color: var(--accent); background: var(--accent-soft); }
+.w-role b { font-size: 15px; }
+.w-ricon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
+.w-goal { font-size: 13px; line-height: 1.6; flex: 1; }
+.w-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 12px; color: var(--muted); }
+.w-steps > span { display: inline-flex; align-items: center; gap: 2px; }
+.w-go { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--accent); }
+.w-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+.w-foot p { display: flex; gap: 6px; font-size: 12px; color: var(--muted); }
+.w-foot svg { flex: none; margin-top: 3px; }
+.w-foot .btn { align-self: auto; flex: none; }
+
+.modal { width: min(680px, calc(100vw - 32px)); }
+.modal-in { padding: 22px 26px 26px; display: flex; flex-direction: column; gap: 14px; font-size: 13px; line-height: 1.75; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; margin-right: -8px; }
+.modal h2 { font-size: 18px; }
+.modal h3 { font-size: 14px; }
+.srcs { display: grid; gap: 10px; }
+.srcs dt { font-weight: 600; }
+.srcs dd { color: var(--muted); }
+.srcs a { color: var(--accent); }
+
+/* 右から開く引き出し */
+.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(460px, 100vw); border-width: 0 0 0 1px; }
+.drawer-in { padding: 18px 24px 40px; display: flex; flex-direction: column; gap: 4px; }
+.drawer-head { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; margin: -18px -24px 0; padding: 14px 16px 10px 24px; background: var(--surface); }
+.drawer h2 { display: flex; gap: 8px; align-items: center; font-size: 18px; }
+.drawer h2 svg { color: var(--accent); }
+.drawer section { padding: 16px 0; border-top: 1px solid var(--line); }
+.drawer-head + section { border-top: 0; }
+.drawer h3 { margin-bottom: 8px; font-size: 14px; }
+.drawer p { margin-bottom: 6px; font-size: 14px; line-height: 1.75; }
+.drawer .muted { font-size: 13px; }
+.drawer .news-meta { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+.news-meta time { font-variant-numeric: tabular-nums; }
+.news-new { background: var(--accent-soft); color: var(--accent); }
+.news-item ul { padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.7; }
+.h-tours { display: flex; flex-direction: column; gap: 2px; }
+.h-map { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 4px; margin-bottom: 10px; font-size: 12px; }
+.h-map > div { padding: 14px 8px; display: flex; flex-direction: column; align-items: center; text-align: center; font-weight: 600; border-radius: var(--r-ctl); background: var(--veil); }
+.h-map .h-top { grid-column: 1 / -1; padding: 6px 10px; font-weight: 400; color: var(--muted); }
+.h-map small { font-weight: 400; color: var(--muted); }
+.h-colors { list-style: none; margin-bottom: 8px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.h-colors li { display: grid; grid-template-columns: 30px 8.5em 1fr; gap: 8px; align-items: center; font-size: 13px; }
+.h-ops, .h-terms { display: flex; flex-direction: column; gap: 8px; }
+.h-ops div { display: grid; grid-template-columns: 9.5em 1fr; gap: 8px; font-size: 13px; }
+.h-ops dt, .h-terms dt { font-weight: 600; }
+.h-terms div { font-size: 13px; line-height: 1.7; }
+.h-terms dd { color: var(--muted); }
+
+/* ツアー：対象だけを照らし、横に説明の札を出す */
+.tour { position: fixed; inset: 0; z-index: 50; }
+.tour-shade { position: absolute; inset: 0; }
+.tour-spot { position: fixed; border-radius: var(--r-panel); pointer-events: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 9999px var(--scrim); }
+.tour-card { position: fixed; padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); }
+.tour-card:focus { outline: none; }
+.tour-head { display: flex; justify-content: space-between; align-items: center; margin-right: -8px; }
+.tour-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tour-card h2 { font-size: 16px; }
+.tour-card p { font-size: 14px; line-height: 1.75; }
+.tour-dots { display: flex; gap: 4px; }
+.tour-dots i { width: 16px; height: 3px; border-radius: 2px; background: var(--veil-strong); }
+.tour-dots i.done { background: var(--muted); }
+.tour-dots i.on { background: var(--accent); }
+.tour-nav { display: flex; justify-content: space-between; margin-top: 4px; }
+.tour-card .tour-keys { font-size: 12px; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .tour-spot { transition: top 200ms, left 200ms, width 200ms, height 200ms; } }
+
+@media (max-width: 900px) {
+  .welcome { padding: 20px; }
+  .w-roles, .w-layout { grid-template-columns: 1fr; }
+  .w-foot { flex-direction: column; align-items: stretch; }
+}

@@ -1,0 +1,98 @@
+/* 板の中身：対象物の詳細・数値・断面図・記録。業務・能登・技術ガイドで共通 */
+.dcard { display: flex; flex-direction: column; gap: 16px; padding: 16px 18px; }
+.dhead { display: flex; gap: 10px; align-items: flex-start; }
+.dhead > div { flex: 1; min-width: 0; }
+.dhead .sicon { width: 34px; height: 34px; }
+.dhead .icon-btn { margin: -4px -8px 0 0; }
+.dcard h2 { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; line-height: 1.4; }
+.sub { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* 判定：いちばん先に読む所。大きい数字と、必要水深との差 */
+.verdict { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; align-items: center; padding: 12px 14px; border-radius: 10px; background: var(--veil); }
+.verdict.s-danger { background: var(--danger-soft); }
+.verdict.s-caution { background: var(--caution-soft); }
+.verdict .v-main { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); }
+.verdict .v-main b { font-size: 38px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; color: var(--fg); font-variant-numeric: tabular-nums; }
+.verdict .v-side { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.verdict .v-side b { font-size: 15px; }
+.verdict .badge { padding: 0; background: none; }
+.verdict i, .fact i, .oval i { font-style: normal; font-size: 0.5em; font-weight: 500; margin-left: 2px; color: var(--muted); }
+.fact i { font-size: 12px; }
+
+.facts { display: grid; gap: 12px 16px; }
+.facts.two { grid-template-columns: 1fr 1fr; }
+.fact dt { font-size: 12px; color: var(--muted); }
+.fact dd { font-size: 19px; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.fact dd small { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.fact.t-danger dd { color: var(--danger); }
+.fact.t-caution dd { color: var(--caution); }
+.total-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.total-line span { color: var(--muted); font-size: 12px; }
+.total-line b { font-size: 17px; font-variant-numeric: tabular-nums; }
+
+.dsec { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
+.dsec h3 { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+.dsec h3 > svg { color: var(--muted); }
+.est { display: flex; flex-direction: column; font-size: 13px; }
+.est div { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 34px; }
+.est dt { color: var(--muted); }
+.est dd { display: flex; align-items: center; gap: 6px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.est input { width: 84px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); text-align: right; font-size: 14px; font-weight: 600; }
+.est input:hover { border-color: var(--muted); }
+.est .total { margin: 4px 0; padding: 4px 0; border: solid var(--line); border-width: 1px 0; }
+.est .total dt { color: var(--fg); font-weight: 600; }
+.est .total dd { font-size: 21px; }
+.est .reset { border: 0; background: none; padding: 0; font-size: 12px; color: var(--accent); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+.links { display: flex; flex-direction: column; gap: 2px; }
+.link { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 10px; margin: 0 -10px; text-align: left; border: 0; border-radius: var(--r-ctl); background: none; cursor: pointer; font-size: 13px; }
+.link:hover { background: var(--veil); }
+.link small { margin-left: auto; font-size: 12px; color: var(--muted); }
+.link small.chip { color: var(--fg); }
+.link svg { color: var(--muted); flex: none; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions .btn { min-height: 38px; }
+.actions .push { margin-left: auto; }
+kbd { font-size: 12px; opacity: 0.75; margin-left: 2px; }
+
+.next, .tourcard { display: flex; align-items: center; gap: 12px; padding: 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.next:hover, .tourcard:hover { border-color: var(--accent); background: var(--accent-soft); }
+.next span:nth-child(2), .tourcard span { flex: 1; display: flex; flex-direction: column; }
+.next small, .tourcard small { font-size: 12px; color: var(--muted); }
+.next b, .tourcard b { font-size: 14px; }
+.tourcard { background: none; }
+.tourcard > svg:first-child { color: var(--accent); }
+.msg { white-space: pre-wrap; font: inherit; font-size: 13px; background: var(--veil); border-radius: var(--r-ctl); padding: 10px 12px; }
+.status { font-size: 12px; color: var(--muted); min-height: 1em; }
+.save-as { display: flex; align-items: center; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.save-as span { margin-right: auto; }
+.save-as .btn { align-self: auto; color: var(--fg); }
+.ends { display: grid; gap: 4px; font-size: 13px; }
+.ends div { display: flex; gap: 10px; }
+.ends dt { font-weight: 700; color: var(--accent); }
+.ends dd { font-family: var(--mono); font-size: 12px; line-height: 1.8; }
+
+.apilog summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 12px; color: var(--muted); }
+.apilog ol { list-style: none; margin: 6px 0; padding: 0; font: 12px/1.6 var(--mono); }
+.apilog li { display: grid; grid-template-columns: 64px 54px 1fr auto; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+.apilog li.ng { color: var(--danger); }
+
+/* 断面図 */
+.profile svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.profile .grid { stroke: var(--line); stroke-width: 1; }
+.profile .sea { stroke: var(--accent); stroke-width: 1.5; }
+.profile .tick { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.profile .tick.end { fill: var(--accent); font-weight: 700; }
+.profile .area, .profile .ground { fill: var(--chart-area); }
+.profile .line { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linejoin: round; }
+.profile .compare { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.profile .lack { fill: var(--danger-mark); fill-opacity: 0.38; }
+.profile .need { stroke: var(--danger); stroke-width: 1.5; stroke-dasharray: 5 3; }
+.profile .need-tick { fill: var(--danger); font-weight: 600; }
+.profile .mark { fill: var(--start); }
+.profile figcaption { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; color: var(--muted); }
+.profile figcaption b { color: var(--fg); font-variant-numeric: tabular-nums; }
+.profile .key { display: inline-flex; align-items: center; gap: 5px; }
+.profile .key i { width: 12px; height: 10px; border-radius: 2px; }
+.profile .k-lack { background: var(--danger-mark); opacity: 0.5; }
+.profile .k-compare { height: 0 !important; border-top: 2px dashed var(--muted); border-radius: 0 !important; }

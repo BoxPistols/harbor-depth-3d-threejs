@@ -1,0 +1,50 @@
+// 立場ごとの案内（ツアー）。画面の部品を1つずつ照らして説明する。before で、その説明に合う画面の状態にそろえる
+import type { TourStep } from "../../ui/help/Tour";
+import type { Role, Selection, Tab } from "./model";
+
+export interface TourTools {
+  setTab: (t: Tab) => void;
+  setSel: (s: Selection) => void;
+  /** 何も選んでいない、全体の表示に戻す */
+  home: () => void;
+  look: (l: "real" | "depth" | "need") => void;
+  /** いちばん急ぐ区画と、データがいちばん古い区画 */
+  urgent: { id: string; name: string };
+  stalest: { id: string; name: string; days: number };
+}
+
+const DIVE: TourStep = { target: "dive-tab", title: "潜る画面", body: "上の「潜る」から、この港の海底を、泳ぐ人の目の高さで見られます。業務とは別の遊びの画面です。区画の詳細の「ここから潜る」からも入れます。" };
+const FLOW_STEP: TourStep = { target: "flow", title: "業務の流れ", body: "いま、どの段階にいるかを示します。線を押すと、その段階の画面に移れます。" };
+
+export function tourSteps(role: Role, { setTab, setSel, home, look, urgent, stalest }: TourTools): TourStep[] {
+  const view: TourStep = { target: "view", title: "実際の港の3D", body: "福田漁港の地形と水深を、公開されている測量から作っています。ドラッグで回し、ホイールで寄ります。区画の名札か、その場所を押すと選べます。" };
+  if (role === "admin") return [
+    { target: "browser", title: "区画の一覧", body: "港を、管理の単位（区画）に分けています。対応を急ぐ順に並び、アイコンと文字で判定を示します。", before: () => { setTab("zones"); home(); look("real"); } },
+    view,
+    { target: "looks", title: "水を透かして見る", body: "「必要水深との差」にすると、水が透けて、足りない所が赤、余裕1m未満の所が橙で見えます。「実際の見た目」で元に戻ります。", before: () => look("need") },
+    { target: "when", title: "何年後かの海底", body: "つまみを動かすと、砂がたまって浅くなった海底に変わります。たまる速さは仮の値です。" },
+    { target: "detail", title: "区画の詳細", body: `いちばん急ぐ「${urgent.name}」を選びました。浅い所・下回る面積・下回る時期と、区画を通る断面を確かめます。「？」で言葉の意味が出ます。`, before: () => setSel({ type: "zone", id: urgent.id }) },
+    { target: "estimate", title: "見積もり", body: "必要水深まで掘る砂の量（土量）と、概算の費用です。必要水深と単価は仮の値で、ここで変えられます。「掘ったあとの海底を3Dで見る」も押してみてください。" },
+    { target: "actions", title: "次にできること", body: "選んだ区画でできる操作が、ここに出ます。「しゅんせつ要望を作る」を押すと、数値の入った下書きができます。" },
+    FLOW_STEP,
+    { target: "roles", title: "立場の切り替え", body: "立場を変えると、最初に開く一覧と、出てくる操作が変わります。使い方は、いつでも右上から開けます。" },
+    DIVE,
+  ];
+  if (role === "collect") return [
+    { target: "browser", title: "協力漁船の一覧", body: "漁の行き帰りに、魚群探知機で水深を測ってくれる船です（船と航跡は架空）。最後の航海が古い船は橙で示します。", before: () => { setTab("boats"); home(); look("real"); } },
+    { target: "view", title: "航跡と区画", body: "緑の線が、各船の航跡です。航跡の通らない区画は、県が測ったときのデータのままになります。" },
+    { target: "detail", title: "漁船の詳細", body: "「大漁丸」を選びました。通った区画と、次の航海で通ってほしい区画が分かります。連絡文は、コピーしてそのまま使えます。", before: () => setSel({ type: "boat", id: "b-3" }) },
+    { target: "detail", title: "データが古い区画", body: `「${stalest.name}」は、${stalest.days}日前のデータです。「データの新しさ」が橙なら、30日より古い印です。`, before: () => { setTab("zones"); setSel({ type: "zone", id: stalest.id }); } },
+    { target: "actions", title: "再測深を頼む", body: "押すと依頼の下書きができ、記録の一覧で進み具合を追えます。" },
+    FLOW_STEP,
+    DIVE,
+  ];
+  return [
+    { target: "browser", title: "区画と漁場", body: "船の通る区画と、港の南の漁場が並びます。漁業者の立場では、水を透かして、深さの色で見せます。", before: () => { setTab("zones"); home(); look("depth"); } },
+    { ...view, body: "ドラッグで回し、ホイールで寄ります。海の上を指すと、左下に、その地点の水深と緯度・経度が出ます。" },
+    { target: "detail", title: "漁場の断面", body: "「港の南の漁場」を選びました。漁場を横切る断面で、急に深くなる所などを確かめられます。", before: () => setSel({ type: "zone", id: "z-ground" }) },
+    { target: "cut", title: "断面を引く", body: "このボタンを押してから海の上を2か所押すと、その間の断面が出ます。" },
+    { target: "actions", title: "操業メモを残す", body: "気づいたことを、区画にひも付けてメモに残せます。記録の一覧から、あとで見返せます。" },
+    DIVE,
+  ];
+}

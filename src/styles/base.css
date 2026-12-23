@@ -1,0 +1,36 @@
+/* 土台：文字・余白の初期値と、3Dの上に浮かべる板 */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--fg);
+  font: 14px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, p, dl, dd, ol, ul, figure { margin: 0; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+code, pre, kbd { font-family: var(--mono); }
+.muted { color: var(--muted); font-size: 13px; }
+
+.app { display: flex; flex-direction: column; height: 100dvh; }
+.app > main { flex: 1; min-height: 0; }
+
+/* 眺めの上に浮く板。下の眺めの色がうっすら透け、文字は下の明暗によらず読める（濃さは contrast.test.ts で確かめる） */
+/* ぼかしは -webkit- を先に書く。逆の順だと、ビルドの圧縮で backdrop-filter が落ち、Chrome と Firefox でぼけない */
+.float, .glass {
+  background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--r-panel); color: var(--fg);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+}
+.float { box-shadow: var(--shadow-panel); }
+.glass { position: absolute; margin: 0; border-radius: var(--r-ctl); padding: 6px 10px; font-size: 12px; }
+
+/* 3Dの枠と、名札を置く層 */
+.view { position: relative; min-height: 0; background: var(--sunken); }
+.view canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.view canvas:active { cursor: grabbing; }
+.view canvas:focus-visible { outline-offset: -3px; }
+.label-host { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+.fallback { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 24px; text-align: center; }
+.fallback p { display: flex; gap: 8px; align-items: center; max-width: 32em; }

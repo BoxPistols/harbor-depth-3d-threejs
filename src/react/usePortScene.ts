@@ -1,0 +1,77 @@
+// 港の3D（PortScene）とReactの境目。3Dの物はReactの状態に入れず、refで1つだけ持つ。
+// - 作る・捨てる：港のデータがそろい、canvasが画面に出たとき。設定が変わっても作り直さない
+// - 値を渡す：表示の設定が変わるたびに、差分だけを3Dへ渡す
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { PortScene, type PickResult, type PortOptions, type TrackState, type View } from "../scene/port/PortScene";
+import type { Site } from "./useSite";
+
+export interface PortCallbacks {
+  onPick?: (p: PickResult | null) => void;
+  onHover?: (p: PickResult | null) => void;
+  onSelectZone?: (id: string) => void;
+  onTrack?: (s: TrackState) => void;
+  /** 画面の奥の方角（度。北が 0、時計回り） */
+  onHeading?: (deg: number) => void;
+  /** 注視点のあたりの縮尺（画面の1画素が何 m か） */
+  onScale?: (metersPerPixel: number) => void;
+  /** 航跡の再生中に魚群探知機が底を測るたびに。水深（m）・必要水深より浅いか・画面の左右の位置（−1〜1） */
+  onPing?: (depth: number, short: boolean, pan: number) => void;
+  /** 一部の部品を読めなかったときの知らせ */
+  onNotice?: (message: string) => void;
+  /** WebGL が使えないなど、3Dを出せないとき */
+  onError?: (error: unknown) => void;
+}
+
+export interface PortHandle {
+  ref: RefObject<PortScene | null>;
+  /** 3Dの用意ができたか。できたあとに、区画や航跡を渡す */
+  ready: boolean;
+  /** 読み込みの進み（0〜1） */
+  progress: number;
+}
+
+export function usePortScene(
+  canvas: RefObject<HTMLCanvasElement | null>, labels: RefObject<HTMLElement | null>,
+  site: Site | null, options: PortOptions, home: View, callbacks: PortCallbacks,
+): PortHandle {
+  const ref = useRef<PortScene | null>(null);
+  const [ready, setReady] = useState(false);
+  const [progress, setProgress] = useState(0);
+  // 作る effect の依存を増やさず、いつも最新の値を読む
+  const latest = useRef({ options, callbacks, home });
+  latest.current = { options, callbacks, home };
+
+  useEffect(() => {
+    if (!site || !canvas.current) return;
+    let scene: PortScene;
+    try {
+      scene = new PortScene(canvas.current, site.data, site.field, latest.current.options, latest.current.home, labels.current ?? undefined);
+    } catch (error) {
+      latest.current.callbacks.onError?.(error);
+      return;
+    }
+    const to = () => latest.current.callbacks;
+    scene.onReady = () => setReady(true);
+    scene.onProgress = setProgress;
+    scene.onError = (e) => to().onError?.(e);
+    scene.onNotice = (m) => to().onNotice?.(m);
+    scene.onPick = (p) => to().onPick?.(p);
+    scene.onHover = (p) => to().onHover?.(p);
+    scene.onTrack = (s) => to().onTrack?.(s);
+    scene.onPing = (d, short, pan) => to().onPing?.(d, short, pan);
+    scene.onSelectZone = (id) => to().onSelectZone?.(id);
+    scene.onHeading = (d) => to().onHeading?.(d);
+    scene.onScale = (m) => to().onScale?.(m);
+    // ?fps=2 のように付けると、1秒に描く回数を抑える（e2e で3Dを見ないテスト用。普段は付けない）
+    const fps = Number(new URLSearchParams(window.location.search).get("fps"));
+    if (fps > 0) scene.setMaxFps(fps);
+    ref.current = scene;
+    return () => { scene.dispose(); ref.current = null; setReady(false); setProgress(0); };
+  }, [canvas, labels, site]);
+
+  // options は毎回新しいオブジェクトになるので、中身が変わったときだけ渡す
+  const key = JSON.stringify(options);
+  useEffect(() => { ref.current?.update(latest.current.options); }, [key]);
+
+  return { ref, ready, progress };
+}

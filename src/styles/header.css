@@ -1,0 +1,47 @@
+/* 全ページ共通の見出し。左に名前と画面の切り替え、右に立場・お知らせ・使い方・テーマ */
+.bar { position: relative; z-index: 5; display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.bar-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bar h1 { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 6px; font-size: 15px; font-weight: 700; white-space: nowrap; }
+.bar h1 svg { color: var(--accent); }
+.tabs { display: flex; gap: 2px; }
+.tabs a { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px; border-radius: var(--r-ctl); color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
+.tabs a:hover { background: var(--veil); color: var(--fg); }
+.tabs a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.bar .btn { align-self: auto; border-color: transparent; background: none; padding: 0 10px; min-height: 34px; }
+.bar .btn:hover { background: var(--veil); border-color: transparent; }
+.bar .seg button { min-width: 32px; padding: 2px 8px; }
+.bar .lead { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.themes button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.themes button { position: relative; }
+
+.news-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+
+/* 業務の画面では、見出しも眺めの上に浮く2つの板にする */
+.ops > .bar { position: absolute; inset: var(--gap) var(--gap) auto; padding: 0; background: none; border: 0; pointer-events: none; }
+.ops > .bar > .bar-group {
+  height: var(--head); padding: 0 6px; pointer-events: auto; border: 1px solid var(--glass-line); border-radius: var(--r-panel); background: var(--glass); box-shadow: var(--shadow-panel);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+}
+
+/* 潜る画面への入口。業務の操作と分けて、水の中の青緑で示す */
+.dive-tab-wrap { position: relative; display: inline-flex; }
+.tabs a.dive-tab { color: var(--dive-entry); font-weight: 600; }
+.tabs a.dive-tab:hover { background: var(--dive-entry-soft); }
+.btn.dive-link { color: var(--dive-entry); }
+.btn.dive-link:hover { background: var(--dive-entry-soft); border-color: var(--dive-entry); }
+.dive-preview { position: absolute; top: calc(100% + 12px); left: 0; z-index: 60; width: 300px; padding: 10px; display: flex; flex-direction: column; gap: 6px; white-space: normal; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); color: var(--fg); pointer-events: none; }
+.dive-preview canvas { display: block; width: 100%; height: 160px; border-radius: var(--r-ctl); background: var(--sunken); }
+.dive-preview b { font-size: 14px; color: var(--dive-entry); }
+.dive-preview p { font-size: 13px; line-height: 1.6; color: var(--muted); }
+
+/* 入りきらない幅では、文字を隠してアイコンだけにする。名前は title と読み上げに残る */
+@media (max-width: 1360px) { .news-btn .lbl { display: none; } }
+@media (max-width: 1260px) { .roles button span, .help-btn .lbl { display: none; } }
+@media (max-width: 1060px) { .tabs a svg { display: none; } .tabs a { padding: 0 9px; } }
+@media (max-width: 900px) {
+  .bar, .ops > .bar { position: relative; inset: auto; flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .ops > .bar > .bar-group { height: auto; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .bar-group { flex-wrap: wrap; }
+  .bar h1 { padding-left: 0; }
+  .tabs { overflow-x: auto; max-width: calc(100vw - 20px); }
+}

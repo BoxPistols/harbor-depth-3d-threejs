@@ -1,0 +1,46 @@
+// 出典と、実測・仮の区別。何を信じてよく、何が試作のための仮の値かを1か所で確かめられるようにする
+import { useEffect, useRef } from "react";
+import { DATUM } from "../../site/field";
+import type { SiteMeta } from "../../site/types";
+import { Icon } from "../../ui/Icon";
+
+const REAL: [string, string][] = [
+  ["海底の地形", "公開されている測量の点群（1mの格子）。静岡県が測ったもの"],
+  ["陸・岸壁・建物", "公開されている航空レーザーの点群と、空中写真から起こした形"],
+  ["道・川・建物の輪郭・地名", "公開されている地図のデータ"],
+];
+const PROVISIONAL: [string, string][] = [
+  ["区画の分け方と名前", "地形と写真を見て、この試作のために決めたもの。港の正式な区分ではありません"],
+  ["必要水深", "航路5m・泊地4m・岸壁前3mと置いた値。区画の詳細で変えられます"],
+  ["堆積の速さと、何年後かの見込み", "海底の測量は1回分だけなので、速さは仮の値です"],
+  ["協力漁船・航跡・記録・単価", "すべて架空です。記録はこのブラウザの中だけに保存されます"],
+];
+
+export function SourcesDialog({ meta, onClose }: { meta: SiteMeta | null; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
+  const list = (items: [string, string][]) => <dl>{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+  return (
+    <dialog ref={ref} className="modal sources-dialog" aria-labelledby="sources-title" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+      <div className="modal-in">
+        <div className="modal-head">
+          <h2 id="sources-title">データの出典と、仮の値</h2>
+          <button type="button" className="icon-btn plain" onClick={onClose} aria-label="閉じる"><Icon name="x" /></button>
+        </div>
+        <section><h3><span className="badge s-ok">実測・公開データ</span></h3>{list(REAL)}</section>
+        <section><h3><span className="badge s-caution">この試作のための仮の値</span></h3>{list(PROVISIONAL)}</section>
+        <section>
+          <h3>水深の基準</h3>
+          <p>{DATUM.note}</p>
+          <p>航海や工事の判断には使えません。</p>
+        </section>
+        <section>
+          <h3>出典</h3>
+          <ul className="srcs">
+            {(meta?.sources ?? []).map((s) => <li key={s.name}><a href={s.url} target="_blank" rel="noreferrer">{s.name}<Icon name="external" size={13} /></a><small>{s.licence}{s.note && `・${s.note}`}</small></li>)}
+          </ul>
+        </section>
+      </div>
+    </dialog>
+  );
+}
