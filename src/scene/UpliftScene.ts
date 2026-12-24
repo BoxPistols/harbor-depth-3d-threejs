@@ -177,7 +177,7 @@ export class UpliftScene {
     if (soundings.length) {
       const points = soundings.flatMap(({ lon, lat }) => { const { x, z } = sceneAt(this.terrain, lon, lat); return [x, 1, z]; });
       this.marks = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(points, 3)),
-        new THREE.PointsMaterial({ color: paintFor(threeColor(U.measured)), size: 7, sizeAttenuation: false, depthTest: false }));
+        new THREE.PointsMaterial({ color: paintFor(threeColor(U.measured)), size: 7, sizeAttenuation: false, depthTest: false, transparent: true }));
       this.marks.renderOrder = 3;
       this.scene.add(this.marks);
     }
@@ -202,7 +202,7 @@ export class UpliftScene {
         const x = a.x + (b.x - a.x) * s / steps, z = a.z + (b.z - a.z) * s / steps;
         points.push(x, Math.max(this.heightAt(x, z), 0) + 2, z);
       }
-      this.section = new Line2(new LineGeometry().setPositions(points), new LineMaterial({ color: paintFor(threeColor(U.section)), linewidth: 3, depthTest: false }));
+      this.section = new Line2(new LineGeometry().setPositions(points), new LineMaterial({ color: paintFor(threeColor(U.section)), linewidth: 3, depthTest: false, transparent: true }));
       this.section.renderOrder = 4;
       this.section.frustumCulled = false;
       this.scene.add(this.section);
