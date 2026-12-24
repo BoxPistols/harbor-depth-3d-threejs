@@ -123,7 +123,7 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
   #define TAU 6.28318531
   ${skyGlsl(rich)}${waveGlsl(detail.waves)}${PLACE_GLSL(rich)}
   uniform sampler2D tDepth, tWater; uniform vec4 uDepthRect; uniform float uClear, uExag, uTime, uFoam; uniform vec3 uChop;
-  ${detail.shadow ? "uniform sampler2DShadow tShade; uniform mat4 uShadeMatrix; uniform float uShadeTexel;" : ""}
+  ${detail.shadow ? "uniform sampler2DShadow tShade; uniform mat4 uShadeMatrix; uniform float uShadeTexel, uShadeDark;" : ""}
   in vec3 vW; in vec2 vP; in float vLift; out vec4 o;
 
   float schlick(float c) { return 0.02 + 0.98 * pow(1.0 - clamp(c, 0.0, 1.0), 5.0); }   // フレネル：水は、浅い角度ほど鏡になる
@@ -141,7 +141,7 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
     vec4 q = uShadeMatrix * vec4(p, 1.0); vec3 c = q.xyz / q.w; float lit = 0.0;
     if (any(lessThan(c, vec3(0.0))) || any(greaterThan(c, vec3(1.0)))) return 1.0;
     for (int i = 0; i < 9; i++) lit += texture(tShade, vec3(c.xy + (vec2(i % 3, i / 3) - 1.0) * uShadeTexel * 1.3, c.z - 0.0002));
-    return lit / 9.0;` : "return 1.0;"}
+    return mix(1.0, lit / 9.0, uShadeDark);` : "return 1.0;"}
   }
 
   // 視線の先で、描いてある（縦に強調された）海底に当たるまでの、本当の水の深さ（m）
@@ -356,8 +356,10 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
     uDepthRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uSite: { value: 0 }, uClear: { value: 0 }, uExag: { value: 1 }, uFoam: { value: 1 },
     uGrid: { value: new THREE.Vector4(1, 0, 1, 0) }, uFan: { value: new THREE.Vector2(0, Math.PI * 2) }, uChop: { value: new THREE.Vector3(1.25, 1.4, 1.3) },
     uTall: { value: 0.22 }, uTurn: { value: new THREE.Vector2() }, uCount: { value: new THREE.Vector2() },
-    tShade: { value: null }, uShadeMatrix: { value: sun.shadow.matrix }, uShadeTexel: { value: 1 / Math.max(detail.shadow, 1) },
+    tShade: { value: null }, uShadeMatrix: { value: sun.shadow.matrix }, uShadeTexel: { value: 1 / Math.max(detail.shadow, 1) }, uShadeDark: { value: 1 },
   };
+  const chop = (own.uChop.value as THREE.Vector3).clone();
+  let waving = 1;
   const grid = fanGrid(detail.rings, detail.sectors);
   const water = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, transparent: true, premultipliedAlpha: true, depthWrite: true,
@@ -369,7 +371,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
   object.name = "sea";
   object.frustumCulled = false;
   object.renderOrder = -10;
-  object.onBeforeRender = () => { own.tShade.value = sun.shadow.map?.depthTexture ?? null; };   // 影の画像は、場面を描き始めたときに作られる
+  object.onBeforeRender = () => { own.tShade.value = sun.shadow.map?.depthTexture ?? null; own.uShadeDark.value = sun.shadow.intensity; };   // 影の画像は、場面を描き始めたときに作られる
   draw(foamPass, foam);
 
   let baked: THREE.Texture[] = [];
@@ -422,10 +424,11 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
       swells.forEach((texture, i) => { own[`tSwell${i}`].value = texture; });
       baked = [muddy, ...swells];
     },
-    setLook({ visible, clarity, exag }) {
+    setLook({ visible, clarity, exag, waves: power }) {
       if (visible !== undefined) object.visible = visible;
       if (clarity !== undefined) own.uClear.value = THREE.MathUtils.clamp(clarity, 0, 1);
       if (exag !== undefined) own.uExag.value = Math.max(exag, 0.1);
+      if (power !== undefined) { waving = power; own.uChop.value.copy(chop).multiplyScalar(power); own.uFoam.value = power; }
     },
     update({ wind }, time, dt, camera) {
       if (!object.visible) return;
@@ -434,7 +437,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
         own.uTurn.value.setComponent(i, (time / period) % 1);
         own.uCount.value.setComponent(i, Math.floor(time / period) % 4096);
       });
-      own.uTall.value = 0.24 + 0.022 * Math.min(wind, 16);
+      own.uTall.value = (0.24 + 0.022 * Math.min(wind, 16)) * waving;
       aim(camera);
     },
     dispose() {

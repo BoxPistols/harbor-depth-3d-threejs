@@ -83,6 +83,7 @@ export function createEngine(gl: THREE.WebGLRenderer, tier: Tier): Engine {
     restore() { sky.reset(); sea.restore(); engine.setWeather(weather); },
     setSea(look: Partial<SeaLook>) { sea.setLook(look); },
     setGrade(v) { post?.setGrade(v); },
+    setAir(v) { sky.setAir(v); },
     setSite(site) { sea.setSite(site); },
     air: (material) => addAir(material, sky.uniforms),
     refreshShadow() { gl.shadowMap.needsUpdate = true; },

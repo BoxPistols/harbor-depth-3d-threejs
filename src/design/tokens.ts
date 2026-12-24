@@ -121,6 +121,9 @@ export const scene = {
   lineCasing: "#0b1a22",
   /** 色を付けない表示の地形 */
   floorPlain: "#c9cdd0",
+  /** 技術ガイドで、色を付けずに形だけを見せるときの粘土と、海底の網の目の線 */
+  clay: "#a9aba8",
+  meshLine: "#1f4a60",
   /** 必要水深との差の表示で、区画の外を薄めるときに混ぜる灰色 */
   unknown: "#b9bfc2",
   sunLight: "#ffffff",

@@ -37,6 +37,8 @@ export interface SeaLook {
   clarity: number;
   /** 海底の縦の強調（描いてある海底の高さ ÷ 本当の高さ） */
   exag: number;
+  /** 波と泡の強さ（0〜1）。0 で、鏡のように平らな海 */
+  waves: number;
 }
 
 /** ほかの材質からも使える値。どれも setWeather と update が書き換える */
@@ -77,6 +79,8 @@ export interface Engine {
   setSea(look: Partial<SeaLook>): void;
   /** 写真らしい締まりを足す強さ（0〜1）。画面全体の色が変わるので、凡例と色を見比べる表示では 0 にする。low では効かない */
   setGrade(v: number): void;
+  /** 物と海にかかる霞の強さ（0〜1）。1 で、天気から計算した濃さ */
+  setAir(v: number): void;
   /** 港の形を渡す。null なら外海 */
   setSite(site: SeaSite | null): void;
   /** 霞（遠くほど空の色へ近づく）を材質に足す */

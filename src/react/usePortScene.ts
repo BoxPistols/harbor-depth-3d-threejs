@@ -3,6 +3,7 @@
 // - 値を渡す：表示の設定が変わるたびに、差分だけを3Dへ渡す
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { PortScene, type PickResult, type PortOptions, type TrackState, type View } from "../scene/port/PortScene";
+import type { Tier } from "../scene/engine/types";
 import type { Site } from "./useSite";
 
 export interface PortCallbacks {
@@ -33,6 +34,8 @@ export interface PortHandle {
 export function usePortScene(
   canvas: RefObject<HTMLCanvasElement | null>, labels: RefObject<HTMLElement | null>,
   site: Site | null, options: PortOptions, home: View, callbacks: PortCallbacks,
+  /** 描き込みの段。渡さなければ端末に合わせる。変えると、3Dを作り直す */
+  tier?: Tier,
 ): PortHandle {
   const ref = useRef<PortScene | null>(null);
   const [ready, setReady] = useState(false);
@@ -45,7 +48,7 @@ export function usePortScene(
     if (!site || !canvas.current) return;
     let scene: PortScene;
     try {
-      scene = new PortScene(canvas.current, site.data, site.field, latest.current.options, latest.current.home, labels.current ?? undefined);
+      scene = new PortScene(canvas.current, site.data, site.field, latest.current.options, latest.current.home, labels.current ?? undefined, tier);
     } catch (error) {
       latest.current.callbacks.onError?.(error, "webgl");
       return;
@@ -67,7 +70,7 @@ export function usePortScene(
     if (fps > 0) scene.setMaxFps(fps);
     ref.current = scene;
     return () => { scene.dispose(); ref.current = null; setReady(false); setProgress(0); };
-  }, [canvas, labels, site]);
+  }, [canvas, labels, site, tier]);
 
   // options は毎回新しいオブジェクトになるので、中身が変わったときだけ渡す
   const key = JSON.stringify(options);

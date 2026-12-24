@@ -252,6 +252,7 @@ export function createSky(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
   const own: Uniforms = {
     uCover: { value: 0 }, uJitter: { value: 0 }, uSunLow: { value: new THREE.Color() }, uSunHigh: { value: new THREE.Color() }, uSunDisc: { value: new THREE.Color() },
     tNoise: { value: null }, tCloudMap: { value: null }, tCloud: { value: null }, uFloor: { value: -1 },
+    uAirLoss: { value: new THREE.Vector3() },                            // 空と雲に使う分。物の霞だけを弱めても（setAir）、雲は描き変わらない
   };
   const all = { ...uniforms, ...own };
 
@@ -266,6 +267,7 @@ export function createSky(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
   let environment: ReturnType<THREE.PMREMGenerator["fromEquirectangular"]> | null = null;
 
   let current = "", tile = 0, sharp = -1, clock = 0;                    // sharp は、細かく描き直した区画の数。-1 は、まだ1度も描いていないとき
+  let mist = 1;                                                         // 物にかかる霞の強さ（setAir）
   function drawTile(index: number, amount: number, last: boolean) {
     const { panorama: target } = made!.targets, pass = made!.passes.panorama, w = width / columns, h = height / rows;
     pass.blendAlpha = amount;
@@ -294,7 +296,8 @@ export function createSky(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
       uniforms.uSunDir.value.set(...sunDirection(weather));
       uniforms.uSunColor.value.setRGB(...air.sun);
       uniforms.uSkyColor.value.setRGB(...air.ambient);
-      uniforms.uAirLoss.value.set(...air.loss);
+      own.uAirLoss.value.set(...air.loss);
+      this.setAir(mist);
       uniforms.uDusk.value = 1 - THREE.MathUtils.smoothstep(sun, 2, 12);
       own.uCover.value = cover;
       own.uSunLow.value.setRGB(...air.sunAt2km);
@@ -318,6 +321,8 @@ export function createSky(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
       current = key;
       return true;
     },
+    /** 物にかかる霞の強さ（0〜1）。1 で、天気から計算した濃さ */
+    setAir(v: number) { mist = v; uniforms.uAirLoss.value.copy(own.uAirLoss.value).multiplyScalar(v); },
     /** ためた画像が失われたとき、次の setWeather で始めから描き直させる */
     reset() { current = ""; sharp = -1; tile = 0; },
     /** 雲を少しずつ描き進める。moving が false（動きを減らす設定など）でも、粗い絵は細かくし終える */

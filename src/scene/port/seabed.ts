@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { SeaKind, type GridMeta } from "../../site/types";
 import { patch } from "../engine/patch";
+import type { Tier } from "../engine/types";
 
 /** 色の付け方。real は砂の色のまま（本物の見え方）、depth は水深の色、need は必要水深との差 */
 export type SeabedColor = "real" | "depth" | "need";
@@ -25,6 +26,8 @@ export interface SeabedStyle {
   /** 測っていない海 */
   unknown: THREE.Color;
   line: THREE.Color;
+  clay: THREE.Color;
+  mesh: THREE.Color;
 }
 
 /** 区画と堆積の場。どちらも海底の格子と同じ範囲を覆う */
@@ -57,7 +60,14 @@ export interface SeabedState {
   digs: number[];
   /** 明るくする区画の番号 */
   focus: number;
+  /** 砂の色の代わりに、形だけを見せる粘土にする割合（0〜1） */
+  clay: number;
+  /** 描いている網の目の線の濃さ（0〜1） */
+  mesh: number;
 }
+
+/** 段ごとの、描く網の目の大きさ（m） */
+export const SPACING: Record<Tier, number> = { high: 2.5, medium: 4, low: 8 };
 
 export interface Seabed {
   object: THREE.Mesh;
@@ -131,6 +141,7 @@ export function createSeabed(input: SeabedInput, spacing: number, fine: boolean,
     uRamp: { value: Array.from({ length: 6 }, () => new THREE.Color()) },
     uDanger: { value: new THREE.Color() }, uCaution: { value: new THREE.Color() }, uSafe: { value: new THREE.Color() },
     uUnknown: { value: new THREE.Color() }, uLine: { value: new THREE.Color() },
+    uClay: { value: 0 }, uClayColor: { value: new THREE.Color() }, uMesh: { value: 0 }, uMeshColor: { value: new THREE.Color() }, uCell: { value: new THREE.Vector2(W / nx, D / nz) },
   };
   const COMMON = `
 uniform sampler2D uBed, uField, uZone; uniform vec4 uRect; uniform float uStep, uExag, uYears, uNeeds[${MAX_ZONES}], uDigs[${MAX_ZONES}];
@@ -155,7 +166,7 @@ vec3 objectNormal = normalize(vec3(bedY(bedHeight(bp - vec2(be, 0.))) - bedY(bed
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>${COMMON}${GLSL_NOISE}
 varying vec2 vBed;
-uniform float uMode, uContours, uFocus; uniform vec3 uRamp[6], uDanger, uCaution, uSafe, uUnknown, uLine;
+uniform float uMode, uContours, uFocus, uClay, uMesh; uniform vec2 uCell; uniform vec3 uRamp[6], uDanger, uCaution, uSafe, uUnknown, uLine, uClayColor, uMeshColor;
 ${toneInverse}
 vec3 depthColor(float d) {
   float t = clamp(d / ${MAX_DEPTH.toFixed(1)}, 0., 1.) * 5.; int i = int(min(t, 4.));
@@ -165,6 +176,12 @@ vec3 depthColor(float d) {
 float contour(float d, float every, float width) {
   float v = d / every, w = fwidth(v) * width;
   return (1. - smoothstep(w * .5, w * 1.2, abs(fract(v - .5) - .5))) * (1. - smoothstep(.25, .6, w));
+}
+// 網の目の線。細い線が三角形の辺で、10目ごとに太くする。遠くて詰まる所では、細い線から消していく
+float meshLines(vec2 p) {
+  vec2 v = (p - uRect.xy) / uCell; float across = v.x + v.y;
+  float edges = max(contour(v.x, 1., 1.), contour(v.y, 1., 1.)), slant = contour(across, 1., .8);
+  return max(max(edges * .62, slant * .34), max(contour(v.x, 10., 1.3), contour(v.y, 10., 1.3)));
 }`)
       .replace("#include <map_fragment>", `
 {
@@ -174,6 +191,7 @@ float contour(float d, float every, float width) {
   float mud = bedNoise(q * .021) * .6 + bedNoise(q * .07) * .4;
   float fine = bedNoise(q * .9) * .5 + bedNoise(q * 3.7) * .5;
   vec3 c = mix(vec3(.30, .265, .195), vec3(.17, .16, .125), smoothstep(.35, .75, mud)) * (.82 + .36 * fine);
+  c = mix(c, uClayColor, uClay);
   if (uMode > 0.) {
     int id = bedZone(uv); float need = uNeeds[id];
     vec3 told = depthColor(deep);
@@ -212,6 +230,7 @@ if (uMode > 0.) {
 #endif
   outgoingLight = mix(outgoingLight, toneInverse(min(diffuseColor.rgb * shade, vec3(.98))), min(uMode, 1.));
 }
+outgoingLight = mix(outgoingLight, toneInverse(uMeshColor), meshLines(vBed) * uMesh);
 #include <opaque_fragment>`);
   });
   const object = new THREE.Mesh(geometry, material);
@@ -226,13 +245,15 @@ if (uMode > 0.) {
       if (o.years !== undefined) u.uYears.value = o.years;
       if (o.contours !== undefined) u.uContours.value = o.contours;
       if (o.focus !== undefined) u.uFocus.value = o.focus;
+      if (o.clay !== undefined) u.uClay.value = o.clay;
+      if (o.mesh !== undefined) u.uMesh.value = o.mesh;
       if (o.needs) o.needs.forEach((v, i) => { u.uNeeds.value[i] = v; });
       if (o.digs) o.digs.forEach((v, i) => { u.uDigs.value[i] = v; });
     },
     setStyle(s) {
       s.ramp.forEach((c, i) => u.uRamp.value[i].copy(c));
       u.uDanger.value.copy(s.danger); u.uCaution.value.copy(s.caution); u.uSafe.value.copy(s.safe);
-      u.uUnknown.value.copy(s.unknown); u.uLine.value.copy(s.line);
+      u.uUnknown.value.copy(s.unknown); u.uLine.value.copy(s.line); u.uClayColor.value.copy(s.clay); u.uMeshColor.value.copy(s.mesh);
     },
     setZones({ cols, rows, index, rate, edge }) {
       field.dispose(); zone.dispose();

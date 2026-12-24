@@ -22,7 +22,7 @@ import { createLand, decodeLand, type Land } from "./land";
 import { loadPhoto } from "./files";
 import { createNumbers, soundingsIn, type DepthNumbers } from "./numbers";
 import { ORDER, PortOverlays, type Box, type PlaceView, type TrackView, type ZoneView } from "./overlays";
-import { createSeabed, MODE, type Seabed, type SeabedColor } from "./seabed";
+import { createSeabed, MODE, SPACING, type Seabed, type SeabedColor } from "./seabed";
 import { createStructures } from "./structures";
 import { createSurroundings, type Surroundings } from "./surroundings";
 import { createTrees } from "./trees";
@@ -30,6 +30,29 @@ import type { ScenePart } from "./types";
 
 export type { View } from "./camera";
 export type { PlaceView, TrackView, ZoneView } from "./overlays";
+
+/**
+ * 絵を重ねる段階。技術ガイドが、1つずつ足しながら見せるために使う。業務の画面は渡さない（WHOLE の、すべて入った見え方になる）。
+ * 新しい描き方は足さず、場面にある物・光・材質の値の、入れる・切るだけを決める
+ */
+export interface Stages {
+  /** 海底に、描いている網の目の線を重ねる */
+  mesh: boolean;
+  /** 海底の色。false なら、形だけを見せる粘土 */
+  bed: boolean;
+  /** 陸の写真と、壁や木の色。false なら、陸も粘土 */
+  photo: boolean;
+  /** 空と海を描かないときの、無地の背景の色。null なら、計算した空と海を描く */
+  studio: string | null;
+  shadows: boolean;
+  /** 波と泡。false なら、鏡のように平らな海 */
+  waves: boolean;
+  /** 水の濁り。false なら、数 m の底まで見える水 */
+  murk: boolean;
+  /** 霞と、仕上げの色の調整 */
+  finish: boolean;
+}
+export const WHOLE: Stages = { mesh: false, bed: true, photo: true, studio: null, shadows: true, waves: true, murk: true, finish: true };
 
 export interface PortOptions {
   dark: boolean;
@@ -47,6 +70,22 @@ export interface PortOptions {
   base: "photo" | "map";
   /** 水深の数字を海面に並べる */
   soundings: boolean;
+  stages?: Stages;
+}
+
+/** 描く重さ。数は、1コマの合計（影・波・仕上げの分も含む） */
+export interface PortStats {
+  tier: Tier;
+  /** 描いている画素の密度（CSS の1画素に対する倍率） */
+  ratio: number;
+  /** 1秒あたりのコマ数。画面の書き換えの速さ（多くは60）が上限になる */
+  fps: number;
+  /** 1コマの命令を出すのにかかった CPU の時間（ミリ秒）。GPU が描く時間は入らない */
+  frameMs: number;
+  calls: number;
+  triangles: number;
+  geometries: number;
+  textures: number;
 }
 
 /** 航跡の再生の状態。t は航海の距離の割合（0〜1） */
@@ -56,10 +95,8 @@ export interface PickResult { x: number; z: number; sample: Sample }
 /** 航跡を最初から最後まで再生する秒数 */
 const TRACK_SECONDS = 26;
 /** 昼は、写真に写っている影と同じ向きの太陽。夕方は、暗いテーマで使う */
-const DAY: Weather = { sun: 50, azimuth: 142, cover: 0.28, haze: 0.2, wind: 5.5 };
-const DUSK: Weather = { sun: 6, azimuth: 248, cover: 0.42, haze: 0.42, wind: 4 };
-/** 段ごとの、海底の網の目の大きさ（m） */
-const SPACING: Record<Tier, number> = { high: 2.5, medium: 4, low: 8 };
+export const DAY: Weather = { sun: 50, azimuth: 142, cover: 0.28, haze: 0.2, wind: 5.5 };
+export const DUSK: Weather = { sun: 6, azimuth: 248, cover: 0.42, haze: 0.42, wind: 4 };
 
 const texture = (data: Uint8Array, cols: number, rows: number, format: THREE.PixelFormat) => {
   const t = new THREE.DataTexture(new Uint8Array(data), cols, rows, format);
@@ -74,8 +111,15 @@ const PLACES: Partial<Record<MapLabel["kind"], PlaceView["kind"]>> = { sea: "sea
 const placesOf = (labels: MapLabel[]): PlaceView[] => labels.filter((l) => PLACES[l.kind] && l.rank <= 2 && (l.kind === "sea" || Math.hypot(l.x, l.z) < 2700))
   .sort((a, b) => a.rank - b.rank).map((l) => ({ name: l.name, x: l.x, z: l.z, kind: PLACES[l.kind]!, y: l.kind === "facility" ? 14 : 3 }));
 
+/** 濁りを抜いたときの水の透け方（0 が今の濁り、1 が水深の色を読む表示） */
+export const CLEAR = 0.85;
+
 /** なめらかに目標へ近づける値 */
-interface Eased { mode: number; exag: number; years: number; clarity: number; contours: number }
+interface Eased { mode: number; exag: number; years: number; clarity: number; contours: number; clay: number; bare: number; mesh: number; waves: number; shadows: number; haze: number; grade: number }
+const goalOf = ({ color, exag, years, contours, stages: s = WHOLE }: PortOptions): Eased => ({
+  mode: s.bed ? MODE[color] : 0, exag, years, clarity: color === "real" ? s.murk ? 0 : CLEAR : 1, contours: contours ? 1 : 0,
+  clay: s.bed ? 0 : 1, bare: s.photo ? 0 : 1, mesh: s.mesh ? 1 : 0, waves: s.waves ? 1 : 0, shadows: s.shadows ? 1 : 0, haze: s.finish ? 1 : 0, grade: s.finish && color === "real" ? 1 : 0,
+});
 
 export class PortScene {
   onReady: () => void = () => {};
@@ -106,6 +150,8 @@ export class PortScene {
   private buildings: Buildings | null = null;
   /** 陸に貼る画像。0 で写真、1 で地図 */
   private mapOn = { value: 0 };
+  /** 陸の物を、写真などの色の代わりに粘土の色にする割合 */
+  private bare = { value: 0 };
   private photo: THREE.Texture | null = null;
   /** 地図のデータ。地名と、地図の下地に使う。1度だけ読む */
   private mapData: Promise<MapData> | null = null;
@@ -138,6 +184,8 @@ export class PortScene {
   /** low の段で、止まった画面を細かく描き終えたか */
   private sharp = false;
   private slow = 0;
+  /** 重さを測っている間（measure）の、始めと終わりの時刻・描いたコマの数・CPU の時間の合計 */
+  private trial: { since: number; until: number; frames: number; cpu: number; done: (s: PortStats) => void } | null = null;
   private down = { x: 0, y: 0 };
   private hover: PointerEvent | null = null;
   /** 指で押した所。離したあとも値と印を残し、時期や強調が変わったら合わせ直す */
@@ -157,13 +205,13 @@ export class PortScene {
   set onHeading(fn: (deg: number) => void) { this.rig.onHeading = fn; }
   set onScale(fn: (metersPerPixel: number) => void) { this.rig.onScale = fn; }
 
-  /** WebGL が使えない環境では、ここで例外になる。呼ぶ側（hook）で受けて代わりの表示にする */
-  constructor(private canvas: HTMLCanvasElement, private data: SiteData, private field: SeaField, opts: PortOptions, home: View, labelHost?: HTMLElement) {
+  /** WebGL が使えない環境では、ここで例外になる。呼ぶ側（hook）で受けて代わりの表示にする。tier は、描き込みの段を端末によらず決めるときに渡す */
+  constructor(private canvas: HTMLCanvasElement, private data: SiteData, private field: SeaField, opts: PortOptions, home: View, labelHost?: HTMLElement, tier?: Tier) {
     this.opts = opts;
     // 輪郭は仕上げの HDR のバッファでならす（quality.ts の samples）。画面の側でもならすと二重になり、GPU の無い環境では描く時間が約2倍になる
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.gl.shadowMap.type = THREE.PCFShadowMap;
-    this.tier = tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
+    this.tier = tier ?? tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
     this.ratio = this.tier === "low" ? 1 : Math.min(this.tier === "high" ? 2 : 1.5, window.devicePixelRatio);
     this.engine = createEngine(this.gl, this.tier);
     this.rig = new CameraRig(canvas, home);
@@ -172,7 +220,7 @@ export class PortScene {
     this.overlays.onSelectZone = (id, ev) => this.clickLabel(id, ev);
     this.overlays.setDark(opts.dark);
     this.overlays.setVisible({ zones: opts.zones, tracks: opts.tracks, places: opts.places });
-    this.goal = { mode: MODE[opts.color], exag: opts.exag, years: opts.years, clarity: opts.color === "real" ? 0 : 1, contours: opts.contours ? 1 : 0 };
+    this.goal = goalOf(opts);
     this.eased = { ...this.goal };
 
     const e = this.engine;
@@ -219,6 +267,7 @@ export class PortScene {
       this.photo = photo;
       this.land = createLand(decodeLand(drawing.land, data.meta.land), drawing.walls, data.meta.walls.count, photo);
       keepMapColors(this.land.materials[0] as THREE.MeshStandardMaterial, this.mapOn);
+      this.plain(this.land);
       this.adopt(this.land.object);
       const bed = this.bed = createSeabed({ meta: data.meta.depth, height: data.height, kind: data.kind }, SPACING[tier], tier !== "low", TONE_GLSL);
       this.engine.air(bed.material);
@@ -227,13 +276,12 @@ export class PortScene {
       const { sea, seaFar } = data.meta, field = texture(drawing.sea, sea.cols, sea.rows, THREE.RGBAFormat), far = texture(drawing.seaFar, seaFar.cols, seaFar.rows, THREE.RGFormat);
       this.textures.push(field, far);
       this.engine.setSite({ field, far, depth: bed.texture, depthRect: bed.rect });
-      this.addPart(createStructures());
+      this.addPart(this.plain(createStructures()));
       this.applyStyle();
       this.applyZones();
       this.applyEased();
       this.applySoundings();
-      this.engine.refreshShadow();
-      this.dirty = true;
+      this.applyLand();
       this.ready = true;
       this.onProgress(1);
       this.unseen = true;
@@ -247,7 +295,7 @@ export class PortScene {
   private async furnish(photo: THREE.Texture) {
     const { tier } = this, { base } = this.data;
     const parts: [name: string, load: () => Promise<ScenePart>][] = [
-      ["周りの街と山", async () => this.around = await createSurroundings(base, tier, { mapOn: this.mapOn, core: photo })],
+      ["周りの街と山", async () => this.plain(this.around = await createSurroundings(base, tier, { mapOn: this.mapOn, core: photo }))],
       ["建物", async () => this.plain(this.buildings = await createBuildings(base, tier, { photo }), "0.62")],
       ["木", async () => this.plain(await createTrees(base, tier), "0.36, 0.46, 0.33")],
       ["消波ブロック", async () => this.plain(await createBlocks(base, tier), "0.55")],
@@ -268,7 +316,7 @@ export class PortScene {
         if (this.disposed) { part.dispose(); return; }
         this.addPart(part);
         this.applyLamps();
-        this.engine.refreshShadow();
+        this.applyLand();
       } catch (e) {
         if (this.disposed) return;
         console.warn(`${name}を読み込めませんでした`, e);
@@ -282,17 +330,18 @@ export class PortScene {
     this.dirty = true;
     this.onFurnished();
   }
-  /** 地図の下地のときに、写真の色の代わりに単色で見せる */
-  private plain<P extends ScenePart>(part: P, color: string): P {
-    const seen = new Set<THREE.Material>();
+  /** 写真などの色の代わりに、形だけを見せる粘土の色にできるようにする。color を渡すと、地図の下地のときは、その単色で見せる */
+  private plain<P extends { object: THREE.Object3D }>(part: P, color?: string): P {
+    const seen = new Set<THREE.Material>(), uClayColor = { value: threeColor(SCENE.clay) };
     part.object.traverse((o) => {
       const m = (o as THREE.Mesh).material as THREE.Material | undefined;
       if (!m || seen.has(m)) return;
       seen.add(m);
       patch(m, `plain ${color}`, (s) => {
-        s.uniforms.uPlain = this.mapOn;
-        s.fragmentShader = s.fragmentShader.replace("void main() {", "uniform float uPlain;\nvoid main() {")
-          .replace("#include <roughnessmap_fragment>", `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${color}), uPlain);\n#include <roughnessmap_fragment>`);
+        Object.assign(s.uniforms, { uPlain: this.mapOn, uBare: this.bare, uClayColor });
+        s.fragmentShader = s.fragmentShader.replace("void main() {", "uniform float uPlain, uBare; uniform vec3 uClayColor;\nvoid main() {")
+          .replace("#include <metalnessmap_fragment>", "diffuseColor.rgb = mix(diffuseColor.rgb, uClayColor, uBare); roughnessFactor = mix(roughnessFactor, .95, uBare);\n#include <metalnessmap_fragment>");
+        if (color) s.fragmentShader = s.fragmentShader.replace("#include <roughnessmap_fragment>", `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${color}), uPlain);\n#include <roughnessmap_fragment>`);
       });
     });
     return part;
@@ -317,14 +366,18 @@ export class PortScene {
       if (this.disposed) return;
       this.basemap ??= createBasemap(map, this.tier, this.opts.dark ? "dark" : "light", { labels: false });
     }
-    // 待っている間に選び直されていることがあるので、いまの選択で決める
-    const { photo, land, basemap } = this, theme = this.opts.dark ? "dark" : "light", on = this.opts.base === "map" && !!basemap;
+    this.applyLand();
+  }
+  /** 陸に貼る画像と、陸の上に出す物を、いまの選択に合わせる */
+  private applyLand() {
+    const { photo, land, basemap } = this, theme = this.opts.dark ? "dark" : "light", on = this.opts.base === "map" && !!basemap, pictured = !on && this.stages.photo;
     if (!land || !photo) return;
     if (on) basemap!.setTheme(theme);
-    land.setMap(on ? basemap!.core : photo, !on);
+    land.setMap(on ? basemap!.core : photo, pictured);
     this.around?.setMap(on ? basemap!.around : null, AROUND_RECT);
     this.around?.setFar(threeColor(mapStyle.ground[theme]));
-    for (const o of this.photoOnly) o.visible = !on;
+    if (this.around) this.around.object.visible = !this.stages.studio;
+    for (const o of this.photoOnly) o.visible = pictured;
     this.mapOn.value = on ? 1 : 0;
     this.labels?.domElement.classList.toggle("on-map", on && theme === "light");
     this.engine.refreshShadow();
@@ -364,11 +417,12 @@ export class PortScene {
   update(next: PortOptions) {
     const prev = this.opts;
     this.opts = next;
-    this.goal = { mode: MODE[next.color], exag: next.exag, years: next.years, clarity: next.color === "real" ? 0 : 1, contours: next.contours ? 1 : 0 };
+    this.goal = goalOf(next);
     if (next.dark !== prev.dark) { this.applyWeather(); this.applyStyle(); this.applyLamps(); this.overlays.setDark(next.dark); }
     if (next.color !== prev.color || next.years !== prev.years) this.applyZoneViews();
     this.overlays.setVisible({ zones: next.zones, tracks: next.tracks, places: next.places });
     if (next.base !== prev.base || (next.base === "map" && next.dark !== prev.dark)) void this.applyBase();
+    if (JSON.stringify(next.stages) !== JSON.stringify(prev.stages)) { this.applyBackdrop(); this.applyLand(); }
     if (this.touched && next.years !== prev.years) { this.touched.sample = sampleAt(this.field, this.touched.x, this.touched.z, next.years); this.onHover({ ...this.touched }, false); }
     if (next.soundings !== prev.soundings || (next.soundings && (next.dark !== prev.dark || next.years !== prev.years))) this.applySoundings();
     this.dirty = true;
@@ -472,17 +526,26 @@ export class PortScene {
 
   // ---- 色・天気・区画の番号 ----
 
+  private get stages() { return this.opts.stages ?? WHOLE; }
   private applyWeather() {
     this.engine.setWeather(this.opts.dark ? DUSK : DAY);
-    this.scene.environment = this.engine.environment;
+    this.applyBackdrop();
+  }
+  /** 計算した空と海を描くか、無地の背景の前に置くか。無地のときの空からの光は、上と下の2色で代える（low の段と同じ） */
+  private applyBackdrop() {
+    const { engine: e, scene, stages: { studio } } = this;
+    e.backdrop.visible = !studio;
+    e.setSea({ visible: !studio });
+    scene.environment = studio ? null : e.environment;
+    e.ambient.visible = !scene.environment;
     // 周りの街と山が読み込まれるまでと、読めなかったとき、陸の無い所が真っ黒にならないように、かすんだ地面の色で埋める
-    this.scene.background = this.engine.uniforms.uSkyColor.value.clone().multiply(new THREE.Color(0.5, 0.52, 0.42));
+    scene.background = !studio ? e.uniforms.uSkyColor.value.clone().multiply(new THREE.Color(0.5, 0.52, 0.42)) : this.tier === "low" ? threeColor(studio) : paintFor(threeColor(studio));
   }
   private applyStyle() {
     const { dark } = this.opts;
     this.bed?.setStyle({
       ramp: DEPTH.ramp.map((c) => threeColor(c)), danger: themeColor(mark.danger, dark), caution: themeColor(mark.caution, dark), safe: themeColor(mark.safe, dark),
-      unknown: threeColor(SCENE.unknown), line: threeColor(SCENE.sectionLine),
+      unknown: threeColor(SCENE.unknown), line: threeColor(SCENE.sectionLine), clay: threeColor(SCENE.clay), mesh: threeColor(SCENE.meshLine),
     });
   }
   /** 海底の升に書いた区画の並び。区画の並び（急ぐ順）が変わっても、番号は変えない */
@@ -518,12 +581,15 @@ export class PortScene {
     return moving;
   }
   private applyEased() {
-    const { mode, exag, years, clarity, contours } = this.eased;
-    this.bed?.set({ mode, exag, years, contours, digs: this.digs });
-    this.engine.setSea({ clarity, exag });
+    const { mode, exag, years, clarity, contours, clay, bare, mesh, waves, shadows, haze, grade } = this.eased;
+    this.bed?.set({ mode, exag, years, contours, clay, mesh, digs: this.digs });
+    this.bare.value = bare;
+    this.engine.setSea({ clarity, exag, waves });
+    this.engine.setAir(haze);
+    this.engine.sun.shadow.intensity = shadows;
     this.overlays.setExag(exag);
     if (this.touched) this.point(this.touched);
-    this.engine.setGrade((1 - clarity) * (1 - this.mapOn.value) * (this.opts.dark ? 0.65 : 1));
+    this.engine.setGrade(grade * (1 - this.mapOn.value) * (this.opts.dark ? 0.65 : 1));
   }
 
   // ---- 指した地点 ----
@@ -631,7 +697,7 @@ export class PortScene {
     // GPU の無い環境では1枚を描くのに時間がかかり、波を動かし続けると画面の操作まで遅れるので、変わったときだけ描く
     const low = this.tier === "low", still = low || this.reduce.matches;
     // 触っていない間は描く回数を減らす。波の動きには十分で、電池と発熱を抑えられる
-    const busy = this.dirty || this.track.playing || (!low && now - this.lastInput < 1200);
+    const busy = this.dirty || this.track.playing || !!this.trial || (!low && now - this.lastInput < 1200);
     // 部品を読み足している間は描く回数を絞り、GPU の無い環境で読み込みと操作が遅れないようにする
     const filling = low && this.ready && !this.unseen && !this.furnished && now - this.lastInput > 1200;
     const gap = Math.max(this.minFrameMs, filling ? 1500 : busy ? 0 : 30);
@@ -659,13 +725,35 @@ export class PortScene {
     }
     this.dirty = easing || moved;
     const { camera } = this.rig;
+    if (this.trial) this.gl.info.reset();
     this.engine.update(this.clock, dt, camera);
     for (const p of this.parts) p.update?.(this.clock, camera);
     if (this.overlays.update(camera, this.clock, now, this.w, this.h)) this.dirty = true;
     this.engine.render(this.scene, camera);
     this.labels?.render(this.scene, camera);
     if (this.unseen) { this.unseen = false; this.onReady(); }
-    if (busy) this.pace(since);
+    if (this.trial) this.count(this.trial, performance.now() - now);
+    else if (busy) this.pace(since);
+  }
+
+  /** 描く重さを測る。seconds 秒のあいだ休まず描き続け、その平均を返す */
+  measure(seconds = 2): Promise<PortStats> {
+    // 1コマは、影・波・場面・仕上げの何回もの描画でできている。コマの始めに自分で 0 へ戻し、合計を数える
+    this.gl.info.autoReset = false;
+    const since = performance.now();
+    return new Promise((done) => { this.trial = { since, until: since + seconds * 1000, frames: 0, cpu: 0, done }; });
+  }
+  private count(trial: NonNullable<PortScene["trial"]>, cpu: number) {
+    const now = performance.now(), { render, memory } = this.gl.info;
+    trial.frames++;
+    trial.cpu += cpu;
+    if (now < trial.until) return;
+    this.trial = null;
+    this.gl.info.autoReset = true;
+    trial.done({
+      tier: this.tier, ratio: this.ratio, fps: (trial.frames * 1000) / (now - trial.since), frameMs: trial.cpu / trial.frames,
+      calls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures,
+    });
   }
 
   /** 描くのが追いつかない端末では、画素の細かさを少しずつ下げる。上げ直すと行き来するので、下げるだけ */
