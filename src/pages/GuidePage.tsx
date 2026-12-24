@@ -20,7 +20,7 @@ import { Board } from "../ui/board/Board";
 import type { BoardSize } from "../ui/board/heights";
 import { ProfileChart } from "../ui/ProfileChart";
 import { StatusBar } from "../ui/StatusBar";
-import { CHAPTERS, CUT, toOptions, type Show } from "../ui/guide";
+import { CHAPTERS, CUT, SWITCHES, idleOf, toOptions, type Show } from "../ui/guide";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { useCoarse, useCompact } from "../ui/useCompact";
 import type { useTheme } from "../ui/useTheme";
@@ -33,9 +33,6 @@ const NONE: Ends = { a: null, b: null };
 const COVERS = ".bar-group, .stepper, .guide-top > *, .readout, .compass, .board.is-sheet";
 const TIER_NAME = { high: "高", medium: "中", low: "低" } as const;
 const COLORS: [SeabedColor, string][] = [["real", "実際の見た目"], ["depth", "水深"], ["need", "必要水深との差"]];
-const SWITCHES: [key: "bed" | "mesh" | "contours" | "photo" | "sky" | "shadows" | "waves" | "murk" | "finish" | "zones" | "labels" | "light", label: string][] = [
-  ["bed", "海底の色"], ["mesh", "格子の線"], ["contours", "等深線"], ["photo", "陸の写真"], ["sky", "空と海"], ["shadows", "影"], ["waves", "波"], ["murk", "水の濁り"], ["finish", "霞と仕上げ"], ["zones", "区画"], ["labels", "名札"], ["light", "低の段で描く"],
-];
 
 export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [mode, setMode] = useState<"guide" | "free">("guide");
@@ -63,14 +60,17 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [zones] = useNeeds();
   const judged = useMemo(() => (site ? zones.map((zone) => ({ zone, stats: zoneStats(site.field, zone, shown.years) })).sort(byUrgency) : []), [site, zones, shown.years]);
 
+  const compact = useCompact();
+  const cutRef = useRef<HTMLDivElement>(null), picked = useRef(false);
   const stepperRef = useRef<HTMLElement>(null), layoutRef = useRef<HTMLElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), labelRef = useRef<HTMLDivElement>(null);
-  const { ref: sceneRef, ready, progress } = usePortScene(canvasRef, labelRef, failed ? null : site, toOptions(shown, theme.dark), chapter.view, {
+  const { ref: sceneRef, ready, progress, still } = usePortScene(canvasRef, labelRef, failed ? null : site, toOptions(shown, theme.dark), chapter.view, {
     onHover: hover.set,
     onHeading: heading.set,
     // 1回目で始点、2回目で終点、3回目で始点からやり直す
     onPick: (p) => {
       if (!p) return;
       const at: Pt = [p.x, p.z];
+      picked.current = true;
       setEnds((cur) => {
         if (!cur.a || cur.b) return { a: at, b: null };
         return Math.hypot(at[0] - cur.a[0], at[1] - cur.a[1]) < 5 ? cur : { a: cur.a, b: at }; // 同じ所を2度押したときは、終点にしない
@@ -88,7 +88,6 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const limit = tier === "low" && !shown.light ? chapter.low : undefined;
 
   // 携帯の画面では、説明の板と3Dの上の札に隠れていない所の真ん中に、見せたい所が来るようにする。区画の名札は、札の下で切れないようにする
-  const compact = useCompact();
   useEffect(() => {
     const q = (s: string) => layoutRef.current?.querySelector(s), [view, top, read, sheet] = [q(".view"), q(".guide-top"), q(".readout"), q(".board")];
     if (!view || !top || !read || !sheet) return;
@@ -117,6 +116,13 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     sceneRef.current?.setZones(judged.map(({ zone: z, stats }) => ({ id: z.id, name: z.name, polygon: z.poly, need: z.need, status: stats.status })), null);
   }, [ready, judged, sceneRef]);
   useEffect(() => { if (ready) sceneRef.current?.setTracks(BOATS, null); }, [ready, sceneRef]);
+  // 3Dで点を押したら、断面の図が見える所まで説明を送る。携帯でたたんでいる板は、半分まで開く
+  useEffect(() => {
+    if (!picked.current || !ends.a) return;
+    picked.current = false;
+    if (ends.b) setBoard((b) => (b === "peek" ? "half" : b));
+    cutRef.current?.scrollIntoView({ block: "nearest" });
+  }, [ends]);
   useEffect(() => { setProfile(sceneRef.current?.setSection(ends.a, ends.b) ?? []); }, [ends, ready, shown.years, sceneRef]);
 
   useEffect(() => setMeasuring(false), [ready]); // 測っている間に3Dを作り直したら、その計測は終わらない
@@ -137,7 +143,16 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     }
   };
 
-  const colored = shown.bed && shown.color !== "real";
+  const look = shown.bed ? shown.color : "real";
+  const idle = idleOf(shown, tier === "low"), idleOn = (key: string) => idle.some((i) => i.keys.includes(key as never));
+  const cut = (
+    <div className="cut" ref={cutRef}>
+      {ends.a && ends.b
+        ? <ProfileChart profile={profile} onProbe={(p) => sceneRef.current?.setProbe(p && [p.x, p.z])} />
+        : <p className="muted">{ends.a ? "終点を押してください" : "海の上を2か所押すと、その間の断面を表示"}</p>}
+      {ends.a && <button type="button" className="btn" onClick={() => setEnds(NONE)}><Icon name="x" />断面を消す</button>}
+    </div>
+  );
   return (
     <div className="app">
       <AppHeader page="guide" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)}>
@@ -150,8 +165,8 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
       {reading && (
         <nav className="stepper" aria-label="ガイドの段階" ref={stepperRef}>
           {CHAPTERS.map((c, i) => (
-            <button key={c.id} type="button" aria-current={i === step ? "step" : undefined} className={i < step ? "done" : undefined} onClick={() => open(i)}>
-              <span className="num">{i + 1}</span><span className="lbl">{c.title}</span>
+            <button key={c.id} type="button" aria-current={i === step ? "step" : undefined} aria-label={`${i + 1} ${c.title}`} title={c.title} className={i < step ? "done" : undefined} onClick={() => open(i)}>
+              <span className="num">{i + 1}</span><span className="lbl">{c.short}</span>
             </button>
           ))}
         </nav>
@@ -168,12 +183,13 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <canvas ref={canvasRef} tabIndex={0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールで拡大、海の上を2か所押すと断面、矢印キーで移動" />
           )}
           <div ref={labelRef} className="label-host" style={{ visibility: shown.labels ? undefined : "hidden" }} />
-          {!failed && !ready && state.status !== "error" && <div className="veil" role="status"><span>港を読み込んでいます</span><i style={{ width: `${Math.round((site ? 0.2 + progress * 0.8 : 0.1) * 100)}%` }} /></div>}
+          {still && !ready && <img className="still" src={still} alt="" />}
+          {!failed && !ready && state.status !== "error" && <div className={still ? "veil is-over" : "veil"} role="status"><span>港を読み込んでいます</span><i style={{ width: `${Math.round((site ? 0.2 + progress * 0.8 : 0.1) * 100)}%` }} /></div>}
           <div className="guide-top">
-            {shown.mesh
-              ? <div className="float legend" role="group" aria-label="格子の凡例"><span><i className="k-line" />{tier ? `${SPACING[tier]}mごと` : "網の目ごと"}</span><span><i className="k-line bold" />その10倍ごと</span></div>
-              : <Legend look={colored ? shown.color : "real"} zones={shown.zones} tracks={shown.tracks} />}
-            <p className="glass exag">{shown.exag === 1 ? "高さは実寸で表示" : `海底の高さは${shown.exag}倍に強調して表示`}</p>
+            {shown.mesh && <div className="float legend" role="group" aria-label="格子の凡例"><span><i className="k-line" />{tier ? `${SPACING[tier]}mごと` : "網の目ごと"}</span><span><i className="k-line bold" />その10倍ごと</span></div>}
+            <Legend look={look} zones={shown.zones} tracks={shown.tracks} short={compact} />
+            {look === "need" && <p className="float outside">区画の外は水深の色</p>}
+            <p className="glass exag">{shown.exag === 1 ? "高さは実寸で表示" : compact ? `海底の高さ${shown.exag}倍` : `海底の高さは${shown.exag}倍に強調して表示`}</p>
           </div>
           {!failed && <HeadingCompass heading={heading} />}
           <Depth hover={hover} />
@@ -194,6 +210,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
                 </div>
                 {limit && <small>{limit.text}</small>}
               </div>
+              {ends.a && cut}
               {chapter.id === "calc" && judged.length > 0 && (
                 <dl className="stats">
                   <div><dt>必要水深を下回る</dt><dd>{judged.filter((r) => r.stats.status === "danger").length}区画</dd></div>
@@ -217,27 +234,20 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           ) : (
             <section className="card">
               <h2><Icon name="layers" />表示</h2>
-              <Choice label="海の見え方" options={COLORS} value={shown.color} set={(color) => change({ color })} />
+              <Choice label="海の見え方" options={COLORS} value={shown.color} set={(color) => change({ color, bed: true })} />
               <label className="field">
                 <span className="label">海底の高さの強調 <output>{shown.exag === 1 ? "実寸" : `${shown.exag}倍`}</output></span>
-                <input type="range" min={1} max={8} step={1} value={shown.exag} style={{ "--at": `${((shown.exag - 1) / 7) * 100}%` } as React.CSSProperties} onChange={(e) => change({ exag: Number(e.target.value) })} />
+                <input type="range" min={1} max={8} step={1} value={shown.exag} disabled={idleOn("exag")} style={{ "--at": `${((shown.exag - 1) / 7) * 100}%` } as React.CSSProperties} onChange={(e) => change({ exag: Number(e.target.value) })} />
               </label>
               <div className="toggles">
-                {SWITCHES.map(([key, label]) => <Toggle key={key} on={shown[key]} set={(v) => change({ [key]: v })}>{label}</Toggle>)}
+                {SWITCHES.map(([key, label]) => <Toggle key={key} on={shown[key]} idle={idleOn(key)} set={(v) => change({ [key]: v })}>{label}</Toggle>)}
               </div>
+              {idle.length > 0 && <ul className="points muted">{idle.map(({ keys, why }) => <li key={why}>{keys.map((k) => (k === "exag" ? "高さの強調" : SWITCHES.find(([key]) => key === k)![1])).join("・")}：{why}</li>)}</ul>}
               <button type="button" className="btn" onClick={() => sceneRef.current?.go(chapter.view)}><Icon name="home" />カメラを戻す</button>
             </section>
           )}
 
-          {(!reading || chapter.show.cut) && (
-            <section className="card">
-              <h2><Icon name="section" />断面</h2>
-              {ends.a && ends.b
-                ? <ProfileChart profile={profile} onProbe={(p) => sceneRef.current?.setProbe(p && [p.x, p.z])} />
-                : <p className="muted">{ends.a ? "終点を押してください" : "海の上を2か所押すと、その間の断面を表示"}</p>}
-              {ends.a && <button type="button" className="btn" onClick={() => setEnds(NONE)}><Icon name="x" />断面を消す</button>}
-            </section>
-          )}
+          {!reading && <section className="card"><h2><Icon name="section" />断面</h2>{cut}</section>}
 
           {(!reading || chapter.id === "tier") && (
             <section className="card">
@@ -307,9 +317,10 @@ function Choice<T extends string>({ label, options, value, set }: { label: strin
   );
 }
 
-function Toggle({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: ReactNode }) {
+/** idle は、いまの組み合わせでは切り替えても絵が変わらないとき */
+function Toggle({ on, idle, set, children }: { on: boolean; idle: boolean; set: (v: boolean) => void; children: ReactNode }) {
   return (
-    <button type="button" className="toggle" aria-pressed={on} onClick={() => set(!on)}>
+    <button type="button" className="toggle" aria-pressed={on} disabled={idle} onClick={() => set(!on)}>
       <span className="box" aria-hidden="true">{on && <svg viewBox="0 0 16 16" width="12" height="12"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}</span>
       {children}
     </button>
