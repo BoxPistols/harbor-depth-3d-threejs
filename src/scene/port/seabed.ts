@@ -28,6 +28,8 @@ export interface SeabedStyle {
   line: THREE.Color;
   clay: THREE.Color;
   mesh: THREE.Color;
+  /** 色で水深を読ませるときに、起伏の陰影を付ける光の向き（長さ1） */
+  relief: readonly [number, number, number];
 }
 
 /** 区画と堆積の場。どちらも海底の格子と同じ範囲を覆う */
@@ -43,6 +45,10 @@ export interface SeabedZones {
   edge: Float32Array;
 }
 
+/** 濁りの少ない水で、光が 1m 進むごとに減る強さ（赤・緑・青）。澄んだ外海のおよその値で、「潜る」の外海と同じ。福田で測ったものではない */
+export const CLEAN_LOSS = [0.32, 0.075, 0.06] as const;
+/** 光が海面から底へ届き、目のある海面まで戻る道のり（深さに対する倍率）。日差しも視線も、水の中では縦に近づく */
+export const THERE_AND_BACK = 2.2;
 /** 色の段階のいちばん深い側（m） */
 export const MAX_DEPTH = 10;
 /** 区画の数の上限（番号 0 の「区画の外」を含む） */
@@ -64,6 +70,8 @@ export interface SeabedState {
   clay: number;
   /** 描いている網の目の線の濃さ（0〜1） */
   mesh: number;
+  /** 上の水を、濁りの少ない水として見せる割合（0〜1）。光が海底まで届いて戻る間に、赤から先に消える */
+  clean: number;
 }
 
 /** 段ごとの、描く網の目の大きさ（m） */
@@ -118,7 +126,7 @@ export function createSeabed(input: SeabedInput, spacing: number, fine: boolean,
     half[i * 4] = toHalf(height[i]);
     half[i * 4 + 1] = kind[i] === SeaKind.measured || kind[i] === SeaKind.filled ? HALF_ONE : 0;
     half[i * 4 + 2] = toHalf(smooth[i]);
-    half[i * 4 + 3] = HALF_ONE;
+    half[i * 4 + 3] = kind[i] === SeaKind.land ? 0 : HALF_ONE;
   }
   const texture = linear(new THREE.DataTexture(half, meta.cols, meta.rows, THREE.RGBAFormat, THREE.HalfFloatType));
   const W = meta.cols * meta.step, D = meta.rows * meta.step;
@@ -141,7 +149,7 @@ export function createSeabed(input: SeabedInput, spacing: number, fine: boolean,
     uRamp: { value: Array.from({ length: 6 }, () => new THREE.Color()) },
     uDanger: { value: new THREE.Color() }, uCaution: { value: new THREE.Color() }, uSafe: { value: new THREE.Color() },
     uUnknown: { value: new THREE.Color() }, uLine: { value: new THREE.Color() },
-    uClay: { value: 0 }, uClayColor: { value: new THREE.Color() }, uMesh: { value: 0 }, uMeshColor: { value: new THREE.Color() }, uCell: { value: new THREE.Vector2(W / nx, D / nz) },
+    uClay: { value: 0 }, uClayColor: { value: new THREE.Color() }, uClean: { value: 0 }, uRelief: { value: new THREE.Vector3(0, 1, 0) }, uMesh: { value: 0 }, uMeshColor: { value: new THREE.Color() }, uCell: { value: new THREE.Vector2(W / nx, D / nz) },
   };
   const COMMON = `
 uniform sampler2D uBed, uField, uZone; uniform vec4 uRect; uniform float uStep, uExag, uYears, uNeeds[${MAX_ZONES}], uDigs[${MAX_ZONES}];
@@ -166,7 +174,7 @@ vec3 objectNormal = normalize(vec3(bedY(bedHeight(bp - vec2(be, 0.))) - bedY(bed
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>${COMMON}${GLSL_NOISE}
 varying vec2 vBed;
-uniform float uMode, uContours, uFocus, uClay, uMesh; uniform vec2 uCell; uniform vec3 uRamp[6], uDanger, uCaution, uSafe, uUnknown, uLine, uClayColor, uMeshColor;
+uniform float uMode, uContours, uFocus, uClay, uMesh, uClean; uniform vec2 uCell; uniform vec3 uRamp[6], uDanger, uCaution, uSafe, uUnknown, uLine, uClayColor, uMeshColor, uRelief;
 ${toneInverse}
 vec3 depthColor(float d) {
   float t = clamp(d / ${MAX_DEPTH.toFixed(1)}, 0., 1.) * 5.; int i = int(min(t, 4.));
@@ -191,7 +199,14 @@ float meshLines(vec2 p) {
   float mud = bedNoise(q * .021) * .6 + bedNoise(q * .07) * .4;
   float fine = bedNoise(q * .9) * .5 + bedNoise(q * 3.7) * .5;
   vec3 c = mix(vec3(.30, .265, .195), vec3(.17, .16, .125), smoothstep(.35, .75, mud)) * (.82 + .36 * fine);
-  c = mix(c, uClayColor, uClay);
+  // 濁りの少ない水：底へ届いて戻る光は、深いほど赤から先に消え、緑と青が残る
+  c *= mix(vec3(1.), exp(-vec3(${CLEAN_LOSS.join(", ")}) * ${THERE_AND_BACK} * deep), uClean);
+  if (uClay > 0.) {
+    // 粘土：陸や防波堤のきわほど暗くして、海底との境を読めるようにする
+    float walled = 0.;
+    for (int i = 0; i < 14; i++) { float turn = float(i) * 2.4; walled += 1. - texture2D(uBed, uv + vec2(cos(turn), sin(turn)) * (1. + float(i)) / uRect.zw).a; }
+    c = mix(c, uClayColor * (1. - .55 * smoothstep(0., .6, walled / 14.)), uClay);
+  }
   if (uMode > 0.) {
     int id = bedZone(uv); float need = uNeeds[id];
     vec3 told = depthColor(deep);
@@ -223,11 +238,8 @@ float meshLines(vec2 p) {
 if (uMode > 0.) {
   // 色で水深を読ませる表示：光の計算は起伏の陰影だけに使い、色は凡例と同じ明るさにそろえる
   vec3 up = normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz);
-  float shade = 1.;
-#if NUM_DIR_LIGHTS > 0
-  float flatLit = max(dot(up, directionalLights[0].direction), .15), lit = max(dot(normal, directionalLights[0].direction), 0.);
-  shade = clamp(.45 + .55 * lit / flatLit, .35, 1.28);
-#endif
+  vec3 toLight = normalize((viewMatrix * vec4(uRelief, 0.)).xyz);
+  float flatLit = max(dot(up, toLight), .15), lit = max(dot(normal, toLight), 0.), shade = clamp(.45 + .55 * lit / flatLit, .35, 1.28);
   outgoingLight = mix(outgoingLight, toneInverse(min(diffuseColor.rgb * shade, vec3(.98))), min(uMode, 1.));
 }
 outgoingLight = mix(outgoingLight, toneInverse(uMeshColor), meshLines(vBed) * uMesh);
@@ -247,6 +259,7 @@ outgoingLight = mix(outgoingLight, toneInverse(uMeshColor), meshLines(vBed) * uM
       if (o.focus !== undefined) u.uFocus.value = o.focus;
       if (o.clay !== undefined) u.uClay.value = o.clay;
       if (o.mesh !== undefined) u.uMesh.value = o.mesh;
+      if (o.clean !== undefined) u.uClean.value = o.clean;
       if (o.needs) o.needs.forEach((v, i) => { u.uNeeds.value[i] = v; });
       if (o.digs) o.digs.forEach((v, i) => { u.uDigs.value[i] = v; });
     },
@@ -254,6 +267,7 @@ outgoingLight = mix(outgoingLight, toneInverse(uMeshColor), meshLines(vBed) * uM
       s.ramp.forEach((c, i) => u.uRamp.value[i].copy(c));
       u.uDanger.value.copy(s.danger); u.uCaution.value.copy(s.caution); u.uSafe.value.copy(s.safe);
       u.uUnknown.value.copy(s.unknown); u.uLine.value.copy(s.line); u.uClayColor.value.copy(s.clay); u.uMeshColor.value.copy(s.mesh);
+      u.uRelief.value.set(...s.relief);
     },
     setZones({ cols, rows, index, rate, edge }) {
       field.dispose(); zone.dispose();

@@ -19,6 +19,12 @@ const shotOf = ({ position: p, target: t }: View): Shot => {
   const dx = t[0] - p[0], dz = t[2] - p[2], flat = Math.hypot(dx, dz), dy = p[1] - t[1];
   return { target: new THREE.Vector3(...t), distance: Math.hypot(flat, dy), heading: flat < 1e-3 ? 0 : Math.atan2(dx, -dz), pitch: Math.atan2(dy, flat) };
 };
+/** shotOf の逆 */
+const viewOf = ({ target: t, distance, heading, pitch }: Shot): View => {
+  // 真上ちょうどだと上の向きが決まらないので、ごくわずかに手前へ引く
+  const flat = Math.max(Math.cos(pitch) * distance, 0.01);
+  return { position: [t.x - Math.sin(heading) * flat, t.y + Math.sin(pitch) * distance, t.z + Math.cos(heading) * flat], target: [t.x, t.y, t.z] };
+};
 /** 決めた視点。真上から見るときは、北を上にする */
 const plannedShot = (view: View): Shot => {
   const shot = shotOf(view);
@@ -112,13 +118,14 @@ export class CameraRig {
     const p = this.camera.position, t = this.controls.target;
     return shotOf({ position: p.toArray() as Vec3, target: t.toArray() as Vec3 });
   }
-  private apply({ target, distance, heading, pitch }: Shot) {
-    const flat = Math.cos(pitch) * distance;
-    this.controls.target.copy(target);
-    // 真上ちょうどだと上の向きが決まらないので、ごくわずかに手前へ引く
-    this.camera.position.set(target.x - Math.sin(heading) * Math.max(flat, 0.01), target.y + Math.sin(pitch) * distance, target.z + Math.cos(heading) * Math.max(flat, 0.01));
+  private apply(shot: Shot) {
+    const { position, target } = viewOf(shot);
+    this.controls.target.set(...target);
+    this.camera.position.set(...position);
     this.controls.update();
   }
+  /** いまの視点。移っている途中なら、行き先 */
+  get view(): View { return viewOf(this.tween?.to ?? this.now()); }
 
   /** 板に隠れていない所の、縦の画角（度）と横÷縦。その中に収まる視点を計算するのに使う */
   get lens(): { fov: number; aspect: number } {

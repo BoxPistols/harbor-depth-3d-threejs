@@ -28,6 +28,11 @@ export interface Land {
   materials: THREE.Material[];
   /** 貼る画像を差し替える（写真 ↔ 地図）。strength は写真らしい色の調整をどれだけかけるか */
   setMap(map: THREE.Texture, photo: boolean): void;
+  /**
+   * 岸壁と防波堤の縦の面の見せ方。stretch は海面より下を伸ばす倍率で、海底を強調して描くときに、面の下に隙間が空かないようにする。
+   * soft は陰影をならす割合（0〜1）。1m ほどの辺が続く防波堤は、粘土の色では面ごとの明暗が目立つので、並びの平均の向きに寄せる
+   */
+  setWalls(stretch: number, soft: number): void;
   dispose(): void;
 }
 
@@ -40,6 +45,23 @@ const ALBEDO = 0.8;
  */
 export const SHADOW_CALL = /\? (getShadow\( directionalShadowMap\[ i \][^;]*\)) : 1\.0;/;
 const lightsWithPhotoShadow = () => THREE.ShaderChunk.lights_fragment_begin.replace(SHADOW_CALL, "? mix( 1.0, $1, landBare ) : 1.0;");
+
+/** 縦の面の法線を、つながった前後12枚までの、長さで重みを付けた平均に置き換える。5m より長い辺（岸壁）は、角が丸く見えないようにそのまま残す */
+function softenWalls(p: Float32Array, normals: Float32Array, out: Float32Array) {
+  const n = p.length / 12, length = (i: number) => Math.hypot(p[i * 12 + 3] - p[i * 12], p[i * 12 + 5] - p[i * 12 + 2]);
+  const joined = (i: number) => i > 0 && i < n && Math.hypot(p[i * 12] - p[i * 12 - 9], p[i * 12 + 2] - p[i * 12 - 7]) < 0.1;   // 前の面の終わりから始まるか
+  out.set(normals);
+  for (let i = 0; i < n; i++) {
+    if (length(i) > 5) continue;
+    let from = i, to = i;
+    while (i - from < 12 && joined(from) && length(from - 1) <= 5) from--;
+    while (to - i < 12 && joined(to + 1) && length(to + 1) <= 5) to++;
+    let x = 0, z = 0;
+    for (let k = from; k <= to; k++) { x += normals[k * 12] * length(k); z += normals[k * 12 + 2] * length(k); }
+    const l = Math.hypot(x, z);
+    if (l > 0.1) for (let k = 0; k < 4; k++) out.set([x / l, 0, z / l], i * 12 + k * 3);
+  }
+}
 
 export function createLand(land: ReturnType<typeof decodeLand>, walls: Int16Array, wallCount: number, photo: THREE.Texture): Land {
   const object = new THREE.Group();
@@ -84,7 +106,7 @@ roughnessFactor = mix(roughnessFactor, .45, (1. - smoothstep(.1, .5, vLand.y)) *
   object.add(top);
 
   // 縦の面。1辺につき四角1枚。法線は海の側を向く
-  const p = new Float32Array(wallCount * 12), nrm = new Float32Array(wallCount * 12), uv = new Float32Array(wallCount * 8);
+  const p = new Float32Array(wallCount * 12), nrm = new Float32Array(wallCount * 12), soft = new Float32Array(wallCount * 12), uv = new Float32Array(wallCount * 8);
   const idx = new Uint32Array(wallCount * 6);
   for (let i = 0; i < wallCount; i++) {
     const [ax, az, ay, bx, bz, by] = [walls[i * 6] / 20, walls[i * 6 + 1] / 20, walls[i * 6 + 2] / 100, walls[i * 6 + 3] / 20, walls[i * 6 + 4] / 20, walls[i * 6 + 5] / 100];
@@ -94,12 +116,20 @@ roughnessFactor = mix(roughnessFactor, .45, (1. - smoothstep(.1, .5, vLand.y)) *
     uv.set([0, ay, l, by, 0, WALL_BOTTOM, l, WALL_BOTTOM], i * 8);
     idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
   }
+  softenWalls(p, nrm, soft);
   const wall = new THREE.BufferGeometry();
   wall.setAttribute("position", new THREE.BufferAttribute(p, 3));
   wall.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+  wall.setAttribute("soft", new THREE.BufferAttribute(soft, 3));
   wall.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   wall.setIndex(new THREE.BufferAttribute(idx, 1));
-  const wallMaterial = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.3, 0.285, 0.26), roughness: 0.88, side: THREE.DoubleSide });
+  const uStretch = { value: 1 }, uSoft = { value: 0 };
+  const wallMaterial = patch(new THREE.MeshStandardMaterial({ color: new THREE.Color(0.3, 0.285, 0.26), roughness: 0.88, side: THREE.DoubleSide }), "wall", (s) => {
+    Object.assign(s.uniforms, { uStretch, uSoft });
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform float uStretch, uSoft; attribute vec3 soft;")
+      .replace("#include <beginnormal_vertex>", "vec3 objectNormal = normalize(mix(normal, soft, uSoft));")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nif (transformed.y < 0.) transformed.y *= uStretch;");
+  });
   const side = new THREE.Mesh(wall, wallMaterial);
   side.receiveShadow = true;
   side.castShadow = true;
@@ -109,6 +139,7 @@ roughnessFactor = mix(roughnessFactor, .45, (1. - smoothstep(.1, .5, vLand.y)) *
     object,
     materials: [groundMaterial, wallMaterial],
     setMap(map, isPhoto) { groundMaterial.map = map; uPhoto.value = isPhoto ? 1 : 0; },
+    setWalls(stretch, soft) { uStretch.value = stretch; uSoft.value = soft; },
     dispose() { ground.dispose(); wall.dispose(); groundMaterial.dispose(); wallMaterial.dispose(); },
   };
 }

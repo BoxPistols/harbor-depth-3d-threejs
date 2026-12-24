@@ -95,6 +95,7 @@ export function createEngine(gl: THREE.WebGLRenderer, tier: Tier): Engine {
       sky.aim(camera);
       sea.update(weather, time, dt, camera);
     },
+    compile(scene, camera) { (post ?? gl).compile(scene, camera); },
     render(scene, camera) {
       if (post) post.render(scene, camera);
       else gl.render(scene, camera);

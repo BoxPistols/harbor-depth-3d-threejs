@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { decodeBlocks } from "../scene/port/blocks";
-import { CLEAR, DAY, DUSK, WHOLE } from "../scene/port/PortScene";
-import { MAX_DEPTH } from "../scene/port/seabed";
+import { DAY, DUSK, WHOLE } from "../scene/port/PortScene";
+import { CLEAN_LOSS, MAX_DEPTH, THERE_AND_BACK } from "../scene/port/seabed";
 import { decodeTrees } from "../scene/port/trees";
 import { createField, sampleAt } from "../site/field";
 import { loadFukude, publicFetch } from "../site/fixtures";
 import { SeaKind } from "../site/types";
 import { NEED, ZONES } from "../site/zones";
-import { CHAPTERS, CUT, toOptions } from "./guide";
+import { CHAPTERS, CUT, idleOf, toOptions, type Show } from "./guide";
 
 const source = (file: string) => readFileSync(file, "utf8");
 const squeeze = (s: string) => s.replace(/\s+/g, "");
@@ -41,6 +41,17 @@ describe("章の内容", () => {
       const without = { ...c.show, ...c.compare.without };
       expect(without, c.id).not.toEqual(c.show);
     }
+  });
+
+  it("自由に触る：切り替えても絵が変わらない項目だけに、断りが付く", () => {
+    const shows = (id: string) => CHAPTERS.find((c) => c.id === id)!.show, keys = (s: Show, low = false) => idleOf(s, low).flatMap((i) => i.keys).sort();
+    expect(keys(shows("grid"))).toEqual(["contours", "murk", "waves"]);
+    expect(keys(shows("color"))).toEqual(["murk", "waves"]);
+    expect(keys(shows("finish"))).toEqual(["bed", "contours", "exag", "mesh"]);
+    expect(keys({ ...shows("finish"), murk: false })).toEqual(["contours"]);
+    expect(keys(shows("zones"))).toEqual(["murk"]);
+    expect(keys(shows("zones"), true)).toEqual(["light", "murk", "shadows"]);
+    expect(keys({ ...shows("zones"), light: true }, true)).toEqual(["murk", "shadows"]);
   });
 
   it("最後まで足した状態は、業務の画面の初めの表示と同じ描き方になる", () => {
@@ -81,10 +92,10 @@ describe("章に書いた数", () => {
     expect(CHAPTERS.find((c) => c.id === "sky")!.tryIt).toContain(`${DUSK.sun}度の夕方`);
     const patch = /PATCH = \[(\d+), (\d+), (\d+)\]/.exec(source("src/scene/engine/waves.ts"))!;
     expect(textOf("waves")).toContain(`${patch[1]}m・${patch[2]}m・${patch[3]}m`);
-    const [, dirty, clear] = /loss = mix\(([\d.]+), ([\d.]+), uClear\)/.exec(source("src/scene/engine/sea.ts"))!.map(Number);
-    const left = (k: number) => `約${Math.round(Math.exp(-(dirty + (clear - dirty) * k)) * 100)}%`;
-    expect(textOf("murk")).toContain(`深さ1mごとに光が${left(0)}まで減る`);
-    expect(textOf("murk")).toContain(`${left(CLEAR)}が残る`);
+    const dirty = Number(/loss = mix\(([\d.]+),/.exec(source("src/scene/engine/sea.ts"))![1]), left = (loss: number) => `約${Math.round(Math.exp(-loss) * 100)}%`;
+    expect(textOf("murk")).toContain(`深さ1mごとに光が${left(dirty)}まで減り`);
+    const [red, green] = CLEAN_LOSS.map((k) => left(k * THERE_AND_BACK * 5));
+    expect(textOf("murk")).toContain(`深さ5mの海底から戻るのは赤が${red}、緑が${green}`);
     expect(textOf("color")).toContain(`0mから${MAX_DEPTH}mまで`);
     expect(textOf("zones")).toContain(`${ZONES.length}つに分け`);
     expect(textOf("zones")).toContain(`航路${NEED.channel}m・泊地${NEED.basin}m・岸壁前${NEED.berth}m`);

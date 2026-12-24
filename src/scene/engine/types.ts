@@ -35,9 +35,11 @@ export interface SeaLook {
   visible: boolean;
   /** 0 で本物の濁り、1 で測った範囲だけ水を澄ませて、海底の色が凡例と見比べられるようにする */
   clarity: number;
+  /** 濁りの少ない水にする割合（0〜1）。clarity と違い、映り込みやきらめきは控えず、本物の澄んだ水として見せる */
+  clean: number;
   /** 海底の縦の強調（描いてある海底の高さ ÷ 本当の高さ） */
   exag: number;
-  /** 波と泡の強さ（0〜1）。0 で、鏡のように平らな海 */
+  /** 波と泡の強さ（0〜1）。0 で、港の中と同じさざ波だけの海 */
   waves: number;
 }
 
@@ -89,6 +91,8 @@ export interface Engine {
   refreshShadow(): void;
   /** 波と空を進める。time と dt は秒。dt が 0 なら、動きを止めたまま描ける */
   update(time: number, dt: number, camera: THREE.PerspectiveCamera): void;
+  /** 描かずに、いまの場面に要るシェーダーだけを組み立てる。次に使うときに、まとめて組み立てて止まらないようにする */
+  compile(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
   /** 場面を描いて、画面に出す */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
   /** 画面の大きさ（CSS の画素）と、画素の密度 */

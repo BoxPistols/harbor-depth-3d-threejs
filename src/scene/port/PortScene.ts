@@ -10,6 +10,7 @@ import { cellsIn, edgeDistance, inside } from "../../site/polygon";
 import type { Pt } from "../../site/types";
 import type { Lens } from "../../site/views";
 import { createEngine, detectTier, tierFrom, type Engine } from "../engine";
+import { sunDirection } from "../engine/atmosphere";
 import { patch } from "../engine/patch";
 import { TONE_GLSL, paintFor } from "../engine/tone";
 import type { Tier, Weather } from "../engine/types";
@@ -45,9 +46,9 @@ export interface Stages {
   /** 空と海を描かないときの、無地の背景の色。null なら、計算した空と海を描く */
   studio: string | null;
   shadows: boolean;
-  /** 波と泡。false なら、鏡のように平らな海 */
+  /** 波と泡。false なら、港の中と同じさざ波だけの海 */
   waves: boolean;
-  /** 水の濁り。false なら、数 m の底まで見える水 */
+  /** 水の濁り。false なら、底まで見える、濁りの少ない水 */
   murk: boolean;
   /** 霞と、仕上げの色の調整 */
   finish: boolean;
@@ -111,13 +112,10 @@ const PLACES: Partial<Record<MapLabel["kind"], PlaceView["kind"]>> = { sea: "sea
 const placesOf = (labels: MapLabel[]): PlaceView[] => labels.filter((l) => PLACES[l.kind] && l.rank <= 2 && (l.kind === "sea" || Math.hypot(l.x, l.z) < 2700))
   .sort((a, b) => a.rank - b.rank).map((l) => ({ name: l.name, x: l.x, z: l.z, kind: PLACES[l.kind]!, y: l.kind === "facility" ? 14 : 3 }));
 
-/** 濁りを抜いたときの水の透け方（0 が今の濁り、1 が水深の色を読む表示） */
-export const CLEAR = 0.85;
-
 /** なめらかに目標へ近づける値 */
-interface Eased { mode: number; exag: number; years: number; clarity: number; contours: number; clay: number; bare: number; mesh: number; waves: number; shadows: number; haze: number; grade: number }
+interface Eased { mode: number; exag: number; years: number; clarity: number; clean: number; contours: number; clay: number; bare: number; mesh: number; waves: number; shadows: number; haze: number; grade: number }
 const goalOf = ({ color, exag, years, contours, stages: s = WHOLE }: PortOptions): Eased => ({
-  mode: s.bed ? MODE[color] : 0, exag, years, clarity: color === "real" ? s.murk ? 0 : CLEAR : 1, contours: contours ? 1 : 0,
+  mode: s.bed ? MODE[color] : 0, exag, years, clarity: color === "real" ? 0 : 1, clean: color === "real" && !s.murk ? 1 : 0, contours: contours ? 1 : 0,
   clay: s.bed ? 0 : 1, bare: s.photo ? 0 : 1, mesh: s.mesh ? 1 : 0, waves: s.waves ? 1 : 0, shadows: s.shadows ? 1 : 0, haze: s.finish ? 1 : 0, grade: s.finish && color === "real" ? 1 : 0,
 });
 
@@ -328,6 +326,8 @@ export class PortScene {
     if (lost.length) this.onNotice(`${lost.join("・")}を読み込めませんでした。水深と区画はそのまま使えます。`);
     this.furnished = true;
     this.dirty = true;
+    // 無地の背景から始めたときは、空と海の光で描くシェーダーを先に組み立てておき、章を進めたときに止まらないようにする
+    if (this.stages.studio) { this.applyBackdrop(null); this.engine.compile(this.scene, this.rig.camera); this.applyBackdrop(); }
     this.onFurnished();
   }
   /** 写真などの色の代わりに、形だけを見せる粘土の色にできるようにする。color を渡すと、地図の下地のときは、その単色で見せる */
@@ -435,6 +435,8 @@ export class PortScene {
   setInsets(i: Insets) { this.rig.setInsets(i); this.dirty = true; }
   /** 3Dの上に重ねた板の場所。名札が板の下で切れないようにする */
   setCovers(boxes: Box[]) { this.overlays.setCovers(boxes); this.dirty = true; }
+  /** いまの視点（移っている途中なら、行き先） */
+  get view(): View { return this.rig.view; }
   go(view: View, ms?: number) { this.rig.go(view, ms); this.dirty = true; }
   /** 板に隠れていない所に収まる視点を make に作らせて、そこへ移る */
   frameTo(make: (lens: Lens) => View, ms?: number) {
@@ -491,7 +493,7 @@ export class PortScene {
 
   /** 断面図で指している点に、印を出す。null で消す */
   setProbe(p: Pt | null) {
-    const y = p ? (this.eased.clarity > 0.5 ? heightAt(this.field, p[0], p[1], this.goal.years) * this.eased.exag + 0.4 : 1) : 0;
+    const y = p ? (this.bedSeen ? heightAt(this.field, p[0], p[1], this.goal.years) * this.eased.exag + 0.4 : 1) : 0;
     if (p) this.overlays.setPointer({ x: p[0], y, z: p[1] });
     else this.point(this.touched);
     this.dirty = true;
@@ -532,8 +534,8 @@ export class PortScene {
     this.applyBackdrop();
   }
   /** 計算した空と海を描くか、無地の背景の前に置くか。無地のときの空からの光は、上と下の2色で代える（low の段と同じ） */
-  private applyBackdrop() {
-    const { engine: e, scene, stages: { studio } } = this;
+  private applyBackdrop(studio = this.stages.studio) {
+    const { engine: e, scene } = this;
     e.backdrop.visible = !studio;
     e.setSea({ visible: !studio });
     scene.environment = studio ? null : e.environment;
@@ -545,7 +547,9 @@ export class PortScene {
     const { dark } = this.opts;
     this.bed?.setStyle({
       ramp: DEPTH.ramp.map((c) => threeColor(c)), danger: themeColor(mark.danger, dark), caution: themeColor(mark.caution, dark), safe: themeColor(mark.safe, dark),
-      unknown: threeColor(SCENE.unknown), line: threeColor(SCENE.sectionLine), clay: threeColor(SCENE.clay), mesh: threeColor(SCENE.meshLine),
+      unknown: threeColor(SCENE.unknown), line: threeColor(SCENE.sectionLine), clay: threeColor(SCENE.clayBed), mesh: threeColor(SCENE.meshLine),
+      // 夕方の低い日差しで陰影を付けると、測量の細かいばらつきがまだらになり、凡例の色が読めない。昼の高さの光にそろえる（業務の画面の見え方は変えない）
+      relief: sunDirection(dark && !this.opts.stages ? DUSK : DAY),
     });
   }
   /** 海底の升に書いた区画の並び。区画の並び（急ぐ順）が変わっても、番号は変えない */
@@ -581,10 +585,11 @@ export class PortScene {
     return moving;
   }
   private applyEased() {
-    const { mode, exag, years, clarity, contours, clay, bare, mesh, waves, shadows, haze, grade } = this.eased;
-    this.bed?.set({ mode, exag, years, contours, clay, mesh, digs: this.digs });
+    const { mode, exag, years, clarity, clean, contours, clay, bare, mesh, waves, shadows, haze, grade } = this.eased;
+    this.bed?.set({ mode, exag, years, contours, clay, mesh, clean, digs: this.digs });
+    if (this.opts.stages) this.land?.setWalls(exag, bare); // 業務の画面の見え方は変えない
     this.bare.value = bare;
-    this.engine.setSea({ clarity, exag, waves });
+    this.engine.setSea({ clarity, clean, exag, waves });
     this.engine.setAir(haze);
     this.engine.sun.shadow.intensity = shadows;
     this.overlays.setExag(exag);
@@ -594,7 +599,9 @@ export class PortScene {
 
   // ---- 指した地点 ----
 
-  /** 画面の点の下にある海面、または透けて見えている海底の地点 */
+  /** 海底が見えているか。水を澄ませているときと、海を描いていないとき */
+  private get bedSeen() { return this.eased.clarity > 0.5 || this.eased.clean > 0.5 || !!this.stages.studio; }
+  /** 画面の点の下にある海面、または見えている海底の地点 */
   private pick(e: PointerEvent): PickResult | null {
     const r = this.canvas.getBoundingClientRect(), p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
     this.raycaster.setFromCamera(p, this.rig.camera);
@@ -604,8 +611,8 @@ export class PortScene {
     const at = (d: number) => origin.clone().addScaledVector(direction, d), surface = at(t);
     if (Math.abs(surface.x) > 2500 || Math.abs(surface.z) > 2500) return null;
     let hit = surface;
-    // 水が澄んでいる表示では、見えている海底の点を返す。光の線を海底に当たるまで進める
-    if (this.eased.clarity > 0.5 && sampleAt(this.field, surface.x, surface.z).kind === "measured") {
+    // 海底が見えている表示では、見えている海底の点を返す。光の線を海底に当たるまで進める
+    if (this.bedSeen && sampleAt(this.field, surface.x, surface.z).kind === "measured") {
       const stride = 2 / Math.max(0.25, Math.hypot(direction.x, direction.z));
       for (let i = 0; i < 160; i++) {
         t += Math.min(stride, 6);
@@ -672,7 +679,7 @@ export class PortScene {
   }
   /** 指した所の印。海底が見えているときは海底に、そうでなければ海面に置く */
   private point(p: PickResult | null) {
-    const under = p?.sample.kind === "measured" && this.eased.clarity > 0.5;
+    const under = p?.sample.kind === "measured" && this.bedSeen;
     this.overlays.setPointer(p && p.sample.kind !== "land" ? { x: p.x, y: under ? heightAt(this.field, p.x, p.z, this.goal.years) * this.eased.exag + 0.4 : 1, z: p.z } : null);
   }
 
@@ -768,6 +775,13 @@ export class PortScene {
     if (this.slow < 45 || this.ratio <= 0.8) return;
     this.slow = 0;
     this.setRatio(Math.max(0.8, this.ratio * 0.82));
+  }
+
+  /** いま見えている絵（画像の URL）。まだ1度も描いていなければ空 */
+  picture(): string {
+    if (!this.ready || this.unseen) return "";
+    this.engine.render(this.scene, this.rig.camera); // 描いた絵は画面に出ると消えるので、描き直してすぐに写す
+    return this.canvas.toDataURL("image/jpeg", 0.85);
   }
 
   /** 使い終わったら必ず呼ぶ。描画の繰り返し・イベント・GPU のメモリを片付ける */

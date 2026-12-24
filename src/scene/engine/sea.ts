@@ -122,7 +122,7 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
   precision highp sampler2D; precision highp sampler2DShadow;
   #define TAU 6.28318531
   ${skyGlsl(rich)}${waveGlsl(detail.waves)}${PLACE_GLSL(rich)}
-  uniform sampler2D tDepth, tWater; uniform vec4 uDepthRect; uniform float uClear, uExag, uTime, uFoam; uniform vec3 uChop;
+  uniform sampler2D tDepth, tWater; uniform vec4 uDepthRect; uniform float uClear, uClean, uExag, uTime, uFoam; uniform vec3 uChop;
   ${detail.shadow ? "uniform sampler2DShadow tShade; uniform mat4 uShadeMatrix; uniform float uShadeTexel, uShadeDark;" : ""}
   in vec3 vW; in vec2 vP; in float vLift; out vec4 o;
 
@@ -236,6 +236,7 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
     float shoal = at.seen * smoothstep(-7.5, -1.0, textureLod(tDepth, (vP - uDepthRect.xy) / uDepthRect.zw, 0.0).r) * (0.75 + 0.5 * mid);
     inner = mix(inner, vec3(0.076, 0.088, 0.057), shoal * (1.0 - 0.5 * muddy.r));                      // 浅い所は、底の泥が混じって茶色がかる
     body = mix(inner, body * (0.80 + 0.28 * wide + 0.18 * mid) * mix(vec3(1.0), vec3(1.10, 1.0, 0.86), (mid - 0.5) * 0.8), smoothstep(0.02, 0.4, calm));
+    body = mix(body, vec3(0.006, 0.040, 0.052), uClean);                       // 濁りの少ない水：砂や泥が混じらず、水そのものが散らす青緑だけになる
 
     // 水の中へ入って返ってくる光。影の中でも、周りの水から回り込む。傾いた面ほど、日差しの入り方が変わって陰影がつく
     float facing = max(dot(normalize(vec3(-s.x * 1.4, 1.0, -s.y * 1.4)), uSunDir), 0.0);
@@ -244,9 +245,9 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
     // 水の透け。測った範囲だけ、海底までの本当の深さから、残る光を求める
     float through = 0.0;
     if (at.seen > 0.01 && uSite > 0.5) {
-      float deep = waterDepth(vP, v, mix(3.0, 11.0, step(0.01, uClear)));
-      float loss = mix(2.1, 0.035, uClear);
-      through = exp(-loss * (deep + 0.3 * (1.0 - uClear))) * at.seen;
+      float deep = waterDepth(vP, v, mix(3.0, 11.0, step(0.01, uClear + uClean)));
+      float loss = mix(2.1, mix(0.035, 0.12, uClean), max(uClear, uClean));
+      through = exp(-loss * (deep + 0.3 * (1.0 - max(uClear, uClean)))) * at.seen;
     }
     vec3 water = body * light * (1.0 - through);
     float quiet = 1.0 - 0.85 * uClear * at.seen;                               // 海底を読む表示では、映り込みときらめきを控える
@@ -353,7 +354,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
   const empty = EMPTY();
   const own: Uniforms = {
     tFoam: { value: foam.texture }, tField: { value: empty }, tFar: { value: empty }, tDepth: { value: empty }, tSwell0: { value: empty }, tSwell1: { value: empty }, tWater: { value: empty },
-    uDepthRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uSite: { value: 0 }, uClear: { value: 0 }, uExag: { value: 1 }, uFoam: { value: 1 },
+    uDepthRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uSite: { value: 0 }, uClear: { value: 0 }, uClean: { value: 0 }, uExag: { value: 1 }, uFoam: { value: 1 },
     uGrid: { value: new THREE.Vector4(1, 0, 1, 0) }, uFan: { value: new THREE.Vector2(0, Math.PI * 2) }, uChop: { value: new THREE.Vector3(1.25, 1.4, 1.3) },
     uTall: { value: 0.22 }, uTurn: { value: new THREE.Vector2() }, uCount: { value: new THREE.Vector2() },
     tShade: { value: null }, uShadeMatrix: { value: sun.shadow.matrix }, uShadeTexel: { value: 1 / Math.max(detail.shadow, 1) }, uShadeDark: { value: 1 },
@@ -424,11 +425,13 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
       swells.forEach((texture, i) => { own[`tSwell${i}`].value = texture; });
       baked = [muddy, ...swells];
     },
-    setLook({ visible, clarity, exag, waves: power }) {
+    setLook({ visible, clarity, clean, exag, waves: power }) {
       if (visible !== undefined) object.visible = visible;
       if (clarity !== undefined) own.uClear.value = THREE.MathUtils.clamp(clarity, 0, 1);
+      if (clean !== undefined) own.uClean.value = clean;
       if (exag !== undefined) own.uExag.value = Math.max(exag, 0.1);
-      if (power !== undefined) { waving = power; own.uChop.value.copy(chop).multiplyScalar(power); own.uFoam.value = power; }
+      // 風の波は、大きい方から順に弱め、いちばん細かいさざ波は残す（港の中で波が消えていく順と同じ）
+      if (power !== undefined) { waving = own.uFoam.value = power; own.uChop.value.set(chop.x * power, chop.y * THREE.MathUtils.lerp(0.24, 1, power), chop.z); }
     },
     update({ wind }, time, dt, camera) {
       if (!object.visible) return;
