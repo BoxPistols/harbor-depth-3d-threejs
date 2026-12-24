@@ -1,11 +1,11 @@
 // 3Dの上に置く操作：見え方・重ねる情報・時期・航跡の再生・視点。
 // 板に隠れていない範囲（.stage）の中に並べる。何もない所のドラッグは、下の3Dへ通す
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { depth as DEPTH } from "../../design/tokens";
 import { MAX_DEPTH, type SeabedColor } from "../../scene/port/seabed";
 import type { TrackState } from "../../scene/port/PortScene";
 import { useSignal, type Signal } from "../../react/signal";
 import { Icon, type IconName } from "../../ui/Icon";
+import { Popover } from "../../ui/Popover";
 
 export type Base = "photo" | "map";
 export interface Layers { base: Base; zones: boolean; tracks: boolean; contours: boolean; soundings: boolean; places: boolean; exag: number }
@@ -28,36 +28,18 @@ export function LookSwitch({ look, setLook }: { look: SeabedColor; setLook: (l: 
 }
 
 const RAMP = `linear-gradient(90deg, ${DEPTH.ramp.join(",")})`;
-export function Legend({ look, zones, tracks }: { look: SeabedColor; zones: boolean; tracks: boolean }) {
+/** short：携帯の画面で1行に収める、短い言い方 */
+export function Legend({ look, zones, tracks, short = false }: { look: SeabedColor; zones: boolean; tracks: boolean; short?: boolean }) {
   const kinds: [string, string][] = look === "need"
-    ? [["danger", "必要水深より浅い"], ["caution", "1年以内に下回る"], ["safe", "1年後も足りる"]]
-    : look === "real" && zones ? [["danger", "必要水深を下回る区画"], ["caution", "1年以内に下回る"], ["ok", "問題なし"]] : [];
+    ? [["danger", short ? "足りない" : "必要水深より浅い"], ["caution", short ? "1年以内" : "1年以内に下回る"], ["safe", short ? "足りる" : "1年後も足りる"]]
+    : look === "real" && zones ? [["danger", short ? "下回る" : "必要水深を下回る区画"], ["caution", short ? "1年以内" : "1年以内に下回る"], ["ok", "問題なし"]] : [];
   if (!kinds.length && look !== "depth" && !tracks) return null;
   return (
     <div className="float legend" role="group" aria-label="色の凡例" data-tour="legend">
       {look === "depth" && <span className="scale"><span>0m</span><i className="ramp" style={{ background: RAMP }} /><span>{MAX_DEPTH}m</span></span>}
       {kinds.map(([k, label]) => <span key={k}><i className={`m-${k}`} />{label}</span>)}
-      {look !== "real" && <span><i className="m-unknown" />測っていない</span>}
-      {tracks && <span><i className="m-boat" />漁船の航跡</span>}
-    </div>
-  );
-}
-
-/** 押すと下に開く小さな板。外を押すか Esc で閉じる */
-function Popover({ icon, label, children }: { icon: IconName; label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false), ref = useRef<HTMLDivElement>(null), id = useId();
-  useEffect(() => {
-    if (!open) return;
-    const out = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); ref.current?.querySelector("button")?.focus(); } };
-    document.addEventListener("pointerdown", out);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", out); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  return (
-    <div className="popover" ref={ref}>
-      <button type="button" className="float ctl" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}><Icon name={icon} /><span className="lbl">{label}</span></button>
-      {open && <div id={id} className="float sheet" role="group" aria-label={label}>{children}</div>}
+      {look !== "real" && <span><i className="m-unknown" />{short ? "未測" : "測っていない"}</span>}
+      {tracks && <span><i className="m-boat" />{short ? "航跡" : "漁船の航跡"}</span>}
     </div>
   );
 }

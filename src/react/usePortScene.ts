@@ -3,12 +3,13 @@
 // - 値を渡す：表示の設定が変わるたびに、差分だけを3Dへ渡す
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { PortScene, type PickResult, type PortOptions, type TrackState, type View } from "../scene/port/PortScene";
+import type { Tier } from "../scene/engine/types";
 import type { Site } from "./useSite";
 
 export interface PortCallbacks {
   onPick?: (p: PickResult | null) => void;
-  onHover?: (p: PickResult | null) => void;
-  onSelectZone?: (id: string) => void;
+  onHover?: (p: PickResult | null, moved: boolean) => void;
+  onSelectZone?: (id: string) => boolean | void;
   onTrack?: (s: TrackState) => void;
   /** 画面の奥の方角（度。北が 0、時計回り） */
   onHeading?: (deg: number) => void;
@@ -28,35 +29,42 @@ export interface PortHandle {
   ready: boolean;
   /** 読み込みの進み（0〜1） */
   progress: number;
+  /** 描き込みの段を変えて作り直している間に、代わりに見せておく直前の絵（画像の URL）。ふだんは空 */
+  still: string;
 }
 
 export function usePortScene(
   canvas: RefObject<HTMLCanvasElement | null>, labels: RefObject<HTMLElement | null>,
   site: Site | null, options: PortOptions, home: View, callbacks: PortCallbacks,
+  /** 描き込みの段。渡さなければ端末に合わせる。変えると、見ている所はそのままで、3Dを作り直す */
+  tier?: Tier,
 ): PortHandle {
   const ref = useRef<PortScene | null>(null);
   const [ready, setReady] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [still, setStill] = useState("");
+  /** 段を変えて作り直すときに引き継ぐ視点 */
+  const kept = useRef<View | null>(null);
   // 作る effect の依存を増やさず、いつも最新の値を読む
-  const latest = useRef({ options, callbacks, home });
-  latest.current = { options, callbacks, home };
+  const latest = useRef({ options, callbacks, home, tier });
+  latest.current = { options, callbacks, home, tier };
 
   useEffect(() => {
     if (!site || !canvas.current) return;
     let scene: PortScene;
     try {
-      scene = new PortScene(canvas.current, site.data, site.field, latest.current.options, latest.current.home, labels.current ?? undefined);
+      scene = new PortScene(canvas.current, site.data, site.field, latest.current.options, latest.current.home, labels.current ?? undefined, tier);
     } catch (error) {
       latest.current.callbacks.onError?.(error, "webgl");
       return;
     }
     const to = () => latest.current.callbacks;
-    scene.onReady = () => setReady(true);
+    scene.onReady = () => { setReady(true); setStill(""); };
     scene.onProgress = setProgress;
     scene.onError = (e) => to().onError?.(e, "data");
     scene.onNotice = (m) => to().onNotice?.(m);
     scene.onPick = (p) => to().onPick?.(p);
-    scene.onHover = (p) => to().onHover?.(p);
+    scene.onHover = (p, moved) => to().onHover?.(p, moved);
     scene.onTrack = (s) => to().onTrack?.(s);
     scene.onPing = (d, short, pan) => to().onPing?.(d, short, pan);
     scene.onSelectZone = (id) => to().onSelectZone?.(id);
@@ -66,12 +74,17 @@ export function usePortScene(
     const fps = Number(new URLSearchParams(window.location.search).get("fps"));
     if (fps > 0) scene.setMaxFps(fps);
     ref.current = scene;
-    return () => { scene.dispose(); ref.current = null; setReady(false); setProgress(0); };
-  }, [canvas, labels, site]);
+    const view = kept.current;
+    if (view) { kept.current = null; scene.frameTo(() => view, 0); }
+    return () => {
+      if (latest.current.tier !== tier) { kept.current = scene.view; setStill(scene.picture()); }
+      scene.dispose(); ref.current = null; setReady(false); setProgress(0);
+    };
+  }, [canvas, labels, site, tier]);
 
   // options は毎回新しいオブジェクトになるので、中身が変わったときだけ渡す
   const key = JSON.stringify(options);
   useEffect(() => { ref.current?.update(latest.current.options); }, [key]);
 
-  return { ref, ready, progress };
+  return { ref, ready, progress, still };
 }

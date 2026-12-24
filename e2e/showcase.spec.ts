@@ -1,4 +1,4 @@
-// 展示会に向けた見せ方：航跡の再生と、展示会モード（自動で見どころを順に見せる）
+// 展示会に向けた見せ方：航跡の再生と、展示会モード（自動で見どころを順に見せる）。大きい入口は first-visit.spec.ts
 import { test, expect, ui, waitForScene } from "./fixtures";
 
 test.beforeEach(() => { test.slow(); });
@@ -32,7 +32,7 @@ test("展示会モード：見どころの説明が順に替わり、画面に�
   await page.goto("/");
   await waitForScene(page);
   await u.view.getByRole("button", { name: "展示会モード" }).click();
-  const show = page.getByRole("status", { name: "展示会モード" });
+  const show = page.getByRole("group", { name: "展示会モード" });
   await expect(show).toContainText("福田漁港");
   // 次の場面（航跡の重なり）へ自動で進む
   await expect(show).toContainText("協力漁船の航跡", { timeout: 25_000 });
@@ -43,12 +43,23 @@ test("展示会モード：見どころの説明が順に替わり、画面に�
   await expect(u.view.getByRole("group", { name: "いつの見込みか" }).locator("output")).toHaveText("現在");
 });
 
+test("展示会モード：下の帯の「出典」は、終わるのと同時に1回で開く", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 }); // 帯の中身が、終える前と後で同じ場所にある幅
+  await page.goto("/?fps=2");
+  await waitForScene(page);
+  await ui(page).view.getByRole("button", { name: "展示会モード" }).click();
+  await expect(page.getByRole("group", { name: "展示会モード" })).toBeVisible();
+  await page.getByRole("button", { name: /出典/ }).click();
+  await expect(page.getByRole("group", { name: "展示会モード" })).toBeHidden();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("展示会モード：区画を選んだ場面で終えても、全体の表示に戻る", async ({ page }) => {
   const u = ui(page);
   await page.goto("/");
   await waitForScene(page);
   await u.view.getByRole("button", { name: "展示会モード" }).click();
-  const show = page.getByRole("status", { name: "展示会モード" });
+  const show = page.getByRole("group", { name: "展示会モード" });
   // 5つ目の場面で、いちばん急ぐ区画を選ぶ
   await show.getByRole("button", { name: /^5\. / }).click();
   await expect(show).toContainText("しゅんせつの計画");
@@ -71,7 +82,7 @@ test("展示会モード：サウンドをONにしても続き、最初の場面
   await page.goto("/");
   await waitForScene(page);
   await u.view.getByRole("button", { name: "展示会モード" }).click();
-  const show = page.getByRole("status", { name: "展示会モード" });
+  const show = page.getByRole("group", { name: "展示会モード" });
   const sound = show.getByRole("button", { name: "サウンド" });
   await expect(sound).toHaveAttribute("aria-pressed", "false");
   await sound.click();
@@ -99,7 +110,7 @@ test("展示会モード：番号・前後・キーで場面を選べ、一時�
   await page.goto("/");
   await waitForScene(page);
   await u.view.getByRole("button", { name: "展示会モード" }).click();
-  const show = page.getByRole("status", { name: "展示会モード" });
+  const show = page.getByRole("group", { name: "展示会モード" });
   const nav = show.getByRole("group", { name: "場面" });
   const cap = show.locator(".cap");
   await expect(cap).toHaveText("福田漁港");
@@ -132,7 +143,14 @@ test.describe("ブース用の画面（#/showcase）", () => {
     await page.goto("/#/showcase");
     // 最初の場面（福田漁港）は区画の名前のラベルを出さないので、3Dの表示を待つ
     await expect(page.locator(".view canvas")).toBeVisible();
-    await expect(page.getByRole("status", { name: "展示会モード" })).toContainText("福田漁港");
+    await expect(page.getByRole("group", { name: "展示会モード" })).toContainText("福田漁港");
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    // 業務の画面から始めたときと違い、最後の場面のあとは最初に戻って続ける
+    await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
+    const show = page.getByRole("group", { name: "展示会モード" });
+    await show.getByRole("button", { name: /^7\. / }).click();
+    await expect(show.locator(".cap")).toContainText("能登半島地震");
+    await show.getByRole("button", { name: "次の場面" }).click();
+    await expect(show.locator(".cap")).toHaveText("福田漁港");
   });
 });

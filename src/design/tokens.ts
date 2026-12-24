@@ -22,7 +22,7 @@ export const base = {
   muted: { light: "oklch(0.46 0.022 236)", dark: "oklch(0.775 0.018 226)" },
   line: { light: "oklch(0.885 0.01 230)", dark: "oklch(0.36 0.02 236)" },
   /** 主な操作・選択中 */
-  accent: { light: "oklch(0.47 0.108 234)", dark: "oklch(0.82 0.095 222)" },
+  accent: { light: "oklch(0.46 0.108 234)", dark: "oklch(0.82 0.095 222)" },
   "accent-soft": { light: "oklch(0.935 0.028 228)", dark: "oklch(0.32 0.045 230)" },
   "on-accent": { light: "oklch(0.99 0 0)", dark: "oklch(0.18 0.03 240)" },
   /** 展示会モードの場面の切り替えで、画面を暗転させる色（どちらのテーマでも黒） */
@@ -31,8 +31,10 @@ export const base = {
   start: { light: "oklch(0.58 0.15 60)", dark: "oklch(0.85 0.15 85)" },
   chart: { light: "oklch(0.47 0.108 234)", dark: "oklch(0.82 0.095 222)" },
   "chart-area": { light: "oklch(0.47 0.108 234 / 0.12)", dark: "oklch(0.82 0.095 222 / 0.15)" },
-  /** 3D の上に重ねる半透明の板。下の眺めの明暗によらず文字が読める濃さにする（contrast.test.ts） */
-  glass: { light: "oklch(0.995 0.002 225 / 0.9)", dark: "oklch(0.2 0.016 240 / 0.86)" },
+  /** 3D の上に重ねる半透明の板。後ろの眺めの明暗を GLASS_TONE でならしてから重ね、文字が読める濃さにする（contrast.test.ts） */
+  glass: { light: "oklch(0.995 0.002 225 / 0.8)", dark: "oklch(0.2 0.016 240 / 0.74)" },
+  /** 眺めそのものを見せる画面（潜る）の板。後ろが分かるよう glass より透かす。文字は fg だけを使う */
+  "glass-thin": { light: "oklch(0.995 0.002 225 / 0.72)", dark: "oklch(0.2 0.016 240 / 0.72)" },
   "glass-line": { light: "oklch(0.3 0.03 238 / 0.13)", dark: "oklch(0.95 0.02 225 / 0.15)" },
   /** 板の中の、押せる所や溝の淡い地。板の上に重ねて使う */
   veil: { light: "oklch(0.3 0.03 238 / 0.06)", dark: "oklch(0.95 0.02 225 / 0.08)" },
@@ -43,11 +45,11 @@ export const base = {
   /** 明るい地図の上に置く地名と、その縁 */
   "on-map": { light: "oklch(0.27 0.03 240)", dark: "oklch(0.97 0.012 90)" },
   "map-halo": { light: "oklch(0.99 0.005 90 / 0.92)", dark: "oklch(0.14 0.02 240 / 0.85)" },
-  /** ダイアログや案内の後ろを暗くする幕 */
-  scrim: { light: "oklch(0.2 0.02 238 / 0.42)", dark: "oklch(0.1 0.012 240 / 0.6)" },
+  /** ダイアログや案内の後ろの幕。前の板へ目を向けさせるだけにとどめ、3D は見えるままにする */
+  scrim: { light: "oklch(0.2 0.02 238 / 0.2)", dark: "oklch(0.1 0.012 240 / 0.4)" },
   focus: { light: "oklch(0.5 0.15 240)", dark: "oklch(0.86 0.1 215)" },
   /** 潜る画面への入口。業務の操作の青と分けて、水の中の青緑にする */
-  "dive-entry": { light: "oklch(0.5 0.11 175)", dark: "oklch(0.84 0.13 170)" },
+  "dive-entry": { light: "oklch(0.47 0.105 175)", dark: "oklch(0.84 0.13 170)" },
   "dive-entry-soft": { light: "oklch(0.94 0.04 175)", dark: "oklch(0.3 0.06 175)" },
 } satisfies Record<string, ThemePair>;
 
@@ -57,11 +59,11 @@ export const base = {
  */
 export const semantic = {
   danger: {
-    fg: { light: "oklch(0.515 0.18 12)", dark: "oklch(0.765 0.15 16)" },
+    fg: { light: "oklch(0.49 0.18 12)", dark: "oklch(0.79 0.135 16)" },
     soft: { light: "oklch(0.95 0.03 8)", dark: "oklch(0.3 0.08 15)" },
   },
   caution: {
-    fg: { light: "oklch(0.505 0.125 60)", dark: "oklch(0.85 0.14 85)" },
+    fg: { light: "oklch(0.48 0.12 60)", dark: "oklch(0.85 0.14 85)" },
     soft: { light: "oklch(0.95 0.04 70)", dark: "oklch(0.31 0.06 85)" },
   },
   ok: {
@@ -101,78 +103,45 @@ export const mark = {
   selected: { light: "#008aaf", dark: "#37c2e3" },
 } satisfies Record<string, ThemePair>;
 
-/** 水深の色。浅い→深いの順の段階と、陸。テーマで変えない */
+/** 水深の色。浅い→深いの順の段階。テーマで変えない */
 export const depth = {
   ramp: ["#f2e2b0", "#9fdccb", "#45b0cc", "#2577b3", "#1b4a86", "#162f5c"],
-  land: "#a3a9ac",
 };
 
-/** 3D の場面の色（背景・霧・光・線）。CSS には出さない */
+/** 3D の場面の色（背景・光・線）。CSS には出さない */
 export const scene = {
   /** 背景：計測端末の地（DESIGN.md の6）。ダークは黒に近い紺、ライトは明るい灰青 */
   bg: { light: "#dde4ea", dark: "#070c13" } satisfies ThemePair,
   /** 海底の下の方眼（座標系があることを示す） */
   floorGrid: "#2fd3e6",
-  /** 水中の霧 */
-  fog: "#0b4f5f",
   /** 断面の線と端の印 */
   sectionLine: "#f4f4f2",
   /** 区画の枠と航跡の下に敷く縁。写真の明るい所でも線が読めるようにする */
   lineCasing: "#0b1a22",
-  /** 色を付けない表示の地形 */
-  floorPlain: "#c9cdd0",
+  /** 技術ガイドで、色を付けずに形だけを見せるときの粘土（陸と、海底）と、海底の網の目の線 */
+  clay: "#aeaba4",
+  clayBed: "#93a0a6",
+  meshLine: "#1f4a60",
   /** 必要水深との差の表示で、区画の外を薄めるときに混ぜる灰色 */
   unknown: "#b9bfc2",
   sunLight: "#ffffff",
   skyLight: "#ffffff",
-  groundLight: "#334455",
-  /** 展示会モードの作品の場面で、点だけの海底に添える海岸線 */
-  artCoast: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
-  /** 測深の範囲の外に続く陸：低い（浜）→高い（岩）。水深の色より目立たないよう、彩度を抑える */
-  surroundLand: ["#bdb9a4", "#93a383", "#788a6f", "#8f897b"],
-  /** 測深の範囲を示す線 */
-  surveyBound: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
 };
 
 /** 地震の隆起の画面（#/noto）の3Dの色。CSS には出さない */
 export const uplift = {
-  /** 海：浅い→深い */
-  sea: ["#cfe8f3", "#5aa6cf", "#1d4f7a"],
-  /** 陸：低い→高い */
-  land: ["#c9d8a8", "#8fae6b", "#a58a5f", "#e9e4da"],
-  /** 地震で海から陸になった所 */
-  emerged: "#e8973a",
   /** 隆起の量：小さい→大きい */
   up: ["#f4f1ea", "#e7b38a", "#c9553f", "#6e1f3f"],
-  /** 実測の水深がある所に混ぜる色 */
+  /** 読み込んだ測深の点 */
   measured: "#3fb59a",
-  coastBefore: "#1d4f7a",
-  coastAfter: "#c9553f",
+  /** 海岸線（地震前・その後）。写真の上でも隆起の量の色の上でも読めるよう、白い縁を付けて引く */
+  coastBefore: "#1f78c8",
+  coastAfter: "#e2452b",
+  /** 隆起の量の赤の上で引く、その後の海岸線 */
+  coastOnUp: "#13202b",
   section: "#e8973a",
-  /** 海面の板と、断面図の海面の線 */
+  /** 断面図の海面の線と、隆起の量の表示で海に引く斜めの線 */
   seaSurface: "#3d8fbf",
-  groundLight: "#445566",
-};
-
-/** 漁港の構造物（防波堤・灯台・漁船・建物）。見た目だけで、意味は持たない */
-export const harbor = {
-  concrete: "#c4c8cb",
-  caisson: "#6f777d",
-  block: "#8e9397",
-  wall: "#d9dde0",
-  cabin: "#f2f4f5",
-  hullWhite: "#e9edf0",
-  hullBlue: "#2d5f8a",
-  hullRed: "#8a3b32",
-  roof: "#5f7480",
-  roofBrick: "#7d5a4c",
-  /** 灯台：港に入るとき右手が赤（IALA B） */
-  lighthouseRed: "#c8342c",
-  lighthouseWhite: "#f1f3f4",
-  lamp: "#24303a",
-  lampGlowRed: "#601010",
-  lampGlowWhite: "#555544",
-  cap: "#2b3238",
 };
 
 /** 潜る画面（#/dive）の3Dの色。水の中の見え方は光の計算で決まるので、ここは物の元の色と光の色だけを持つ。CSSには出さない */
@@ -181,6 +150,9 @@ export const dive = {
   waterOpen: "#1f86a6",
   /** 同じく、濁った港の中（植物プランクトンと泥で緑に寄る） */
   waterHarbor: "#7a9a78",
+  /** 架空の海：青の洞窟の外の澄んだ水と、サンゴ礁の浅い海 */
+  waterCave: "#1f7cc6",
+  waterReef: "#1c8cc0",
   sun: "#fff3dc",
   /** 海面の上の空：水平線の近く→真上 */
   skyHorizon: "#cfe6f2",
@@ -188,7 +160,10 @@ export const dive = {
   sand: "#d3c29b",
   sandShade: "#a8956e",
   silt: "#77755f",
+  /** サンゴのかけらでできた白い砂と、洞窟の明るい石灰岩（架空の海） */
+  sandWhite: "#dcd2bb",
   rock: "#5a554e",
+  rockCave: "#8d8578",
   /** 岩に付く藻：緑の藻、石灰藻（うすい紅色）、褐色の藻 */
   algaeGreen: "#46582a",
   algaeCoralline: "#a06a78",
@@ -199,9 +174,6 @@ export const dive = {
   barnacle: "#c4c1b2",
   particle: "#eaf6f1",
   bubble: "#eefaff",
-  /** 回遊魚：背の青緑と、腹の銀白 */
-  fishBack: "#3f6672",
-  fishBelly: "#e4eaea",
 };
 
 /**
@@ -294,10 +266,24 @@ export const elevation = {
   },
 } satisfies Record<string, ThemePair>;
 
+/**
+ * 半透明の板の後ろを、ぼかしたうえで明暗の幅を縮める強さ。白波のような真っ白な所や夜の海のような真っ黒な所が
+ * 板の下に来ても文字が読めるので、板そのものは薄くでき、後ろの眺めの色が透ける（contrast.test.ts で同じ計算をする）
+ */
+export const GLASS_TONE: Record<Theme, { blur: number; saturate: number; contrast: number; brightness: number }> = {
+  light: { blur: 18, saturate: 2.2, contrast: 0.5, brightness: 1.5 },
+  dark: { blur: 18, saturate: 1.8, contrast: 0.6, brightness: 0.7 },
+};
+const glassFilter = (theme: Theme) => {
+  const { blur, saturate, contrast, brightness } = GLASS_TONE[theme];
+  return `blur(${blur}px) saturate(${saturate}) contrast(${contrast}) brightness(${brightness})`;
+};
+
 /** CSS 変数の名前と値の一覧（テーマごと） */
 export function cssVariables(theme: Theme): [string, string][] {
   return [
     ...Object.entries(base).map(([k, v]): [string, string] => [`--${k}`, v[theme]]),
+    ["--glass-filter", glassFilter(theme)],
     ...Object.entries(fonts).map(([k, v]): [string, string] => [`--${k}`, v]),
     ...Object.entries(shape).map(([k, v]): [string, string] => [`--${k}`, v]),
     ...Object.entries(elevation).map(([k, v]): [string, string] => [`--${k}`, v[theme]]),

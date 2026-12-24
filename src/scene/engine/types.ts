@@ -18,6 +18,24 @@ export interface Weather {
   wind: number;
 }
 
+type Rgb = readonly [number, number, number];
+/** 海の土地柄：風とうねりの向き、水の色と濁り */
+export interface SeaPlace {
+  /** 風下の向き（x＝東、z＝南。長さ1） */
+  downwind: readonly [number, number];
+  /** うねりの、進む向き（長さ1）と山が来る間隔（秒）。2組を重ねる */
+  swells: readonly [{ dir: readonly [number, number]; period: number }, { dir: readonly [number, number]; period: number }];
+  /** 濁り。水 1m あたりに失われる光の強さ */
+  murk: number;
+  /** 水がはね返す光の割合（リニアの RGB）。岸の沖・はるか沖・岸の近く・砂を巻き上げた所 */
+  offshore: Rgb;
+  deep: Rgb;
+  coast: Rgb;
+  sand: Rgb;
+  /** 港の中の水の色（深い所と浅い所）と、さざ波の強さ（外海を1とする） */
+  harbor: { water: Rgb; shoal: Rgb; ripple: number };
+}
+
 /** 海が港の形を知るための入力。どれも省ける（省けば外海として描く） */
 export interface SeaSite {
   /** sea.bin。RGBA8・2m 格子・±820m。岸までの距離・外海への開き・測った範囲・砕波（v は北から南へ増える） */
@@ -28,6 +46,13 @@ export interface SeaSite {
   depth: THREE.DataTexture;
   /** depth が覆う範囲：x0・z0・幅・奥行（m） */
   depthRect: [number, number, number, number];
+  /** field が覆う範囲の半分（m）。省けば 820 */
+  half?: number;
+  /**
+   * 地面が動く場所か。depth の2つ目の成分（動く量、m）に setSea の rise を掛けて、高さに足す。
+   * 岸までの距離と波の砕ける所は、field の代わりに、その時の深さと傾きから求める
+   */
+  moving?: boolean;
 }
 
 /** 海の見せ方 */
@@ -35,8 +60,14 @@ export interface SeaLook {
   visible: boolean;
   /** 0 で本物の濁り、1 で測った範囲だけ水を澄ませて、海底の色が凡例と見比べられるようにする */
   clarity: number;
+  /** 濁りの少ない水にする割合（0〜1）。clarity と違い、映り込みやきらめきは控えず、本物の澄んだ水として見せる */
+  clean: number;
   /** 海底の縦の強調（描いてある海底の高さ ÷ 本当の高さ） */
   exag: number;
+  /** 波と泡の強さ（0〜1）。0 で、港の中と同じさざ波だけの海 */
+  waves: number;
+  /** 地面が動いた割合（SeaSite の moving のときだけ使う） */
+  rise: number;
 }
 
 /** ほかの材質からも使える値。どれも setWeather と update が書き換える */
@@ -77,6 +108,10 @@ export interface Engine {
   setSea(look: Partial<SeaLook>): void;
   /** 写真らしい締まりを足す強さ（0〜1）。画面全体の色が変わるので、凡例と色を見比べる表示では 0 にする。low では効かない */
   setGrade(v: number): void;
+  /** 物と海にかかる霞の強さ（0〜1）。1 で、天気から計算した濃さ */
+  setAir(v: number): void;
+  /** 強い光のにじみ（0〜1）。凡例と色をぴったり合わせる表示では 0 にする */
+  setBloom(v: number): void;
   /** 港の形を渡す。null なら外海 */
   setSite(site: SeaSite | null): void;
   /** 霞（遠くほど空の色へ近づく）を材質に足す */
@@ -85,6 +120,8 @@ export interface Engine {
   refreshShadow(): void;
   /** 波と空を進める。time と dt は秒。dt が 0 なら、動きを止めたまま描ける */
   update(time: number, dt: number, camera: THREE.PerspectiveCamera): void;
+  /** 描かずに、いまの場面に要るシェーダーだけを組み立てる。次に使うときに、まとめて組み立てて止まらないようにする */
+  compile(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
   /** 場面を描いて、画面に出す */
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
   /** 画面の大きさ（CSS の画素）と、画素の密度 */

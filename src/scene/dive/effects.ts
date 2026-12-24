@@ -1,7 +1,8 @@
 // 潜る画面の水そのもの：物の無い向きに見える水の色と、下から見上げた海面、漂う粒、吐く息の泡
 import * as THREE from "three";
 import { dive as COLOR } from "../../design/tokens";
-import { OUTPUT, SHAFT_STEPS, colorUniform as c, diveMaterial, type DiveUniforms } from "./optics";
+import { randoms } from "./noise";
+import { OUTPUT, colorUniform as c, diveMaterial, type Optics } from "./optics";
 
 const BACKDROP_VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -25,49 +26,38 @@ float swell(vec2 p) {
 }
 
 void main() {
-  vec3 v = normalize(vDir);
-  float camDepth = max(-cameraPosition.y, 0.0);
-  vec3 col;
+  vec3 v = normalize(vDir), col;
   if (v.y > 0.002) {
     // 見上げた向き：視線が海面に当たる所まで進む
-    float s = camDepth / v.y;
-    vec2 p = cameraPosition.xz + v.xz * s;
+    float s = max(-cameraPosition.y, 0.0) / v.y;
+    vec3 p = cameraPosition + v * s;
     // 遠くの波は画素より細かくなるので、傾きを弱める
     float e = 0.06, calm = 1.0 / (1.0 + s * 0.05);
-    float h0 = swell(p);
-    vec2 slope = vec2(swell(p + vec2(e, 0.0)) - h0, swell(p + vec2(0.0, e)) - h0) / e * 0.4 * calm;
+    float h0 = swell(p.xz);
+    vec2 slope = vec2(swell(p.xz + vec2(e, 0.0)) - h0, swell(p.xz + vec2(0.0, e)) - h0) / e * 0.4 * calm * uChop;
     // 水の側（下）を向いた、海面の法線
     vec3 n = normalize(vec3(slope.x, -1.0, slope.y));
     // 海面で下へ返る光。海面のすぐ下の水の色が映る
-    vec3 mirror = inscatter(0.0, reflect(v, n), 60.0);
+    vec3 surf = mirrorLight(p, reflect(v, n));
     // 水から空気へ出る光の向き。真上から約48度より外では出られず、全部が下へ返る（全反射）
     vec3 r = refract(v, n, 1.333);
-    vec3 surf = mirror;
-    if (dot(r, r) > 0.5) {
-      vec3 sky = mix(uSkyHorizon, uSkyZenith, pow(max(r.y, 0.0), 0.6));
-      float toSun = max(dot(r, uSunDir), 0.0);
-      vec3 above = sky * 1.15 + uSunColor * (pow(toSun, 900.0) * 30.0 + pow(toSun, 40.0) * 1.1);
-      // 境目に近いほど、空気の側から入る光は減る
-      float fresnel = 0.02 + 0.98 * pow(1.0 - max(r.y, 0.0), 5.0);
-      surf = mix(above, mirror, fresnel);
-    }
-    col = surf * exp(-uC * s) + inscatter(camDepth, v, s) + shafts(v, s);
+    // 境目に近いほど、空気の側から入る光は減る
+    if (dot(r, r) > 0.5) surf = mix(aboveLight(p, r), surf, 0.02 + 0.98 * pow(1.0 - max(r.y, 0.0), 5.0));
+    col = surf * exp(-uC * s) + waterLight(v, s);
   } else {
     // 水平より下：どこまでも水が続く
-    col = inscatter(camDepth, v, 200.0) + shafts(v, 200.0);
+    col = waterLight(v, 200.0);
   }
   gl_FragColor = vec4(max(col, 0.0), 1.0);
   ${OUTPUT}
 }`;
 
 /** 物の無い向きに見える水。目のまわりの球の内側に、水の色と、見上げた海面を描く */
-export function makeBackdrop(u: DiveUniforms, low: boolean): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
-  const material = diveMaterial(u, {
-    low,
-    shafts: low ? SHAFT_STEPS.backdropLow : SHAFT_STEPS.backdrop,
+export function makeBackdrop(o: Optics): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  const material = diveMaterial(o, {
+    backdrop: true,
     vertexShader: BACKDROP_VERTEX,
     fragmentShader: BACKDROP_FRAGMENT,
-    defines: { DIVE_SHAFT_JITTER: 1 },
     side: THREE.BackSide,
     depthTest: false,
     depthWrite: false,
@@ -82,14 +72,9 @@ export function makeBackdrop(u: DiveUniforms, low: boolean): THREE.Mesh<THREE.Bu
 /** 漂う粒を置く箱の一辺（m）。目のまわりで繰り返す */
 const SNOW_BOX = 16;
 
-/** 頂点シェーダーで光を求めるときに使うuniform（共通の式はフラグメントシェーダーにだけ入る） */
-const VERTEX_LIGHT = /* glsl */ `
-uniform float uTime, uPixels;
-uniform vec3 uSunColor, uSkyHorizon, uSkyZenith, uKd, uC;`;
-
 const SNOW_VERTEX = /* glsl */ `
 attribute float aSize;
-${VERTEX_LIGHT}
+uniform float uPixels;
 varying float vAlpha;
 varying vec3 vLight;
 void main() {
@@ -103,8 +88,7 @@ void main() {
   gl_PointSize = max(px, 1.5);
   // 1画素より小さい粒は、大きさの代わりに薄さで表す。目のすぐ前と、箱の端では消す
   vAlpha = min(px / 1.5, 1.0) * smoothstep(0.3, 1.1, dist) * (1.0 - smoothstep(${(SNOW_BOX * 0.32).toFixed(1)}, ${(SNOW_BOX * 0.5).toFixed(1)}, dist)) * step(p.y, -0.05);
-  float depth = max(-p.y, 0.0);
-  vLight = (uSunColor * 1.6 + mix(uSkyHorizon, uSkyZenith, 0.5) * 0.5) * exp(-uKd * depth - uC * dist);
+  vLight = (uSunColor * 1.6 * sunOpen(p) * downwelling(-p.y) + ambientLight(p, vec3(0.0, 1.0, 0.0))) * exp(-uC * dist);
 }`;
 
 const SNOW_FRAGMENT = /* glsl */ `
@@ -123,12 +107,11 @@ void main() {
 export class Snow {
   readonly points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
 
-  constructor(u: DiveUniforms, low: boolean) {
-    const count = low ? 500 : 1500;
+  constructor(o: Optics) {
+    const count = o.tier === "low" ? 500 : 1500;
     const pos = new Float32Array(count * 3), size = new Float32Array(count);
     // 位置は箱の中の割合（0〜1）。同じ並びになるよう、決まった乱数の列を使う
-    let seed = 20261206;
-    const next = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) | 0) >>> 0) / 4294967296;
+    const next = randoms(20261206);
     for (let i = 0; i < count; i++) {
       pos[i * 3] = next(); pos[i * 3 + 1] = next(); pos[i * 3 + 2] = next();
       // 細かい粒が大半で、大きな粒はまれ（m）
@@ -137,9 +120,7 @@ export class Snow {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
-    const material = diveMaterial(u, {
-      low,
-      shafts: 0,
+    const material = diveMaterial(o, {
       vertexShader: SNOW_VERTEX,
       fragmentShader: SNOW_FRAGMENT,
       uniforms: { uParticle: c(COLOR.particle), uPixels: { value: 600 } },
@@ -170,7 +151,7 @@ const BUBBLE_RISE = 0.42;
 
 const BUBBLE_VERTEX = /* glsl */ `
 attribute float aSize;
-${VERTEX_LIGHT}
+uniform float uPixels;
 varying float vAlpha;
 varying vec3 vLight;
 void main() {
@@ -181,7 +162,7 @@ void main() {
   gl_PointSize = clamp(px, 0.0, 90.0);
   // 目のすぐ前で大きく見える泡は、視野をふさがないよう薄くする
   vAlpha = step(0.0005, aSize) * smoothstep(0.12, 0.35, dist) * (1.0 - smoothstep(36.0, 90.0, px)) * step(position.y, -0.02);
-  vLight = (uSunColor * 1.2 + mix(uSkyHorizon, uSkyZenith, 0.5)) * exp(-uKd * max(-position.y, 0.0) - uC * dist);
+  vLight = (uSunColor * 1.2 * sunOpen(position) * downwelling(-position.y) + ambientLight(position, vec3(0.0, 1.0, 0.0)) * 1.3) * exp(-uC * dist);
 }`;
 
 const BUBBLE_FRAGMENT = /* glsl */ `
@@ -211,15 +192,13 @@ export class Bubbles {
   private next = 0;
   private breath = BREATH_EVERY - 1.2;
   private owed = 0;
-  private seed = 7;
+  private rand = randoms(7);
 
-  constructor(u: DiveUniforms, low: boolean) {
+  constructor(o: Optics) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(this.pos, 3));
     geo.setAttribute("aSize", new THREE.BufferAttribute(this.size, 1));
-    const material = diveMaterial(u, {
-      low,
-      shafts: 0,
+    const material = diveMaterial(o, {
       vertexShader: BUBBLE_VERTEX,
       fragmentShader: BUBBLE_FRAGMENT,
       uniforms: { uBubble: c(COLOR.bubble), uPixels: { value: 600 } },
@@ -231,8 +210,6 @@ export class Bubbles {
     this.points.frustumCulled = false;
     this.points.renderOrder = 6;
   }
-
-  private rand() { return ((this.seed = (Math.imul(this.seed, 1664525) + 1013904223) | 0) >>> 0) / 4294967296; }
 
   setPixels(v: number) { this.points.material.uniforms.uPixels.value = v; }
 

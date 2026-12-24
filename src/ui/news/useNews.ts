@@ -2,11 +2,11 @@
 import { useState } from "react";
 import { UPDATES, unreadCount } from "./updates";
 
-const KEY = "harbor-news-seen";
+export const NEWS_KEY = "harbor-news-seen";
 
 function readSeen(): string | null {
   try {
-    return localStorage.getItem(KEY);
+    return localStorage.getItem(NEWS_KEY);
   } catch {
     return null;
   }
@@ -20,7 +20,7 @@ export function useNews() {
     if (!latest) return;
     setSeen(latest);
     try {
-      localStorage.setItem(KEY, latest);
+      localStorage.setItem(NEWS_KEY, latest);
     } catch {
       // 残せなくても、開いている間は既読として扱う
     }

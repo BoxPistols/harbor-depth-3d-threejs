@@ -1,0 +1,42 @@
+/* 技術ガイド：3Dの上の凡例と、章の描き方を見比べる切り替え */
+/* --top などは、携帯の画面で見出しと板をよける分（compact.css） */
+.guide-top { position: absolute; z-index: 2; inset: var(--top, 12px) var(--gap, 12px) auto calc(var(--gap, 12px) + var(--side, 0px)); display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 12px; pointer-events: none; }
+.guide-top > * { position: static; padding: 6px 12px; border-radius: var(--r-ctl); font-size: 12px; }
+.guide-top .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; box-shadow: none; }
+.guide-top .legend .scale { display: inline-flex; align-items: center; gap: 8px; }
+.guide-top .exag { margin-left: auto; max-width: none; }
+/* 章の並びは、短い名前で14章ぶんを1列に収める */
+.stepper button { padding: 0 9px 0 5px; }
+@media (max-width: 1120px) { .stepper button:not([aria-current="step"]) .lbl { display: none; } }
+/* 描き込みの段を変えて作り直す間は、直前の絵を見せたまま、小さな札で知らせる */
+.still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.app .veil.is-over { inset: calc(var(--top, 12px) + 52px) auto auto calc(50% + var(--side, 0px) / 2); translate: -50% 0; padding: 10px 16px 12px; gap: 8px; border: 1px solid var(--glass-line); border-radius: var(--r-ctl); background: var(--glass); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); color: var(--fg); }
+.legend .k-line { width: 18px; height: 1px; border-radius: 0; background: currentColor; }
+.legend .k-line.bold { height: 2px; }
+
+.compare { display: grid; gap: 8px; padding: 10px 12px 12px; border: 1px solid var(--accent); border-radius: var(--r-ctl); }
+.compare > span { font-size: 12px; font-weight: 600; color: var(--accent); }
+.compare .seg button { min-height: 36px; }
+.compare .seg button:disabled { opacity: 0.55; cursor: default; }
+.compare small { color: var(--muted); font-size: 12px; line-height: 1.6; }
+/* 断面の両端の A・B は、名札を出さない章でも、図と見比べられるように出す */
+.label-host .slabel { visibility: visible; }
+.cut { display: grid; gap: 8px; justify-items: start; }
+.cut .profile { width: 100%; }
+.toggle:disabled { opacity: 0.5; border-color: var(--line); cursor: default; }
+.panel input[type="range"]:disabled { opacity: 0.4; }
+.guide details .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 720px) { .guide-top .exag { margin-left: 0; } }
+/* 携帯の画面：凡例は1行に詰め、半分の高さの板にも断面の図が入るようにする（条件は useCompact.ts と同じ） */
+@media (max-width: 900px), (max-height: 520px) {
+  .guide-top { gap: 6px; }
+  .guide-top > * { padding: 4px 10px; }
+  .guide-top .legend { gap: 2px 10px; }
+  .guide .compare { grid-template-columns: auto 1fr; align-items: center; padding: 6px 6px 6px 12px; }
+  .guide .compare small { grid-column: 1 / -1; }
+  .guide .cut { grid-template-columns: 1fr auto; align-items: end; }
+  .guide .cut .profile { display: grid; grid-column: 1 / -1; grid-template-columns: minmax(0, 236px) 1fr; gap: 12px; align-items: center; }
+  .guide .cut .profile figcaption { display: grid; }
+}
+:where(.layout ~ .statusbar) button.statusnote { margin-left: auto; }

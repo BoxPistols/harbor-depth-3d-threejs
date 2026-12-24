@@ -49,8 +49,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const reachOf = (wind: number) => Math.min(FETCH, 2.32 * wind * wind) * 1000;
 
 /** 時刻0の波（波ごとの大きさとずれ）を1枚の表に入れる。3枚分を横に並べる */
-export function fillSpectrum(out: Float32Array, n: number, wind: number) {
-  const dir = Math.atan2(DOWNWIND[1], DOWNWIND[0]), reach = reachOf(wind);
+export function fillSpectrum(out: Float32Array, n: number, wind: number, downwind = DOWNWIND) {
+  const dir = Math.atan2(downwind[1], downwind[0]), reach = reachOf(wind);
   for (let c = 0; c < 3; c++) {
     const random = seededRandom(7 + c * 101), dk = 2 * Math.PI / PATCH[c], h0 = new Float32Array(n * n * 2);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -184,9 +184,9 @@ export interface Waves {
 }
 
 /** 風の波。n は画像の一辺で、0 なら式の波（low） */
-export const createWaves = (gl: THREE.WebGLRenderer, drawer: Drawer, n: number): Waves => n > 0 ? createChop(gl, drawer, n) : createRipples();
+export const createWaves = (gl: THREE.WebGLRenderer, drawer: Drawer, n: number, downwind = DOWNWIND): Waves => n > 0 ? createChop(gl, drawer, n, downwind) : createRipples(downwind);
 
-function createChop(gl: THREE.WebGLRenderer, { draw }: Drawer, n: number): Waves {
+function createChop(gl: THREE.WebGLRenderer, { draw }: Drawer, n: number, downwind: readonly [number, number]): Waves {
   const type = gl.extensions.has("EXT_color_buffer_float") ? THREE.FloatType : THREE.HalfFloatType;   // 32ビットの小数で描けるか
   const spectrum = new THREE.DataTexture(new Float32Array(n * 3 * n * 4), n * 3, n, THREE.RGBAFormat, THREE.FloatType);
   const workTarget = () => new THREE.WebGLRenderTarget(n * 3, n, {
@@ -244,7 +244,7 @@ function createChop(gl: THREE.WebGLRenderer, { draw }: Drawer, n: number): Waves
       const first = current < 0;
       if (wind === current && time === at) return;                      // 止まっている間は、同じ計算をくり返さない
       if (wind !== current) {
-        fillSpectrum(spectrum.image.data as Float32Array, n, Math.max(wind, 0.5));
+        fillSpectrum(spectrum.image.data as Float32Array, n, Math.max(wind, 0.5), downwind);
         spectrum.needsUpdate = true;
         // 最初と、止めている間に風が変わったときは、少し前の時刻から計算して、泡をためておく
         if (first || dt === 0) for (let i = 6; i > 0; i--) step(time - i * 0.5, 0.5, i === 6 ? 0 : undefined);
@@ -261,8 +261,8 @@ function createChop(gl: THREE.WebGLRenderer, { draw }: Drawer, n: number): Waves
 }
 
 /** 式の波を足し合わせた、傾きの画像（傾き x・z と、その2乗）。端がつながるように、波の数を整数にする */
-export function rippleSlopes(n: number, wind: number, count = 72) {
-  const random = seededRandom(11), dir = Math.atan2(DOWNWIND[1], DOWNWIND[0]), out = new Float32Array(n * n * 4);
+export function rippleSlopes(n: number, wind: number, downwind = DOWNWIND, count = 72) {
+  const random = seededRandom(11), dir = Math.atan2(downwind[1], downwind[0]), out = new Float32Array(n * n * 4);
   const variance = 0.0015 + 0.0031 * Math.min(wind, 14);                 // 風速から決まる、傾きのばらつき（Cox と Munk の観測の式）のうち、この画像が受け持つ分
   let long = 0, sum = 0;
   for (let w = 0; w < count; w++) {
@@ -305,14 +305,14 @@ export function shrink(data: Float32Array, n: number) {
   return levels;
 }
 
-function createRipples(): Waves {
+function createRipples(downwind: readonly [number, number]): Waves {
   const n = 256, uniforms: Uniforms = { tSlope0: { value: null }, uDrift: { value: new THREE.Vector4() } };
   let current = -1, speed = 0, texture: THREE.DataTexture | null = null;
   return {
     uniforms,
     update(wind, time) {
       if (wind !== current) {
-        const made = rippleSlopes(n, wind), half = (v: Float32Array) => Uint16Array.from(v, THREE.DataUtils.toHalfFloat);
+        const made = rippleSlopes(n, wind, downwind), half = (v: Float32Array) => Uint16Array.from(v, THREE.DataUtils.toHalfFloat);
         texture?.dispose();
         texture = new THREE.DataTexture(null, n, n, THREE.RGBAFormat, THREE.HalfFloatType, THREE.UVMapping, THREE.RepeatWrapping, THREE.RepeatWrapping, THREE.LinearFilter, THREE.LinearMipmapLinearFilter, 4);
         texture.mipmaps = shrink(made.data, n).map((level) => ({ data: half(level.data), width: level.n, height: level.n }));
@@ -323,7 +323,7 @@ function createRipples(): Waves {
       }
       // 1周分を超えた長さは、模様が同じなので捨てる（長い時間がたっても、小数の細かさを保つため）
       const go = (size: number, turn: number, axis: 0 | 1) => {
-        const [x, z] = DOWNWIND, c = Math.cos(turn), s = Math.sin(turn);
+        const [x, z] = downwind, c = Math.cos(turn), s = Math.sin(turn);
         return (time * speed * Math.sqrt(size / RIPPLE) * (axis ? x * s + z * c : x * c - z * s) / size) % 1;
       };
       uniforms.uDrift.value.set(go(RIPPLE, 0, 0), go(RIPPLE, 0, 1), go(RIPPLE * 0.31, 0.75, 0), go(RIPPLE * 0.31, 0.75, 1));

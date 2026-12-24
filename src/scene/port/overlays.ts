@@ -11,6 +11,9 @@ import { centerOf } from "../../site/polygon";
 import type { Pt } from "../../site/types";
 import { paintFor } from "../engine/tone";
 
+/** 画面の上の四角（CSS の画素。左・上・右・下） */
+export type Box = [number, number, number, number];
+
 export type ZoneMark = "danger" | "caution" | "ok" | "fishing";
 
 export interface ZoneView {
@@ -113,7 +116,9 @@ export class PortOverlays {
   readonly group = new THREE.Group();
   /** 海面の下に置く物。y は実寸の高さ（m）で、縦の強調は群ごと伸ばす */
   readonly under = new THREE.Group();
-  onSelectZone: (id: string) => void = () => {};
+  /** 区画の名札を押し始めたときと、押したとき */
+  onPressZone: (id: string, e: PointerEvent) => void = () => {};
+  onSelectZone: (id: string, e: MouseEvent) => void = () => {};
 
   private zones = new THREE.Group();
   private zonesUnder = new THREE.Group();
@@ -131,6 +136,7 @@ export class PortOverlays {
   private progress = 1;
   private playing = false;
   private lastLayout = -Infinity;
+  private covers: Box[] = [];
   /** 名札を最後に並べたときのカメラ */
   private laid = new THREE.Matrix4();
 
@@ -242,8 +248,8 @@ export class PortOverlays {
     if (!label) {
       const button = document.createElement("button");
       button.type = "button";
-      button.addEventListener("click", (e) => { e.stopPropagation(); this.onSelectZone(v.id); });
-      button.addEventListener("pointerdown", (e) => e.stopPropagation());
+      button.addEventListener("click", (e) => { e.stopPropagation(); this.onSelectZone(v.id, e); });
+      button.addEventListener("pointerdown", (e) => { e.stopPropagation(); this.onPressZone(v.id, e); });
       this.zoneLabels.add(this.addLabel(button, x, 1, z, rank));
       label = this.labels[this.labels.length - 1];
       label.zone = v.id;
@@ -286,19 +292,29 @@ export class PortOverlays {
     for (const l of this.labels) if (which(l)) { l.object.removeFromParent(); l.el.remove(); }
     this.labels = this.labels.filter((l) => !which(l));
   }
-  /** 重なる名札は、急ぐ区画を優先して残し、ほかは色の点だけに縮める（点も押せる） */
+  /** 板に隠れている所（CSS の画素。左・上・右・下）。ここに掛かる名札は、文字が板の下で切れるので点に縮める */
+  setCovers(boxes: Box[]) { this.covers = boxes; this.lastLayout = -Infinity; }
+
+  /** 重なる名札は、急ぐ区画を優先して残し、ほかは色の点だけに縮める（点も押せる）。3Dの左右の端で文字が切れるときも同じ。選んでいる区画は、いつも名前を出す */
   private layout(camera: THREE.Camera, width: number, height: number): boolean {
     let fresh = false;
-    const placed: [number, number, number, number][] = [];
+    const placed: Box[] = [];
     for (const l of [...this.labels].sort((a, b) => a.priority - b.priority)) {
       if (!l.object.parent?.visible) continue;
-      if (!l.w && l.el.offsetWidth) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
       tmp.copy(l.object.position).project(camera);
       if (Math.abs(tmp.z) > 1) continue;
       // 作ったばかりの名札と、隠していた名札は、1回描かれるまで幅を測れない
       if (!l.el.isConnected || l.el.style.display === "none") fresh = true;
-      const x = (tmp.x * 0.5 + 0.5) * width, y = (0.5 - tmp.y * 0.5) * height, box: [number, number, number, number] = [x - l.w / 2 - 3, y - l.h - 3, x + l.w / 2 + 3, y + 3];
-      const hit = placed.some((p) => p[0] < box[2] && p[2] > box[0] && p[1] < box[3] && p[3] > box[1]);
+      if (!l.w) {
+        // 点に縮めたままでは文字の幅が分からないので、元に戻してから、次に測る
+        if (l.el.classList.contains("is-dot")) { l.el.classList.remove("is-dot"); fresh = true; continue; }
+        if (!l.el.offsetWidth) continue;
+        l.w = l.el.offsetWidth;
+        l.h = l.el.offsetHeight;
+      }
+      const x = (tmp.x * 0.5 + 0.5) * width, y = (0.5 - tmp.y * 0.5) * height, box: Box = [x - l.w / 2 - 3, y - l.h - 3, x + l.w / 2 + 3, y + 3];
+      const over = (p: Box) => p[0] < box[2] && p[2] > box[0] && p[1] < box[3] && p[3] > box[1];
+      const hit = placed.some(over) || (l.priority >= 0 && (box[0] < 0 || box[2] > width || this.covers.some(over)));
       l.el.classList.toggle("is-dot", hit);
       if (!hit) placed.push(box);
     }

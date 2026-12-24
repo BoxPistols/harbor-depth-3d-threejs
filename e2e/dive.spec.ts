@@ -18,7 +18,11 @@ test("見出しの「潜る」から開き、ポイントを選ぶと計器が�
   await expect(page).toHaveTitle("潜る｜港の水深管理");
 
   // 開くと、まずポイントを選ぶ
-  await expect(sites(page).getByRole("listitem")).toHaveCount(5);
+  await expect(sites(page).getByRole("region", { name: "福田漁港（実測の海底）" }).getByRole("listitem")).toHaveCount(5);
+  await expect(sites(page).getByRole("region", { name: "スキューバダイビング（架空の海）" }).getByRole("listitem")).toHaveCount(2);
+  // 一覧は透かしてあり、後ろの海を隠しきらない
+  const [box, view] = [await sites(page).boundingBox(), page.viewportSize()!];
+  expect((box!.width * box!.height) / (view.width * view.height)).toBeLessThan(0.5);
   await sites(page).getByRole("button", { name: /南の漁場の砂地/ }).click();
   await expect(sites(page)).toBeHidden();
   await expect(page.getByRole("button", { name: /ポイント/ })).toContainText("南の漁場の砂地");
@@ -27,6 +31,8 @@ test("見出しの「潜る」から開き、ポイントを選ぶと計器が�
   await expect(gauge(page, "水深")).toHaveText(/^\d+\.\dm$/);
   const start = await meters(page, "水深");
   expect(start).toBeGreaterThan(6);
+  // 最大水深は、潜り始めの深さから数える
+  expect(await meters(page, "最大水深")).toBeGreaterThanOrEqual(start - 0.05);
   await expect(gauge(page, "現在地")).toHaveText("外海");
   expect(await meters(page, "海底まで")).toBeGreaterThan(0.5);
 
@@ -66,6 +72,8 @@ test("ポイントを変えると場所と時間が変わり、「戻る」で�
 
   // ダイアログは、選ばずに閉じられる。開いている間は、潜水時間を進めない
   await page.getByRole("button", { name: /ポイント/ }).click();
+  await expect(sites(page)).toBeVisible();
+  await page.waitForTimeout(1000); // 重い環境では計器の表示が遅れて届くので、落ち着いてから読む
   const opened = await seconds(page);
   await page.waitForTimeout(2500);
   await page.keyboard.press("Escape");
@@ -100,4 +108,133 @@ test("見出しの「潜る」にマウスを乗せると、3Dの小窓で中を
   // 離れると消え、業務の画面のキー操作はそのまま使える
   await page.mouse.move(700, 600);
   await expect(preview).toHaveCount(0);
+});
+
+for (const { name, place, href } of [
+  { name: "青の洞窟", place: "青の洞窟（架空の海）・洞窟の中", href: /#\/dive\?sea=blue-cave$/ },
+  { name: "南国の海", place: "南国の海（架空の海）・砂地", href: /#\/dive\?sea=tropical$/ },
+]) {
+  test(`架空の海「${name}」を選んで泳げる。架空の海だと分かり、計器は泳いだ分だけ動く`, async ({ page }) => {
+    // ソフトウェア描画では重いので、画面を小さくする
+    await page.setViewportSize({ width: 800, height: 500 });
+    await page.goto("/?fps=2#/dive");
+    await sites(page).getByRole("button", { name: new RegExp(name) }).click();
+    await expect(sites(page)).toBeHidden();
+    await expect(page).toHaveURL(href);
+    await expect(gauge(page, "現在地")).toHaveText(place, { timeout: 60_000 });
+
+    const start = await meters(page, "水深"), below = await meters(page, "海底まで");
+    expect(start).toBeGreaterThan(3);
+    await page.keyboard.down("Space");
+    await expect.poll(() => meters(page, "水深"), { timeout: 30_000 }).toBeLessThan(start - 1);
+    await page.keyboard.up("Space");
+    expect(await meters(page, "海底まで")).toBeGreaterThan(below + 0.5);
+    expect(await meters(page, "最大水深")).toBeGreaterThanOrEqual(start - 0.05);
+
+    // 流れに乗ると、何も押さなくても進む。自分で泳ぎ始めると終わる
+    const drift = page.getByRole("button", { name: "流れに乗る" });
+    await drift.click();
+    await expect(drift).toHaveAttribute("aria-pressed", "true");
+    const from = await gauge(page, "海底まで").innerText();
+    await expect(gauge(page, "海底まで")).not.toHaveText(from, { timeout: 30_000 });
+    await page.keyboard.press("KeyW", { delay: 300 });
+    await expect(drift).toHaveAttribute("aria-pressed", "false");
+
+    // 福田漁港へ戻ると、実測の海の呼び名に変わり、「流れに乗る」は出ない
+    await page.getByRole("button", { name: /ポイント/ }).click();
+    await sites(page).getByRole("button", { name: /南の漁場の砂地/ }).click();
+    await expect(gauge(page, "現在地")).toHaveText("外海", { timeout: 60_000 });
+    await expect(drift).toHaveCount(0);
+    await page.getByRole("link", { name: "戻る" }).click();
+    await expect(page).toHaveTitle("港の水深管理");
+  });
+}
+
+test("架空の海はURLで直接開け、福田漁港のデータを読まない", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => { if (r.url().includes("/data/")) asked.push(r.url()); });
+  await page.goto("/?fps=2#/dive?sea=blue-cave");
+  await expect(page.getByRole("status")).toContainText("青の洞窟（架空の海）を用意しています");
+  await expect(gauge(page, "現在地")).toHaveText(/青の洞窟（架空の海）/, { timeout: 60_000 });
+  await expect(sites(page)).toBeHidden();
+  expect(asked).toEqual([]);
+});
+
+test("動きを減らす設定では、自動で進む「流れに乗る」を出さない", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?fps=2#/dive?sea=tropical");
+  await expect(gauge(page, "現在地")).toHaveText(/南国の海（架空の海）/, { timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "流れに乗る" })).toHaveCount(0);
+});
+
+for (const [width, height] of [[390, 844], [844, 390]]) {
+  test.describe(`携帯の大きさ（${width}×${height}）`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    test("架空の海を指で操作でき、ページはスクロールせず、一覧の後ろに海が残る", async ({ page }) => {
+      await page.goto("/?fps=2#/dive");
+      const box = (await sites(page).boundingBox())!;
+      // 一覧は画面の6割までで、残りに海が見える。長い分は、一覧の中でスクロールする
+      expect((box.width * box.height) / (width * height)).toBeLessThanOrEqual(0.6);
+      // 縦に持てば架空の海の行まで、横に持ってもその見出しまでは、スクロールせずに見える
+      await expect(height > width ? sites(page).getByRole("button", { name: /青の洞窟/ }) : sites(page).getByRole("heading", { name: "スキューバダイビング（架空の海）" })).toBeInViewport({ ratio: 1 });
+      const item = sites(page).getByRole("button", { name: /南国の海/ });
+      await item.scrollIntoViewIfNeeded();
+      await item.tap();
+      await expect(gauge(page, "現在地")).toHaveText(/南国の海（架空の海）/, { timeout: 60_000 });
+
+      const still = () => page.evaluate(() => [document.scrollingElement!.scrollTop, document.scrollingElement!.scrollHeight <= window.innerHeight, document.scrollingElement!.scrollWidth <= window.innerWidth]);
+      expect(await still()).toEqual([0, true, true]);
+      // 操作の部品どうしと計器が、重ならない
+      const parts = [".dive-gauges", ".dive-stick", ".dive-rise", ".dive-drift", ".dive-top", ".compass"];
+      const boxes = await Promise.all(parts.map(async (s) => (await page.locator(s).first().boundingBox())!));
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b, k) => {
+        const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+        expect(apart, `${parts[i]}と${parts[i + 1 + k]}`).toBe(true);
+      }));
+
+      // 浮上のボタンを押し続けると、浅くなる
+      const start = await meters(page, "水深"), up = page.getByRole("button", { name: "浮上" });
+      await up.dispatchEvent("pointerdown", { pointerId: 1 });
+      await expect.poll(() => meters(page, "水深"), { timeout: 30_000 }).toBeLessThan(start - 0.5);
+      await up.dispatchEvent("pointerup", { pointerId: 1 });
+      expect(await still()).toEqual([0, true, true]);
+    });
+  });
+}
+
+test.describe("別の海を用意できなかったとき", () => {
+  test.use({ expectedErrors: [/Failed to load resource/] });
+  test("用意できなかった海の名前を出し、前の海へ戻って泳ぎ続けられる", async ({ page }) => {
+    await page.route(/\/reef-[^/]*\.js$/, (r) => r.abort());
+    await page.goto("/?fps=2#/dive");
+    await sites(page).getByRole("button", { name: /南の漁場の砂地/ }).click();
+    await expect(gauge(page, "現在地")).toHaveText("外海", { timeout: 60_000 });
+    await page.getByRole("button", { name: /ポイント/ }).click();
+    await sites(page).getByRole("button", { name: /南国の海/ }).click();
+    await expect(page.getByRole("alert")).toContainText("南国の海（架空の海）を用意できませんでした", { timeout: 30_000 });
+    await expect(page.getByRole("button", { name: /ポイント/ })).toContainText("南の漁場の砂地");
+    await expect(page.locator(".dive canvas")).toHaveAccessibleName(/^水中の港の3D表示/);
+    // 知らせを閉じると、前の海の計器に戻る。一覧で示す「今いる所」も、URLも、前の海のまま
+    await page.getByRole("button", { name: "「南の漁場の砂地」へ戻る" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.locator(".dive canvas")).toBeFocused();
+    await expect(gauge(page, "現在地")).toHaveText("外海");
+    await expect(page).not.toHaveURL(/sea=/);
+    await page.getByRole("button", { name: /ポイント/ }).click();
+    await expect(sites(page).locator('[aria-current="true"]')).toContainText("南の漁場の砂地");
+  });
+});
+
+test("架空の海を用意している間に福田漁港のポイントを選び直しても、選んだ海で泳げる", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  // コードを読んでいる間に選び直したことにするため、青の洞窟のコードだけを遅らせる
+  await page.route(/\/cave-[^/]*\.js$/, async (r) => { await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
+  await page.goto("/?fps=2#/dive?sea=blue-cave");
+  await expect(page.getByRole("status")).toContainText("青の洞窟（架空の海）を用意しています");
+  await page.getByRole("button", { name: /ポイント/ }).click();
+  await sites(page).getByRole("button", { name: /南の漁場の砂地/ }).click();
+  await expect(gauge(page, "現在地")).toHaveText("外海", { timeout: 60_000 });
+  await page.waitForTimeout(2500); // 遅れて届いた洞窟のコードが、今の海を上書きしないこと
+  await expect(gauge(page, "現在地")).toHaveText("外海");
+  expect(page.workers()).toHaveLength(0);
 });

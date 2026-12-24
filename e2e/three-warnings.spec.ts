@@ -22,13 +22,14 @@ test("業務の画面の3Dを開いても Three.js の警告が出ない", async
   expect(warnings, "THREE.Clock や PCFSoftShadowMap などの警告が出ていないこと").toEqual([]);
 });
 
-test("影と水面を描く技術ガイドの章でも Three.js の警告が出ない", async ({ page }) => {
+test("技術ガイドで描き方を足していっても Three.js の警告が出ない", async ({ page }) => {
   const warnings = collectThreeWarnings(page);
   await page.goto("/#/guide");
-  await expect(page.locator(".view canvas")).toBeVisible();
   const card = page.locator("aside.panel .card.guide");
-  // 「陰影と影」（影あり）→「水面（GLSL）」→「水中の表現」（漂う粒・光の筋のシェーダー）まで進める
-  for (const title of ["高さを強調する", "水深を色にする", "陰影と影", "水面（GLSL）", "水中の表現"]) {
+  await expect(page.locator(".view canvas")).toBeVisible();
+  await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
+  // 粘土の海底 → 色 → 空と海 → 写真 → 波 → 霞まで進める
+  for (const title of ["高さを強調する", "水深を色にする", "空と日差しを計算する", "影を落とす", "写真を貼る", "波を作る", "水の濁りを加える", "霞と仕上げを加える"]) {
     await card.getByRole("button", { name: "次へ" }).click();
     await expect(card.getByRole("heading", { level: 2 })).toHaveText(title);
   }
@@ -51,12 +52,23 @@ test("展示会モード（水中の質感・航跡の再生・自動の回転�
 
 test("潜る画面（水中の光・構造物・魚の群れのシェーダー）でもThree.jsの警告が出ない", async ({ page }) => {
   const warnings = collectThreeWarnings(page);
-  // 描画の設定を軽くしない（?fps=を付けない）で開き、ふだんのシェーダーが組み立てられることを確かめる。
+  // いちばん細かい描き方（?q=high）で開き、ふだんのシェーダーが組み立てられることを確かめる。
   // ソフトウェア描画では重いので、画面を小さくする
   await page.setViewportSize({ width: 480, height: 320 });
-  await page.goto("/#/dive");
+  await page.goto("/?q=high#/dive");
   await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /沖の防波堤のすそ/ }).click();
   await expect(page.locator(".dive-gauges")).toBeVisible();
   await page.waitForTimeout(1500);
   expect(warnings).toEqual([]);
 });
+
+for (const [sea, name] of [["blue-cave", "青の洞窟"], ["tropical", "南国の海"]]) {
+  test(`潜る画面の架空の海（${name}）でもThree.jsの警告が出ない`, async ({ page }) => {
+    const warnings = collectThreeWarnings(page);
+    await page.setViewportSize({ width: 480, height: 320 });
+    await page.goto(`/?q=high#/dive?sea=${sea}`);
+    await expect(page.locator(".dive-gauges")).toContainText(`${name}（架空の海）`, { timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    expect(warnings).toEqual([]);
+  });
+}

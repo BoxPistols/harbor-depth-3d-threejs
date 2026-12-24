@@ -3,11 +3,13 @@
 // Three.jsに依存しない純粋な計算なので、テストで確かめられる
 import { heightAt, shoreDistanceAt, valueAt, type Raster, type SeaField } from "../../site/field";
 import type { GridShape } from "../../site/polygon";
+import { smooth } from "./noise";
+import type { Ground } from "./terrain";
 
 /** 泳げる範囲（m）。水深を測ってある範囲より少し内側 */
 export const AREA = { x0: -810, z0: -250, x1: 810, z1: 810 };
 /** 範囲の端から margin 以上、内側にいるか */
-export const within = (x: number, z: number, margin: number) =>
+const within = (x: number, z: number, margin: number) =>
   x >= AREA.x0 + margin && x <= AREA.x1 - margin && z >= AREA.z0 + margin && z <= AREA.z1 - margin;
 
 /** 陸と岸壁の高さ（m）。海面より上なら描かれないので、泳いで上がれない高さに置く */
@@ -53,8 +55,6 @@ function pileRaster({ count, x, z }: WorldSource["blocks"]): Raster {
   return { grid, values };
 }
 
-const smooth = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-
 /** 岸までの距離（m。海が正、陸が負） */
 export const shoreAt = (x: number, z: number) => { const w = world(); return shoreDistanceAt(w.sea, w.seaGrid, x, z); };
 /** 消波ブロックの山の中か（0〜1） */
@@ -67,6 +67,9 @@ export function floorY(x: number, z: number): number {
   const slope = 0.4 + 5 * pileAt(x, z);
   return h + (Math.max(LAND_TOP, h) - h) * (1 - smooth(-slope, 0.4, shore));
 }
+
+/** 当たり判定に使う、港の形 */
+export const HARBOR: Ground = { floorAt: floorY, inside: within };
 
 /** 描く海底の高さ（m）。ブロックの山では、ブロックのすき間から見える芯の高さまで下げる */
 export const groundY = (x: number, z: number) => floorY(x, z) - PILE_CORE_BELOW * pileAt(x, z);

@@ -15,7 +15,7 @@ export function UpdateNotice({ update, newer, onOpen, onClose }: { update: Updat
       <div className="update-actions">
         {newer
           ? <button type="button" className="btn primary" onClick={() => location.reload()}>読み込み直す</button>
-          : <button type="button" className="btn primary" onClick={onOpen}>更新の内容を見る</button>}
+          : <button type="button" className="btn" onClick={onOpen}>更新の内容を見る</button>}
         <button type="button" className="btn" onClick={onClose}>{newer ? "あとで" : "閉じる"}</button>
       </div>
     </section>

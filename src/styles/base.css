@@ -13,6 +13,8 @@ h1, h2, h3, p, dl, dd, ol, ul, figure { margin: 0; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 code, pre, kbd { font-family: var(--mono); }
 .muted { color: var(--muted); font-size: 13px; }
+/* 目には見せず、読み上げにだけ出す文字 */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .app { display: flex; flex-direction: column; height: 100dvh; }
 .app > main { flex: 1; min-height: 0; }
@@ -21,7 +23,7 @@ code, pre, kbd { font-family: var(--mono); }
 /* ぼかしは -webkit- を先に書く。逆の順だと、ビルドの圧縮で backdrop-filter が落ち、Chrome と Firefox でぼけない */
 .float, .glass {
   background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--r-panel); color: var(--fg);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 .float { box-shadow: var(--shadow-panel); }
 .glass { position: absolute; margin: 0; border-radius: var(--r-ctl); padding: 6px 10px; font-size: 12px; }

@@ -6,8 +6,13 @@ import type { PickResult } from "../../scene/port/PortScene";
 import { useSignal, type Signal } from "../../react/signal";
 import { Icon } from "../../ui/Icon";
 
-export function Readout({ hover, geo, zoneNameAt }: { hover: Signal<PickResult | null>; geo: SiteMeta["geo"] | null; zoneNameAt: (x: number, z: number) => string | null }) {
+export function Readout({ hover, geo, zoneNameAt, quiet = false }: {
+  hover: Signal<PickResult | null>; geo: SiteMeta["geo"] | null; zoneNameAt: (x: number, z: number) => string | null;
+  /** 指すまで何も出さない（携帯の画面で、3Dの上に置くとき） */
+  quiet?: boolean;
+}) {
   const p = useSignal(hover), s = p?.sample, zone = p && s?.kind !== "land" ? zoneNameAt(p.x, p.z) : null;
+  if (quiet && !s) return null;
   return (
     <p className="readout">
       <Icon name="pin" size={14} />

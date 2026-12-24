@@ -17,6 +17,16 @@ test("業務の画面：案内が出て、区画の選択と記録の保存が�
   await expect(u.heading()).toHaveText("しゅんせつ要望");
 });
 
+test.describe("はじめて開いた人", () => {
+  test.use({ firstVisit: true });
+  test("3Dを出せないときは、展示会モードの入口を出さない", async ({ page }) => {
+    await page.goto("/");
+    await expect(ui(page).item(/中の航路/)).toBeVisible();
+    await expect(page.locator(".view")).toContainText("WebGL");
+    await expect(page.getByRole("button", { name: /展示会モード/ })).toHaveCount(0);
+  });
+});
+
 test("技術ガイド：案内が出て、章は読める", async ({ page }) => {
   await page.goto("/#/guide");
   await expect(page.getByText("この環境ではWebGLが使えないため、3Dを表示できません。")).toBeVisible();

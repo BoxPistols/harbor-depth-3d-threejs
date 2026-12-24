@@ -25,7 +25,7 @@ describe("色のトークン", () => {
   });
 
   // 板の幅やつまみの位置のような、画面の中だけで決まる寸法の変数。色ではないので、使う所の近くで決める
-  const LAYOUT = ["--gap", "--head", "--foot", "--left", "--right", "--at"];
+  const LAYOUT = ["--gap", "--head", "--foot", "--left", "--right", "--side", "--board", "--top", "--at"];
 
   it("src の中で var(--…) と書かれた変数は、すべてトークンにある（寸法の変数は除く）", () => {
     const defined = new Set([...cssVariables("light").map(([n]) => n), ...LAYOUT]);

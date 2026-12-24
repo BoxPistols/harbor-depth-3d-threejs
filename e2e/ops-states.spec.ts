@@ -70,7 +70,9 @@ test("描画の環境が失われて戻っても、3Dが出続ける", async ({ 
       return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
     }, `data:image/png;base64,${shot.toString("base64")}`);
   };
-  const before = await colour();
+  // 街・山・船は、港が見えてから順に足される。色が落ち着いてから、比べる元にする
+  let before = await colour(), last = [NaN, NaN, NaN];
+  await expect.poll(async () => { last = before; await page.waitForTimeout(1600); before = await colour(); return Math.max(...before.map((v, i) => Math.abs(v - last[i]))); }, { timeout: 25_000 }).toBeLessThan(2);
   await canvas.evaluate(async (c: HTMLCanvasElement) => {
     const lose = c.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
     const back = new Promise((r) => c.addEventListener("webglcontextrestored", r, { once: true }));

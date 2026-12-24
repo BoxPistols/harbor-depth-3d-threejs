@@ -4,7 +4,7 @@ import { hdrTarget, makePass, type Drawer } from "./passes";
 import type { Detail } from "./quality";
 import { TONE_GLSL } from "./tone";
 
-const BLOOM = 0.035;                     // にじみを混ぜる割合
+const BLOOM = 0.035;                     // にじみを混ぜる割合の既定
 
 // 半分へ縮める。まわりの13点を重み付きで足し、細かい点がちらつかないようにする。始めの1回は、明るすぎる点の重みを下げる
 const DOWN = /* glsl */ `
@@ -52,19 +52,23 @@ const FINISH = /* glsl */ `
 
 export interface Post {
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
+  /** 描かずに、render で使うシェーダーだけを組み立てる */
+  compile(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
   /** 写真らしい締まりを足す強さ（0〜1） */
   setGrade(v: number): void;
+  /** 強い光のにじみ（0〜1）。0 にすると、まわりの明るさが色に混ざらない */
+  setBloom(v: number): void;
+  /** width と height は、描く画素の数 */
   setSize(width: number, height: number): void;
   dispose(): void;
 }
 
-/** width と height は、描く画素の数 */
-export function createPost(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Detail): Post {
+export function createPost(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Detail, bloom = BLOOM): Post {
   const view = hdrTarget(1, 1, { depthBuffer: true, samples: Math.min(detail.samples, gl.capabilities.maxSamples) });
   const steps = Array.from({ length: detail.bloom }, () => hdrTarget(1, 1));
   const down = makePass(DOWN, { tFrom: { value: null }, uFirst: { value: false } });
   const up = makePass(UP, { tFrom: { value: null } }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
-  const finish = makePass(FINISH, { tScene: { value: view.texture }, tBloom: { value: steps[0].texture }, uBloom: { value: BLOOM }, uGrade: { value: 0 } });
+  const finish = makePass(FINISH, { tScene: { value: view.texture }, tBloom: { value: steps[0].texture }, uBloom: { value: bloom }, uGrade: { value: 0 } });
   return {
     render(scene, camera) {
       const before = gl.getRenderTarget();
@@ -82,7 +86,14 @@ export function createPost(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: De
       }
       draw(finish, before);
     },
+    compile(scene, camera) {
+      const before = gl.getRenderTarget();
+      gl.setRenderTarget(view);                                            // シェーダーは描く先の色の形式ごとに違うので、同じ先に向けておく
+      gl.compile(scene, camera);
+      gl.setRenderTarget(before);
+    },
     setGrade(v) { finish.uniforms.uGrade.value = v; },
+    setBloom(v) { finish.uniforms.uBloom.value = BLOOM * v; },
     setSize(width, height) {
       view.setSize(width, height);
       steps.forEach((target, i) => target.setSize(Math.max(1, width >> i + 1), Math.max(1, height >> i + 1)));

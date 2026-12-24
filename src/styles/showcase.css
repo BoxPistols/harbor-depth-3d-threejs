@@ -1,15 +1,18 @@
 /* 展示会モード：一覧・詳細・操作を隠して、3Dだけを見せる。状態の帯はデータの断りを持つので残す */
-.is-showcase :is(.bar, .browser, .detail, .stage, .veil) { display: none; }
+.is-showcase :is(.bar, .board, .browser, .detail, .stage) { display: none; }
 .is-showcase .statusbar .readout, .is-showcase .statusbar dl { display: none; }
 .showcase { position: absolute; z-index: 3; left: 24px; bottom: 56px; width: min(520px, calc(100% - 48px)); padding: 18px 22px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
-.showcase .cap { font-size: 24px; font-weight: 700; line-height: 1.35; }
+.showcase .end { position: absolute; top: 6px; right: 8px; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: none; font-size: 13px; color: var(--muted); cursor: pointer; pointer-events: auto; }
+.showcase .end:hover { background: var(--veil); color: var(--fg); }
+.showcase .cap { padding-right: 76px; font-size: 24px; font-weight: 700; line-height: 1.35; }
 .showcase .csub { font-size: 14px; color: var(--muted); }
 .showcase .chint { margin-top: 6px; font-size: 12px; color: var(--muted); }
 .snav { display: flex; align-items: center; gap: 8px; margin-top: 12px; pointer-events: auto; }
 .snums { flex: 1; display: flex; align-items: center; gap: 4px; }
 .snav button { border: 0; background: none; padding: 0; cursor: pointer; }
 .snav .icon { display: grid; place-items: center; width: 36px; height: 44px; border-radius: var(--r-ctl); }
-.snav .icon:hover, .snav .sound:hover { background: var(--veil); }
+.snav :is(.icon:not(:disabled), .sound):hover { background: var(--veil); }
+.snav button:disabled { cursor: default; opacity: 0.5; }
 .snav .icon[aria-pressed="true"] { color: var(--accent); }
 /* 場面の進みを、番号の代わりの線の伸びで見せる */
 .snav .num { position: relative; flex: 1; height: 44px; }
@@ -32,11 +35,34 @@
 /* 能登の隆起の場面：港の3Dの上に、隆起の3Dを重ねる */
 .showcase-uplift { position: absolute; inset: 0; z-index: 1; background: var(--sunken); }
 .showcase-uplift canvas { display: block; width: 100%; height: 100%; }
-@media (max-width: 900px) {
-  .ops.is-showcase { height: 100dvh; overflow: hidden; }
-  .is-showcase .ops-layout { position: absolute; inset: 0; }
-  .is-showcase .view { position: absolute; inset: 0; height: auto; }
-  .ops.is-showcase > .statusbar { position: absolute; }
-  .showcase { left: 12px; bottom: 48px; width: calc(100% - 24px); padding: 14px 16px; }
-  .showcase .cap { font-size: 19px; }
+
+/* 展示会モードの大きい入口。はじめて開いた人にだけ、3Dの下の真ん中（時期と航跡の帯の上）に出す。
+   画面で塗るのは、このボタン1つにする。海の上で見失わないよう、まわりに板の地を残す */
+.show-entry { container: entry / inline-size; bottom: 60px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 2px; width: min(492px, 100cqw - 108px); padding: 6px; box-shadow: var(--shadow-pop); }
+.stage .show-entry { border-radius: 18px; }
+.show-entry .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding: 0 14px 0 0; border: 0; border-radius: 12px; background: var(--accent); color: var(--on-accent); text-align: left; cursor: pointer; overflow: hidden; }
+.show-entry .go:hover { filter: brightness(1.08); }
+.show-entry .poster { flex: none; position: relative; width: 116px; height: 68px; }
+.show-entry img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.show-entry .poster i { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 40px; height: 40px; border: 2px solid var(--on-accent); border-radius: 50%; background: var(--accent); }
+.show-entry .poster svg { fill: currentColor; }
+.show-entry .text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.show-entry b { font-size: 18px; font-weight: 700; line-height: 1.4; }
+.show-entry small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 1.5; }
+.show-entry .icon-btn { flex: none; width: 44px; height: 44px; }
+/* 左右の板の間が狭いときは、右の操作の列だけをよけて左に寄せる */
+@container (max-width: 440px) { .show-entry { left: 0; translate: none; width: calc(100cqw - 54px); } }
+/* ここからは入口自身の幅で決める。題はいつも1行に収め、絵から先に小さくする。モードの名前は、狭い所では読み上げにだけ残す */
+@container entry (max-width: 410px) { .show-entry .mode { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container entry (max-width: 370px) {
+  .show-entry .go { gap: 12px; padding-right: 8px; }
+  .show-entry .poster { width: 76px; height: 58px; }
+  .show-entry .poster i { width: 34px; height: 34px; }
+  .show-entry b { font-size: 16px; }
+  .show-entry small { font-size: 12px; }
 }
+@container entry (max-width: 298px) { .show-entry .go { gap: 10px; } .show-entry .poster { width: 56px; } .show-entry b { font-size: 15px; } }
+@container entry (max-width: 266px) { .show-entry .go { gap: 8px; padding-right: 2px; } .show-entry .poster { width: 38px; } .show-entry img { display: none; } .show-entry b { font-size: 14px; } }
+@container entry (max-width: 230px) { .show-entry .go { min-height: 58px; padding-left: 10px; } .show-entry .poster { display: none; } }
+/* 新しい版の知らせは同じ場所に出るので、出ている間は譲る */
+.app:has(.update-notice) .show-entry { display: none; }

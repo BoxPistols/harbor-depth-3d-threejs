@@ -4,7 +4,7 @@ import { term } from "./glossary";
 
 export function HelpTip({ id }: { id: string }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState({ top: 0, left: 0 });
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number }>({ top: 0, left: 0 });
   const ref = useRef<HTMLSpanElement>(null);
   const tipId = useId();
   const t = term(id);
@@ -24,10 +24,12 @@ export function HelpTip({ id }: { id: string }) {
         e.stopPropagation();
         // パネルの端で切れないよう、画面の座標で置く
         const r = e.currentTarget.getBoundingClientRect();
-        setPos({ top: r.bottom + 6, left: Math.min(Math.max(8, r.left - 120), window.innerWidth - 268) });
+        // 画面の下の方では、上に出す
+        setPos({ ...(r.bottom > window.innerHeight - 160 ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }), left: Math.min(Math.max(8, r.left - 120), window.innerWidth - 268) });
         setOpen(!open);
       }}>?</button>
-      {open && <span id={tipId} role="note" className="tipcard" style={pos}><b>{t.word}</b>{t.text}</span>}
+      {/* 前面の層に出す。ぼかした板の中に置くと、板の端で切れ、位置も板からの距離になる */}
+      {open && <span id={tipId} role="note" className="tipcard" style={pos} popover="manual" ref={(el) => { el?.showPopover?.(); }}><b>{t.word}</b>{t.text}</span>}
     </span>
   );
 }

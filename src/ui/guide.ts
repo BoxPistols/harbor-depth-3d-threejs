@@ -1,12 +1,61 @@
-// ガイドの各段階。段階を開くと、表示の設定とカメラがその段階の状態に切り替わる
-import type { SeabedOptions } from "../scene/SeabedScene";
+// 技術ガイドの章。業務の画面と同じ福田漁港の3Dを、測った格子だけの状態から始めて、章ごとに1つずつ描き方を足していく。
+// 数はなるべく実際の設定から取り、書いてある値と抜き出したコードが本物と合っていることは guide.test.ts で確かめる
+import { scene as SCENE } from "../design/tokens";
+import { DETAIL } from "../scene/engine/quality";
+import type { PortOptions } from "../scene/port/PortScene";
+import { SPACING } from "../scene/port/seabed";
+import type { Pt } from "../site/types";
+import { VIEWS, type Eye } from "../site/views";
 
-type Display = Omit<SeabedOptions, "dark">;
-type Vec3 = [number, number, number];
+/** 3Dに出すもの。「自由に触る」では、1つずつ切り替えられる */
+export interface Show extends Pick<PortOptions, "color" | "years" | "exag" | "contours" | "zones" | "tracks"> {
+  /** 海底に網の目の線を重ねる */
+  mesh: boolean;
+  /** 海底に色を付ける。false なら、形だけの粘土 */
+  bed: boolean;
+  /** 陸の写真と、壁や木の色。false なら、陸も粘土 */
+  photo: boolean;
+  /** 計算した空と海。false なら、無地の背景に置いた模型 */
+  sky: boolean;
+  shadows: boolean;
+  /** 波と泡。false なら、さざ波だけ */
+  waves: boolean;
+  /** 水の濁り。false なら、濁りの少ない水 */
+  murk: boolean;
+  /** 霞と仕上げ */
+  finish: boolean;
+  /** 章で決めた2点の断面 */
+  cut: boolean;
+  /** HTML の札（区画の名前と地名） */
+  labels: boolean;
+  /** いちばん軽い描き込みの段で描く */
+  light: boolean;
+}
 
-export interface GuideStep {
+/** 「自由に触る」の切り替え */
+export const SWITCHES = [
+  ["bed", "海底の色"], ["mesh", "格子の線"], ["contours", "等深線"], ["photo", "陸の写真"], ["sky", "空と海"], ["shadows", "影"], ["waves", "波"], ["murk", "水の濁り"], ["finish", "霞と仕上げ"], ["zones", "区画"], ["labels", "名札"], ["light", "低の段で描く"],
+] as const satisfies [keyof Show, string][];
+type SwitchKey = (typeof SWITCHES)[number][0] | "exag";
+
+/** いまの組み合わせでは、切り替えても絵が変わらない項目と、その理由。low は、低の段で描いているか */
+export function idleOf(s: Show, low: boolean): { keys: SwitchKey[]; why: string }[] {
+  const hidden = s.sky && s.color === "real" && s.murk;
+  return ([
+    [hidden, ["bed", "mesh", "exag"], "濁った水の下で、見えません"],
+    [!s.bed || s.color === "real", ["contours"], "「水深」か「必要水深との差」のときに引きます"],
+    [!s.sky, ["waves", "murk"], "「空と海」を入れると変わります"],
+    [s.sky && s.color !== "real", ["murk"], "水深を読む表示では、いつも水を澄ませています"],
+    [low, ["shadows"], "低の段では描きません"],
+    [low && !s.light, ["light"], "この端末は、もとから低の段です"],
+  ] as [boolean, SwitchKey[], string][]).filter(([on]) => on).map(([, keys, why]) => ({ keys, why }));
+}
+
+export interface Chapter {
   id: string;
   title: string;
+  /** 章の並びに出す短い名前 */
+  short: string;
   /** 何をしているか（2文まで） */
   body: string;
   /** 押さえどころ（2〜3点） */
@@ -15,196 +64,299 @@ export interface GuideStep {
   where: string;
   /** 画面で試すこと */
   tryIt: string;
-  /** 実際のコードからの抜粋 */
+  /** 実際のコードからの抜粋。… の行は省いた所 */
   code: string;
   file: string;
-  display: Display;
-  view: { position: Vec3; target: Vec3 };
-  /** 断面を最初から出しておく段階 */
-  section?: boolean;
-  /** 計測の欄を開いておく段階 */
-  measure?: boolean;
+  show: Show;
+  /** 見比べる：この章の描き方だけを抜いた状態と、入れた状態 */
+  compare: { off: string; on: string; without: Partial<Show> };
+  /** GPU の無い環境（low の段）での断り。usable が false なら、その環境では見比べられない */
+  low?: { text: string; usable: boolean };
+  view: Eye;
 }
 
-const BASE: Display = {
-  resolution: 128, exag: 6, shadows: false, wireframe: false, water: false,
-  caustics: false, dim: false, colored: false, snow: false, rays: false,
+/** 断面の章で、初めから引いておく2点。東の岸壁の前から、東防波堤の内側の砂のたまった所まで */
+export const CUT: [Pt, Pt] = [[205, -60], [395, 150]];
+
+const view = (id: string): Eye => VIEWS.find((v) => v.id === id)!;
+const count = (n: number) => n.toLocaleString("ja-JP");
+
+/** 測った格子だけを、無地の背景に置いた状態。章を進めるごとに、ここへ足していく */
+const BARE: Show = {
+  color: "real", years: 0, exag: 1, contours: false, zones: false, tracks: false,
+  mesh: true, bed: false, photo: false, sky: false, shadows: false, waves: false, murk: true, finish: false, cut: false, labels: false, light: false,
 };
-const HIGH: Vec3 = [6, 7, -9];
-const CENTER: Vec3 = [0, -0.8, 0];
+const DEPTHS: Show = { ...BARE, mesh: false, bed: true, color: "depth", exag: 5, contours: true };
+const SKY: Show = { ...DEPTHS, color: "real", exag: 1, contours: false, sky: true };
+const SHADED: Show = { ...SKY, shadows: true };
+const PHOTO: Show = { ...SHADED, photo: true };
+const WAVES: Show = { ...PHOTO, waves: true };
+/** 業務の画面の「実際の見た目」と同じ、すべて入った状態 */
+const WHOLE: Show = { ...WAVES, finish: true };
 
-export const STEPS: GuideStep[] = [
+export const CHAPTERS: Chapter[] = [
   {
-    id: "grid", title: "格子の水深データ",
-    body: "水深は128×128などの格子に並んだ数値です。点を頂点にし、隣り合う4点を三角形2つで結んで面にします。",
-    points: ["128×128なら頂点は16,384個、三角形は（128−1）²×2＝32,258個", "頂点の番号を並べた配列（index）で面を作るので、同じ頂点を何度も持たない", "頂点が65,535個を超えたら、番号を32bitの配列にする"],
-    where: "海底の地形そのもの。実データに差し替えるときも、この格子に並べ直せばそのまま使えます。",
-    tryIt: "網目の線が格子です。マウスで回して、点の並びを確かめてください。",
-    file: "src/scene/terrain.ts",
-    code: `for (let iz = 0; iz < n - 1; iz++)
-  for (let ix = 0; ix < n - 1; ix++) {
-    const a = iz * n + ix;
-    index.push(a, a + n, a + 1);      // 三角形1
-    index.push(a + 1, a + n, a + n + 1); // 三角形2
-  }
-geo.computeVertexNormals(); // 面の向き（光の当たり方）を計算`,
-    display: { ...BASE, wireframe: true }, view: { position: [5, 6, -6], target: CENTER },
+    id: "grid", title: "水深を格子にする", short: "格子",
+    body: "測量の点群から作った、1mおきの海底の高さの表（1,640×1,080升）を面にします。平らな板の頂点を、その場所の高さまで動かしています。",
+    points: [
+      `描く網の目は、端末に合わせて${SPACING.high}m・${SPACING.medium}m・${SPACING.low}mのどれか。1mのまま描くと、三角形は約354万枚になる`,
+      "高さは画像として1回だけGPUへ渡し、頂点シェーダーで読む。年数や掘る量を変えても、形のデータは作り直さない",
+      "測れていない所は、周りからなめらかに延ばして面をつなぐ。水深の計算には使わない",
+    ],
+    where: "海底の面そのもの。水深の色も断面も、この格子から作っています。",
+    tryIt: "ホイールで近づくと、四角が斜めの線で三角形2枚に分かれているのが見えます。",
+    file: "src/scene/port/seabed.ts",
+    code: `const nx = Math.round(W / spacing), nz = Math.round(D / spacing);
+const geometry = new THREE.PlaneGeometry(W, D, nx, nz)…
+…
+.replace("#include <begin_vertex>", "vec3 transformed =
+  vec3(position.x, bedY(bh) - .02, position.z); …`,
+    show: BARE, compare: { off: "格子の線なし", on: "格子の線あり", without: { mesh: false } },
+    view: { position: [150, 170, 400], target: [70, 0, 90] },
   },
   {
-    id: "exag", title: "高さを強調する",
-    body: "港の水深は数十mでも、横幅は1km以上あります。そのままでは平らに見えるので、高さだけを何倍かに伸ばします。",
-    points: ["横は1単位＝120m、高さは水深1mを強調倍率/100単位にしている", "倍率は見た目だけ。数値（水深・土量）は元の値で計算する", "強調していることは画面に常に表示する（誤読を防ぐ）"],
-    where: "業務の画面は6倍で固定。判定や見積もりの数値には影響しません。",
-    tryIt: "「高さの強調」を2倍と12倍で比べてください。倍率は画面の右上に常に出しています。",
-    file: "src/scene/depth.ts",
-    code: `// 水深(m)を3Dの高さにする。陸(NaN)は水面より上に置く
-export function heightOf(d: number, exag: number) {
-  return Number.isNaN(d) ? 0.3 : (-d * exag) / 100;
+    id: "exag", title: "高さを強調する", short: "高さ",
+    body: "測った所の深さは平均3.8mなのに、東西は1.6kmあります。そのままではほぼ平らなので、海面より下の高さだけを5倍に伸ばします。",
+    points: [
+      "海面を境に、下だけを伸ばす。陸・岸壁・建物は実寸のまま",
+      "水深・土量・断面の数は、伸ばす前の値で計算する",
+      "伸ばした倍率は、画面にいつも出して読み違いを防ぐ",
+    ],
+    where: "「水深」と「必要水深との差」の表示。「重ねる情報」で、実寸・3倍・5倍・8倍から選べます。",
+    tryIt: "実寸と5倍を切り替えると、港口から沖へ続く、船の通り道の深みが見えてきます。",
+    file: "src/scene/port/seabed.ts",
+    code: "float bedY(float h) { return h < 0. ? h * uExag : h; }",
+    show: { ...BARE, exag: 5 }, compare: { off: "実寸", on: "5倍", without: { exag: 1 } },
+    view: { position: [150, 170, 400], target: [70, 0, 90] },
+  },
+  {
+    id: "color", title: "水深を色にする", short: "色",
+    body: "0mから10mまでを、明るい砂の色から濃い紺まで6色でつなぎます。1mごとの等深線は、細かいばらつきをならした高さから引いています。",
+    points: [
+      "浅い・深いを、色の違いだけでなく明るさの違いでも読めるようにする",
+      "光は起伏の陰影にだけ使い、色は凡例と同じに見えるよう、画面の明るさの変換をあらかじめ打ち消しておく",
+      "測れていない所は、色を付けずに灰色の斜線にする",
+    ],
+    where: "「水深」の表示と、その凡例。",
+    tryIt: "凡例の色と見比べて、浅い所を探してください。海の上を指すと、左下に水深が出ます。",
+    file: "src/scene/port/seabed.ts",
+    code: `vec3 depthColor(float d) {
+  float t = clamp(d / \${MAX_DEPTH.toFixed(1)}, 0., 1.) * 5.; int i = int(min(t, 4.));
+  return mix(uRamp[i], uRamp[i + 1], t - float(i));
 }`,
-    display: { ...BASE }, view: { position: [9, 2.2, -6], target: CENTER },
+    show: DEPTHS, compare: { off: "色なし", on: "水深の色", without: { bed: false, contours: false } },
+    view: { position: [330, 330, 560], target: [120, 0, 60] },
   },
   {
-    id: "color", title: "水深を色にする",
-    body: "浅い〜深いを6色の間の補間で表します。頂点ごとに色を持たせ、面の中はGPUがなめらかにつなぎます。",
-    points: ["色の補間はリニアの色空間で行い、表示のときにsRGBへ戻す", "頂点色はマテリアルの色に掛け算されるので、マテリアルは白にする", "色だけに頼らず、凡例・数値・文字を併せて出す"],
-    where: "「水深」の色と、区画の必要水深との差で塗る「必要水深との差」の色を、同じ仕組みで切り替えています。",
-    tryIt: "左上の凡例と見比べて、浅瀬や船だまりを探してください。",
-    file: "src/scene/terrain.ts",
-    code: `const t = clamp(d / MAX_DEPTH, 0, 1) * (STOPS.length - 1);
-const k = Math.floor(t);
-color.copy(STOPS[k]).lerp(STOPS[k + 1], t - k);
-// 文字列から作った色は、Three.jsが色空間を自動で直す`,
-    display: { ...BASE, colored: true }, view: { position: HIGH, target: CENTER },
+    id: "sky", title: "空と日差しを計算する", short: "空",
+    body: "太陽の高さと空気の濁りから、空の色・日差しの色・影の中に回り込む光をまとめて計算します。1枚の空の写真を貼るのと違い、時刻を変えても光と空の色が食い違いません。",
+    points: [
+      "空気の分子は、青い光を赤い光の約5.7倍散らす。昼の空が青く、低い太陽が赤くなるのは、この差から出てくる",
+      "昼の太陽は高さ50度、方角は南東の142度。空中写真に写っている影と同じ向きにそろえてある",
+      "計算した空は、海面や建物への映り込みにも使う",
+    ],
+    where: "「実際の見た目」の空と、画面全体の明るさ。",
+    tryIt: "表示をダークにすると太陽の高さが6度の夕方に、ライトにすると50度の昼に変わります。",
+    file: "src/scene/engine/atmosphere.ts",
+    code: `const RAYLEIGH = [5.802e-3, 13.558e-3, 33.1e-3];          // 空気の分子が散らす割合（1km あたり、赤・緑・青）
+…
+const lossAt = (k: number) => RAYLEIGH[k] * dense.air + DUST * DUST_LOSS * dense.dust + OZONE[k] * dense.ozone;
+…
+for (let k = 0; k < 3; k++) depth[k] += lossAt(k) * dt;
+…
+return depth.map((d) => Math.exp(-d)) as Rgb;`,
+    show: SKY, compare: { off: "無地の背景", on: "計算した空と海", without: { sky: false } },
+    view: { position: [470, 150, 760], target: [80, 0, 60] },
   },
   {
-    id: "shade", title: "陰影と影",
-    body: "斜めからの光で起伏に陰影が付き、影で高低差が読みやすくなります。影は光から見た奥行きの画像（シャドウマップ）で作ります。",
-    points: ["影を描く範囲（shadow.camera）を地形に合わせて絞ると、影がくっきりする", "bias・normalBiasで、面に出る縞模様（シャドウアクネ）を防ぐ", "影の有無はシェーダーの中身が変わるので、切り替えのときだけ作り直す"],
-    where: "起伏を読みやすくするため、業務の画面でも影を付けています。",
-    tryIt: "「影」を切り替えて、浅瀬の盛り上がりの見え方を比べてください。",
-    file: "src/scene/SeabedScene.ts",
-    code: `sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); // 影の細かさ
-sun.shadow.bias = -0.0005;          // 面に出る縞を防ぐ
-Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 });`,
-    display: { ...BASE, colored: true, shadows: true }, view: { position: [-7, 5, -6], target: CENTER },
+    id: "shadow", title: "影を落とす", short: "影",
+    body: "太陽の側から見た奥行きの画像を作り、描く点がその画像より奥にあれば影にします。建物・木・防波堤の高さが、影の長さで読めるようになります。",
+    points: [
+      `影の画像は一辺${count(DETAIL.high.shadow)}か${count(DETAIL.medium.shadow)}画素。港の中心の約1.6km四方を1枚で覆う`,
+      "太陽も建物も動かないので、影の画像は形か日差しが変わったときだけ描き直す",
+      "海面の影は、ぼかしの粒がきらめきの中で目立たないよう、別の計算でならしている",
+    ],
+    where: "「実際の見た目」の、建物・木・防波堤の影。海面にも落としています。",
+    tryIt: "右奥の塔の柱と、その影の先を見比べてください。近づくほど、影の縁の細かさも分かります。",
+    file: "src/scene/engine/index.ts",
+    code: `gl.shadowMap.enabled = detail.shadow > 0;
+gl.shadowMap.type = THREE.PCFShadowMap;
+gl.shadowMap.autoUpdate = false;                                       // 影は、日差しの向きか物の形が変わったときだけ描き直す
+…
+refreshShadow() { gl.shadowMap.needsUpdate = true; },`,
+    show: SHADED, compare: { off: "影なし", on: "影あり", without: { shadows: false } },
+    low: { text: "この環境は、GPUを使わない軽い描き方に切り替わっていて、影を描きません。GPUのある端末で開くと見比べられます。", usable: false },
+    view: { position: [322, 40, -176], target: [434, 0, -255] },
   },
   {
-    id: "water", title: "水面（GLSL）",
-    body: "水面はGPUで動く小さなプログラム（シェーダー）で描きます。頂点を時間で揺らし、見る角度で反射の強さを変えます。",
-    points: ["ShaderMaterialでは、頂点の位置と画素の色を自分で書く", "時間などの値はuniformで渡す。値の書き換えだけなら作り直しは起きない", "フレネル：真上から見ると透け、斜めから見ると空を映す"],
-    where: "港の水面。航跡はこの水面の高さに描いています。",
-    tryIt: "カメラを低くすると、水面の反射が強くなるのを確かめてください。",
-    file: "src/scene/water.ts",
-    code: `// 頂点シェーダー：時間で上下に揺らす
-p.y += sin(p.x * 3.1 + uTime * 1.1) * 0.012;
-// フラグメントシェーダー：斜めから見るほど反射を強く
-float fresnel = pow(1.0 - abs(dot(n, v)), 3.0);
-vec3 col = mix(deep, sky, fresnel);`,
-    display: { ...BASE, colored: true, shadows: true, water: true }, view: { position: [6, 1.4, -7], target: [0, -0.4, 0] },
+    id: "photo", title: "写真を貼る", short: "写真",
+    body: "2021年の航空測量から、地面と屋根の高さ、建物180棟、木8,380本、消波ブロック7,763個の位置を取り出しました。地面と屋根には、同じ測量の空中写真を貼っています。",
+    points: [
+      "写真に写らない壁の色・窓・ひさしは推定。木の種類も、高さと場所からの見立て",
+      "写真には撮ったときの影が写っている。もう暗い所では3Dの影を弱め、同じ影が2重に暗くならないようにする",
+      "周り4kmの街と平野も公開データから作り、その外は富士山まで続く遠景にする",
+    ],
+    where: "陸の全体。出典と利用条件は、画面の下の「出典」にまとめています。",
+    tryIt: "手前は荷さばき所です。屋根の縁や岸壁の線が、写真と合っているかを見てください。",
+    file: "src/scene/port/land.ts",
+    code: `landBare = mix(1., smoothstep(.025, .11, dot(c, vec3(.2126, .7152, .0722))), uPhoto);
+…
+diffuseColor.rgb = c * mix(1., \${ALBEDO.toFixed(2)}, uPhoto);`,
+    show: PHOTO, compare: { off: "形だけ", on: "写真を貼る", without: { photo: false } },
+    view: { position: [125, 50, -80], target: [26, 0, -182] },
   },
   {
-    id: "under", title: "水中の表現",
-    body: "標準の材質の計算の最後に処理を差し込み、水中の光の揺らぎと、深いほど色が抜ける効果を足します。さらに、漂う粒（マリンスノー）と差し込む光の筋で、水の中にいる感じを出します。物理的に正確な再現ではなく、深さを読みやすくするための演出です。",
-    points: ["onBeforeCompileで標準マテリアルに差し込む。水は赤い光ほど早く吸うので、深いほど赤→緑→青の順に抜く", "粒の位置は時間からGPUで計算する（CPUで1,600個を毎フレーム動かさない）", "光の筋はカメラの方へ向ける縦長の四角を加算合成で重ねる。計測の章で負荷を確かめられる"],
-    where: "業務の画面の「展示会モード」で、水中から航路を見せる場面に使っています。",
-    tryIt: "「光の揺らぎ」「深さで暗く」「漂う粒」「光の筋」を切り替えてください。カメラを水面の下に入れると、霧がかかり、粒と筋が濃くなります。",
-    file: "src/scene/water.ts",
-    code: `material.onBeforeCompile = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace(
-    "#include <dithering_fragment>",
-    \`#include <dithering_fragment>
-     float d = clamp(vWorld.y / uMaxY, 0.0, 1.0); // 深さ 0〜1
-     gl_FragColor.rgb += caustics * (1.0 - d);
-     gl_FragColor.rgb *= exp(-vec3(2.2, 0.9, 0.55) * d); // 赤から先に吸う
-     gl_FragColor.rgb = mix(gl_FragColor.rgb, deepColor, d * 0.35);\`);
-};
-// 漂う粒：位相（0〜1）を時間で進め、水面〜底の高さに直す
-float fall = fract(phase + uTime * speed);
-p.y = mix(-0.03, uMaxY, fall);`,
-    display: { ...BASE, colored: true, shadows: true, water: true, caustics: true, dim: true, snow: true, rays: true }, view: { position: [2.5, 0.5, -4.5], target: [0, -1.3, 0.5] },
+    id: "waves", title: "波を作る", short: "波",
+    body: "風速から波の強さの分布を決め、数万本の波を逆FFTでまとめて足し合わせます。沖から来る大きなうねりは別に計算し、浅い所で遅くなって向きを変え、岸の近くで砕けるようにしています。",
+    points: [
+      `一辺${DETAIL.high.waves}か${DETAIL.medium.waves}の波の画像を、大・中・小の3枚（1枚が397m・71m・13m分）重ねる`,
+      "防波堤に囲まれた港の中では、大きい波から順に消し、さざ波だけを残す",
+      "波の高さと向きは、昼の海風を想定した値。福田の波を測ったものではない",
+    ],
+    where: "「実際の見た目」の海面。",
+    tryIt: "防波堤の外と内で、波の大きさが違う所を見てください。",
+    file: "src/scene/engine/waves.ts",
+    code: `float w = sqrt(9.81 * len + 7.4e-5 * len * len * len) * uTime;
+vec2 e = vec2(cos(w), -sin(w));
+vec2 h = cmul(h0.xy, e) + cmul(h0.zw, vec2(e.x, -e.y)), ih = mulI(h), d = k / len;`,
+    show: WAVES, compare: { off: "さざ波だけ", on: "波あり", without: { waves: false } },
+    low: { text: "この環境では、逆FFTの代わりに、式で作った波の模様を1枚流しています。", usable: true },
+    view: { position: [330, 60, 470], target: [130, 0, 190] },
   },
   {
-    id: "pick", title: "地点の水深と断面",
-    body: "画面上の位置から3D空間へ線を飛ばし、地形と交わる点を求めます。その点を格子の位置に直して水深を読みます。",
-    points: ["Raycasterで、画面の位置から3Dの地形との交点を求める", "ドラッグ（カメラ操作）とクリックを、動いた距離で見分ける", "断面は2点の間を等間隔に区切り、各点の水深を補間で読む"],
-    where: "区画をクリックで選ぶ操作と、区画を選んだときの断面図に使っています。",
-    tryIt: "地形の上にマウスを重ねると水深が出ます。2回クリックすると、その間の断面図が出ます。",
-    file: "src/scene/SeabedScene.ts",
-    code: `raycaster.setFromCamera(pointer, camera);
-const hit = raycaster.intersectObject(terrain)[0];
-const { gx, gz } = worldToGrid(hit.point.x, hit.point.z, n);
-const depth = depthAt(depthGrid, n, gx, gz); // 周りの4点から補間`,
-    display: { ...BASE, colored: true, shadows: true, water: true }, view: { position: [0.5, 9, -6.5], target: CENTER }, section: true,
+    id: "murk", title: "水の濁りを加える", short: "濁り",
+    body: "視線が水に入ってから海底に当たるまでの深さを求め、深いほど海底の光を弱めます。空中写真の福田の海は濁っていて、海底が見えないので、それに合わせています。",
+    points: [
+      "いまの濁りでは、深さ1mごとに光が約12%まで減り、海底はほとんど見えない",
+      "濁りの少ない水では、赤い光から先に消える。深さ5mの海底から戻るのは赤が約2%、緑が約24%で、深い所ほど青緑に見える",
+      "どちらの濁りも測ったものではない。いまの濁りは空中写真の水の色に合わせ、少ない方は澄んだ外海のおよその値にした",
+    ],
+    where: "「実際の見た目」から「水深」へ切り替えるときに、水が透けていく動き。",
+    tryIt: "「濁りの少ない水」にして、防波堤の足もとの浅い所と、船の通る深い所を見比べてください。",
+    file: "src/scene/engine/sea.ts",
+    code: `float deep = waterDepth(vP, v, mix(6.3 / MURK, 11.0, step(0.01, uClear + uClean)));
+float loss = mix(MURK, mix(lucid, 0.12, uClean), max(uClear, uClean));
+through = exp(-loss * (deep + 0.3 * (1.0 - max(uClear, uClean)))) * at.seen;`,
+    show: WAVES, compare: { off: "濁りの少ない水", on: "いまの濁り", without: { murk: false } },
+    view: { position: [130, 70, 200], target: [20, 0, 70] },
   },
   {
-    id: "measure", title: "測って比べる",
-    body: "格子を細かくすると三角形は約4倍ずつ増えます。見た目の差と描画の負荷を、同じ条件で測って記録します。",
-    points: ["renderer.infoで、ドローコール・三角形・GPU上の形とテクスチャの数を読む", "設定を変えた直後は前の条件の数値が届くので、条件を付けて記録する", "形やテクスチャの数が増え続けたら、dispose()の漏れを疑う"],
-    where: "業務の画面は256×256で描いています。古い端末で重いときは、ここで測った値をもとに細かさを決めます。",
-    tryIt: "格子を128・256・512に切り替え、それぞれ「この条件で記録」を押して表を比べてください。",
-    file: "src/scene/SeabedScene.ts",
-    code: `const info = renderer.info;
-onStats({
-  resolution, shadows,              // 測った条件も一緒に渡す
-  calls: info.render.calls,         // ドローコール
-  triangles: info.render.triangles, // 三角形の数
-  geometries: info.memory.geometries, // 増え続けたら解放漏れ
-});`,
-    display: { ...BASE, colored: true, shadows: true, water: true }, view: { position: HIGH, target: CENTER }, measure: true,
-  },
-  {
-    id: "overlay", title: "業務の対象物を重ねる",
-    body: "区画は、地形の高さに沿わせた半透明の面と枠で描きます。名札はCSS2DRendererでHTMLとして重ね、押すとその区画を選べるようにしています。",
-    points: ["区画の面は細かい格子を地形の高さに合わせて作る（平らな板だと地形に埋もれる）", "透明な面はdepthWriteを切り、描く順（renderOrder）を決める", "名札はHTMLなので、キーボード操作と読み上げがそのまま効く"],
-    where: "区画の色は判定（下回る・注意・問題なし）、航跡は協力漁船。選んだ対象物だけを強調します。",
-    tryIt: "「必要水深との差」をオンにすると、区画の中が判定の色で塗られます。",
-    file: "src/scene/overlays.ts",
-    code: `const el = document.createElement("button");
-el.textContent = zone.name;
-el.addEventListener("click", () => onSelectZone(zone.id));
-const label = new CSS2DObject(el);       // 3Dの位置に合わせてHTMLを動かす
-label.position.set(c.x, y + 0.2, c.z);
-
-new THREE.MeshBasicMaterial({
-  color, transparent: true, opacity: 0.22,
-  depthWrite: false,                     // 透明な面どうしの描く順の問題を避ける
-});`,
-    display: { ...BASE, colored: true, shadows: true, water: true, colorMode: "need" }, view: { position: [3, 6, -7], target: CENTER },
-  },
-  {
-    id: "domain", title: "業務の計算とデータの持ち方",
-    body: "判定・見積もり・データの新しさは、Three.jsに依存しない関数で計算します。記録の保存はPromiseを返す関数にまとめ、今はlocalStorageのモックで動かしています。",
-    points: ["「浅いところ」は浅い方から5%の値。1点だけの外れ値で判定が変わらないようにする", "土量＝Σ（必要水深＋余掘り−水深）×格子1マスの面積", "保存は版の番号を見て、別の端末の更新とぶつかったら409として扱う"],
-    where: "区画の判定、しゅんせつの見積もり、記録の作成・更新・削除。「モックAPIの動き」で呼び出しを確かめられます。",
-    tryIt: "業務の画面で記録を開き、「別の端末で更新されたことにする」を押してから保存してください。",
-    file: "src/domain/zones.ts / records.ts",
-    code: `const shallow = sorted[Math.floor(sorted.length * 0.05)];
-const yearsLeft = shallow < need ? 0 : (shallow - need) / sedimentPerYear;
-const status = shallow < need ? "danger" : yearsLeft < 1 ? "caution" : "ok";
-
-async update(id, patch, version) {
-  const cur = rows.find((r) => r.id === id);
-  if (cur.version !== version) throw new ConflictError(cur); // 409
-  ...
+    id: "finish", title: "霞と仕上げを加える", short: "霞",
+    body: "遠い物ほど、間の空気の色に近づけます。最後に、強い光をわずかににじませ、写真の現像のように暗い所を締めます。",
+    points: [
+      "霞の濃さは、空の色と同じ計算から出す。空と霞の色が食い違わない",
+      "計算は明るさの上限を決めずに行い、画面に収める変換は最後に1回だけ",
+      "色で水深を読ませる表示では仕上げを切る。凡例の色とずれるため",
+    ],
+    where: "「実際の見た目」。ここまでの描き方をすべて重ねると、業務の画面の初めの絵から、区画・航跡・名札を除いたものになります。",
+    tryIt: "奥の平野と山を見ながら切り替えると、霞が遠さを伝えていることが分かります。",
+    file: "src/scene/engine/air.ts",
+    code: `vec3 throughAir(vec3 color, vec3 ray, float eyeY) {
+  float far = length(ray);
+  vec3 pass = exp(-uAirLoss * far * airThin(eyeY, eyeY + ray.y));
+  return color * pass + airSky(vec3(ray.x, 0.0, ray.z) / far) * (1.0 - pass);
 }`,
-    display: { ...BASE, colored: true, shadows: true, water: true, colorMode: "need" }, view: { position: [6, 4, -4], target: [2.6, -0.8, -1.7] },
+    show: WHOLE, compare: { off: "仕上げなし", on: "仕上げあり", without: { finish: false } },
+    low: { text: "この環境では、にじみと現像を省いています。変わるのは霞だけです。", usable: true },
+    view: view("sea"),
   },
   {
-    id: "react", title: "ReactとThree.jsの分担",
-    body: "Reactは操作の状態だけを持ち、3Dの物は1つのクラスに閉じます。表示の切り替えでは値を渡すだけで、形が変わるときだけ作り直します。",
-    points: ["レンダラー・シーン・形はReactの状態に入れず、refで1つだけ持つ", "作成のeffectは依存を最小にし、値の変更は別のeffectで渡す", "StrictModeの2回実行（作る→捨てる→作る）で、破棄の漏れが分かる"],
-    where: "業務の画面と技術ガイドは、同じhookと同じ3Dのクラスを使っています。",
-    tryIt: "どの操作をしても、画面全体は作り直されていません（GPU上の形の数で確かめられます）。",
-    file: "src/react/useSeabedScene.ts",
-    code: `useEffect(() => {               // 作る・捨てるのは1回だけ
-  const scene = new SeabedScene(canvas, options);
-  return () => scene.dispose();   // GPUのメモリも片付ける
-}, [canvasRef]);
-
-useEffect(() => {               // 値が変わったら渡すだけ
-  sceneRef.current?.update(options);
-}, [resolution, exag, shadows /* … */]);`,
-    display: { ...BASE, colored: true, shadows: true, water: true, caustics: true, dim: true }, view: { position: HIGH, target: CENTER },
+    id: "section", title: "水深と断面を読む", short: "断面",
+    body: "押した点から3Dへ向けて線を伸ばし、海底が見えていれば海底と、濁っていれば海面と交わる所の水深を読みます。2点を選ぶと、その間を2m以下の間隔で調べて断面図にします。",
+    points: [
+      "周りの4升から、近い升ほど重くして平均する",
+      "陸と測れていない所では線を切る。延ばして描いた値は、数としては出さない",
+      "2点と図の上の印は3Dにも出し、どこを切っているかを見失わないようにする",
+    ],
+    where: "区画の詳細の断面図と、「断面を引く」の道具。",
+    tryIt: "海の上を2か所押すと、好きな所の断面を引き直せます。",
+    file: "src/site/field.ts",
+    code: `const length = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(length / spacing));
+return Array.from({ length: n + 1 }, (_, i) => {
+  const t = i / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t, s = sampleAt(f, x, z, years);
+  return { distance: length * t, x, z, kind: s.kind, depth: s.kind === "measured" ? s.depth : NaN };
+});`,
+    show: { ...WHOLE, color: "depth", exag: 5, contours: true, cut: true, labels: true }, compare: { off: "断面なし", on: "断面あり", without: { cut: false } },
+    view: { position: [430, 210, 420], target: [300, 0, 40] },
+  },
+  {
+    id: "zones", title: "区画を重ねる", short: "区画",
+    body: "海を航路・泊地・岸壁前などの9つに分け、区画の中を、必要水深と比べた色で塗ります。足りない所ほど濃い赤、1年以内に足りなくなる所は橙、足りる所は青で、区画の外は水深の色のままです。",
+    points: [
+      "区画の分け方と必要水深（航路5m・泊地3m・岸壁前3m）は、この試作のための仮の値",
+      "必要水深は区画の番号の画像から引く。値を変えても、海底の形は作り直さない",
+      "色だけに頼らず、名札の印の形でも状態を分ける",
+    ],
+    where: "「必要水深との差」の表示と、区画の一覧。",
+    tryIt: "「水深の色」に切り替えて、赤い所がどのくらいの深さなのかを見比べてください。",
+    file: "src/scene/port/seabed.ts",
+    code: `float over = deep - need, rate = texture2D(uField, uv).r;
+vec3 judged = over < 0. ? mix(uDanger, uDanger * vec3(.62, .5, .56), clamp(-over / 2.5, 0., 1.)) : over < rate ? uCaution : …`,
+    show: { ...WHOLE, color: "need", exag: 5, contours: true, zones: true, labels: true }, compare: { off: "水深の色", on: "必要水深との差", without: { color: "depth" } },
+    view: { position: [270, 470, 700], target: [80, 0, 100] },
+  },
+  {
+    id: "calc", title: "計算を3Dから分ける", short: "計算",
+    body: "何年後かの海底は、いまの高さに「1年にたまる砂の厚さ×年数」を足して求めます。判定と掘る土量の計算は3Dから切り離し、3Dが使えない端末でも同じ答えを出します。",
+    points: [
+      "海底の測量は1回分だけなので、砂のたまる速さは仮の値",
+      "同じ式を、計算する側と描く側（シェーダー）の両方に書き、表の数と3Dの形をそろえる",
+      "判定は、浅い方から5%の深さで決める。1点だけの外れた値に引きずられない",
+    ],
+    where: "時期のつまみ、「あと何年」の見込み、掘る土量と費用の目安。",
+    tryIt: "いまと3年後を切り替えて、上の2つの数と、赤い所の広がりを見てください。",
+    file: "src/site/field.ts",
+    code: `export function futureHeight(h: number, rate: number, years: number): number {
+  return h < FILL_TOP ? Math.min(h + rate * years, FILL_TOP) : h;
+}`,
+    show: { ...WHOLE, color: "need", exag: 5, contours: true, zones: true, labels: true, years: 3 }, compare: { off: "いま", on: "3年後", without: { years: 0 } },
+    view: { position: [270, 470, 700], target: [80, 0, 100] },
+  },
+  {
+    id: "tier", title: "端末に合わせる", short: "端末",
+    body: "GPUの種類から、高・中・低の3段のどれで描くかを決めます。そのうえで描くのが追いつかなければ、画素の細かさを少しずつ下げます。",
+    points: [
+      `海底の網の目は高${SPACING.high}m・中${SPACING.medium}m・低${SPACING.low}m。低では影・雲・にじみを省く`,
+      "スマートフォンは中、GPUの代わりにCPUで描く環境は低になる",
+      "触っていないときは描く回数を減らし、電池と発熱を抑える。低では、変わったときだけ描く",
+    ],
+    where: "業務の画面と、この技術ガイドの3D。",
+    tryIt: "同じ所を見たまま、段だけが変わります。切り替えるたびに「この条件で測る」を押して、三角形の数と速さを比べてください。",
+    file: "src/scene/port/PortScene.ts",
+    code: `if (this.tier === "low" || !this.ready || this.minFrameMs || ms > 400) return;
+this.slow = ms > 26 ? this.slow + 1 : Math.max(0, this.slow - 2);
+if (this.slow < 45 || this.ratio <= 0.8) return;
+this.slow = 0;
+this.setRatio(Math.max(0.8, this.ratio * 0.82));`,
+    show: WHOLE, compare: { off: "低の段", on: "この端末の段", without: { light: true } },
+    low: { text: "この環境は、GPUを使わない低の段で描いています。GPUのある端末で開くと見比べられます。", usable: false },
+    view: view("mouth"),
+  },
+  {
+    id: "react", title: "ReactとThree.jsの分担", short: "React",
+    body: "Reactは画面の状態と文字を受け持ち、3Dは1つのクラスにまとめて外に置きます。区画の名札は3Dの中の絵ではなくHTMLのボタンなので、キーボードでも選べ、文字もぼけません。",
+    points: [
+      "3Dを作るのは、港のデータがそろったときの1回。設定が変わったら、変わった値だけを渡す",
+      "指している地点の水深のように細かく変わる値は、読む部品だけを描き直す",
+      "画面を離れるときは、GPUに置いた形と画像をすべて片付ける",
+    ],
+    where: "業務の画面の全体。",
+    tryIt: "区画の名札を押すと、その区画へ寄ります。名札を消しても、下の3Dは変わりません。",
+    file: "src/react/usePortScene.ts",
+    code: `scene.dispose(); ref.current = null; setReady(false); setProgress(0);
+…
+const key = JSON.stringify(options);
+useEffect(() => { ref.current?.update(latest.current.options); }, [key]);`,
+    show: { ...WHOLE, zones: true, tracks: true, labels: true }, compare: { off: "名札なし", on: "名札あり", without: { labels: false } },
+    view: view("sea"),
   },
 ];
+
+/** 出すものを、3Dの設定に直す */
+export function toOptions(s: Show, dark: boolean): PortOptions {
+  const { color, years, exag, contours, zones, tracks, mesh, bed, photo, sky, shadows, waves, murk, finish } = s;
+  return {
+    dark, color, years, exag, contours, zones, tracks, places: true, base: "photo", soundings: false,
+    stages: { mesh, bed, photo, studio: sky ? null : SCENE.bg[dark ? "dark" : "light"], shadows, waves, murk, finish },
+  };
+}

@@ -2,7 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 // 本番と同じビルドを vite preview で配信して、全画面・全ユースケースを確かめる。
 // 3D は WebGL が要るので、ヘッドレスでもソフトウェア描画（SwiftShader）で動かす
-const PORT = 4173;
+// 作業場所を分けて同時に確かめるときは、E2E_PORT で配信のポートを分ける
+const PORT = Number(process.env.E2E_PORT ?? 4173);
 const gl = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 // 手元に入っているブラウザを使いたいときは PW_CHROMIUM_PATH を指定する
 const executablePath = process.env.PW_CHROMIUM_PATH || undefined;

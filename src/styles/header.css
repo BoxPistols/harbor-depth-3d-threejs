@@ -1,6 +1,7 @@
 /* 全ページ共通の見出し。左に名前と画面の切り替え、右に立場・お知らせ・使い方・テーマ */
 .bar { position: relative; z-index: 5; display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .bar-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bar-group:first-child { flex: none; } /* 名前と画面の切り替えは縮めない。足りない幅では、右の説明の文だけを省く */
 .bar h1 { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 6px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 .bar h1 svg { color: var(--accent); }
 .tabs { display: flex; gap: 2px; }
@@ -10,7 +11,7 @@
 .bar .btn { align-self: auto; border-color: transparent; background: none; padding: 0 10px; min-height: 34px; }
 .bar .btn:hover { background: var(--veil); border-color: transparent; }
 .bar .seg button { min-width: 32px; padding: 2px 8px; }
-.bar .lead { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .lead { min-width: 0; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .themes button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .themes button { position: relative; }
 
@@ -19,9 +20,12 @@
 /* 更新の知らせ。3Dの下の、操作の帯のすぐ上に出す。一覧と詳細には重ねない */
 .update-notice {
   position: fixed; z-index: 30; left: calc(50% - 190px); bottom: 104px; translate: -50% 0; width: min(440px, calc(100vw - 24px)); padding: 16px 18px; pointer-events: auto;
-  display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-pop); color: var(--fg);
+  display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--glass-line); border-radius: var(--r-panel); background: var(--glass); box-shadow: var(--shadow-pop); color: var(--fg);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 .ops .update-notice { left: calc(50% + (var(--left) - var(--right)) / 2); }
+/* 開いたメニューや「重ねる情報」の上にかぶさって、押せなくしないように、閉じるまで引っ込める */
+.app:has(.sheet) .update-notice { visibility: hidden; }
 .update-kind { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent); }
 .update-title { margin-top: 4px; font-size: 15px; font-weight: 700; line-height: 1.5; text-wrap: balance; word-break: auto-phrase; }
 .update-text { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--muted); }
@@ -33,7 +37,7 @@
 .ops > .bar { position: absolute; inset: var(--gap) var(--gap) auto; padding: 0; background: none; border: 0; pointer-events: none; }
 .ops > .bar > .bar-group {
   height: var(--head); padding: 0 6px; pointer-events: auto; border: 1px solid var(--glass-line); border-radius: var(--r-panel); background: var(--glass); box-shadow: var(--shadow-panel);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 
 /* 潜る画面への入口。業務の操作と分けて、水の中の青緑で示す */
@@ -50,12 +54,11 @@
 /* 入りきらない幅では、文字を隠してアイコンだけにする。名前は title と読み上げに残る */
 @media (max-width: 1360px) { .news-btn .lbl { display: none; } }
 @media (max-width: 1260px) { .roles button span, .help-btn .lbl { display: none; } }
-@media (max-width: 1060px) { .tabs a svg { display: none; } .tabs a { padding: 0 9px; } }
-@media (max-width: 900px) {
-  .bar, .ops > .bar { position: relative; inset: auto; flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
-  .ops > .bar > .bar-group { height: auto; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .bar-group { flex-wrap: wrap; }
-  .update-notice, .ops .update-notice { left: 50%; bottom: 12px; }
-  .bar h1 { padding-left: 0; }
-  .tabs { overflow-x: auto; max-width: calc(100vw - 20px); }
+@media (max-width: 1180px) { .bar .lead { display: none; } }
+@media (max-width: 1100px) { .tabs a svg { display: none; } .tabs a { padding: 0 9px; } }
+@media (max-width: 1000px) {
+  .bar-group > .seg:not(.themes, .roles) button svg, .glass.hint { display: none; }
+  .bar h1 { padding: 0 6px 0 0; }
+  .tabs a { padding: 0 7px; }
+  .bar .btn { padding: 0 8px; }
 }

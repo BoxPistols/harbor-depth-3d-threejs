@@ -1,14 +1,16 @@
-// 潜る画面の場面。泳ぐ人の目の位置から、水中の港を実寸で描く。
+// 潜る画面の場面。泳ぐ人の目の位置から、水中を実寸で描く。どの海を描くかは Sea（sea.ts）として受け取る。
 // 入力（キー・ドラッグ・画面のスティック）を受け、泳ぐ人の動きは毎コマ進め、計器に出す値をReactへ知らせる
 import * as THREE from "three";
+import { createDrawer, type Drawer } from "../engine/passes";
+import { createPost, type Post } from "../engine/post";
+import { DETAIL, detectTier, tierFrom } from "../engine/quality";
+import type { Tier } from "../engine/types";
+import { Caustics } from "./caustics";
 import { forwardOf, headingOf, lookDiver, stepDiver, type DiverInput, type DiverState } from "./diver";
+import { nearestOnDrift, stepDrift } from "./drift";
 import { Bubbles, Snow, makeBackdrop } from "./effects";
-import { WATER, makeDiveUniforms, type DiveUniforms } from "./optics";
-import { Fish } from "./school";
-import { SeabedPatch } from "./seabed";
-import { SITES, startAt, type DiveSite } from "./sites";
-import { makeBlocks, type Scatter } from "./structures";
-import { floorY, murkAt, placeAt } from "./world";
+import { Pace } from "./pace";
+import type { Sea } from "./sea";
 
 /** 計器に出す値。すべて、泳ぐ人の実際の位置から求める */
 export interface DiveHud {
@@ -27,6 +29,8 @@ export interface DiveHud {
 
 /** 画角（度）。水中マスクの視野に近い、広めの値 */
 const FOV = 70;
+/** 縦に持った携帯でも、横にこれだけの広さ（度）が見えるように、画角を広げる */
+const MIN_WIDE = 50;
 /** ドラッグ1画素で向きが変わる量（ラジアン） */
 const LOOK_PER_PIXEL = 0.0034;
 /** キーで見回す速さ（ラジアン/秒） */
@@ -35,6 +39,10 @@ const KEY_TURN = 1.3;
 const HUD_EVERY = 100;
 /** 小窓で見回す速さ（ラジアン/秒）。1周におよそ50秒 */
 const PREVIEW_TURN = 0.12;
+/** 段ごとの、画素の密度の上限 */
+const PIXEL_RATIO: Record<Tier, number> = { high: 1.5, medium: 1.25, low: 1 };
+/** lowで描く画素の数の上限。GPUの無い環境でも動かせるよう、大きい画面では粗く描いて引き伸ばす */
+const LOW_PIXELS = 600_000;
 
 const MOVE_KEYS: Record<string, [keyof DiverInput, number]> = {
   KeyW: ["forward", 1], KeyS: ["forward", -1], KeyD: ["strafe", 1], KeyA: ["strafe", -1],
@@ -42,20 +50,28 @@ const MOVE_KEYS: Record<string, [keyof DiverInput, number]> = {
 };
 const TURN_KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
+/** 今描いている海と、その海の光で描く共通の物（背景の水・漂う粒・泡） */
+interface Dressed { sea: Sea; scene: THREE.Scene; backdrop: ReturnType<typeof makeBackdrop>; snow: Snow; bubbles: Bubbles; post: Post | null }
+
+/** 海と、それに付けた物を捨てる */
+function discard({ sea, backdrop, snow, bubbles, post }: Dressed) {
+  backdrop.geometry.dispose();
+  backdrop.material.dispose();
+  [sea, snow, bubbles, post].forEach((item) => item?.dispose());
+}
+
 export class DiveScene {
   /** 計器の値が変わったとき（1秒に10回まで） */
   onHud?: (h: DiveHud) => void;
+  /** 自分で泳ぎ始めて、「流れに乗る」が終わったとき */
+  onDriftEnd?: () => void;
+  readonly tier: Tier;
 
-  private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
+  private gl: THREE.WebGLRenderer;
+  private drawer: Drawer;
+  private caustics: Caustics;
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.08, 150);
-  private uniforms: DiveUniforms;
-  private seabed: SeabedPatch;
-  private blocks: Scatter;
-  private backdrop: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private snow: Snow;
-  private bubbles: Bubbles;
-  private fish: Fish;
+  private now: Dressed | null = null;
   private resizeObserver: ResizeObserver;
   private timer = new THREE.Timer();
   private raf = 0;
@@ -63,42 +79,37 @@ export class DiveScene {
   private minInterval = 0;
   private lastRender = -Infinity;
   private lastHud = -Infinity;
+  private pace: Pace;
 
-  private diver: DiverState = startAt(SITES[0]);
+  private diver: DiverState = { x: 0, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0 };
   private keys = new Set<string>();
   private stick = { x: 0, y: 0 };
   private riseButton = 0;
+  /** 1回押しただけの浮上・潜降。left は残りの秒数 */
+  private nudge = { rise: 0, left: 0 };
   private paused = false;
+  /** 「流れに乗る」で進んでいる道の位置。乗っていないときはnull */
+  private drift: number | null = null;
   private drag: { id: number; x: number; y: number } | null = null;
   private seconds = 0;
   private maxDepth = 0;
-  /** 水の濁り（0＝外海、1＝港の中）。場所が変わっても、ゆっくり移り変わる */
-  private murk = 0;
   private exposure = 1;
   private reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   private mouth = new THREE.Vector3();
 
   /**
-   * 先に loadWorld（load.ts）で港のデータを読んでおく。
    * previewは、見出しの「潜る」に重ねる小窓に使う。キーとドラッグを受けず（業務の画面の操作を奪わない）、
-   * その場でゆっくり見回す
+   * いちばん軽い段で描き、その場でゆっくり見回す
    */
-  constructor(private canvas: HTMLCanvasElement, low: boolean, private preview = false) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: "high-performance" });
-    this.renderer.setPixelRatio(Math.min(low ? 1 : 1.5, window.devicePixelRatio));
-    // 明るい海面と暗い海底が同じ画面に入るので、明るさを丸めて白飛びを抑える
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  constructor(private canvas: HTMLCanvasElement, private preview = false) {
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    this.tier = preview ? "low" : tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
+    // 明るい海面と暗い海底が同じ画面に入るので、明るさを丸めて白飛びを抑える。lowのほかは、仕上げ（post）で1回だけ丸める
+    this.gl.toneMapping = DETAIL[this.tier].samples ? THREE.NoToneMapping : THREE.NeutralToneMapping;
+    this.pace = new Pace(Math.min(PIXEL_RATIO[this.tier], window.devicePixelRatio));
+    this.drawer = createDrawer(this.gl);
+    this.caustics = new Caustics(this.tier);
 
-    const u = (this.uniforms = makeDiveUniforms());
-    this.backdrop = makeBackdrop(u, low);
-    this.seabed = new SeabedPatch(u, low);
-    this.blocks = makeBlocks(u, low);
-    this.snow = new Snow(u, low);
-    this.bubbles = new Bubbles(u, low);
-    this.fish = new Fish(u, low, this.diver);
-    this.scene.add(this.backdrop, this.seabed.mesh, this.blocks.mesh, this.fish.mesh, this.snow.points, this.bubbles.points);
-
-    this.murk = murkAt(this.diver.x, this.diver.z);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -112,38 +123,82 @@ export class DiveScene {
       canvas.addEventListener("pointerup", this.onPointerUp);
       canvas.addEventListener("pointercancel", this.onPointerUp);
     }
+    canvas.addEventListener("webglcontextrestored", this.onRestored);
     this.raf = requestAnimationFrame(this.frame);
   }
 
   /** 1秒に描く回数を抑える（e2eで3Dを見ないテスト用）。泳ぐ人の動きは抑えない */
   setMaxFps(fps: number) { this.minInterval = fps > 0 ? 1000 / fps : 0; }
 
-  /** ポイントから潜り直す。時間と最大水深も数え直す */
-  goTo(site: DiveSite) {
-    this.diver = startAt(site);
+  /**
+   * 海を入れ替えて、startから潜り始める。前の海は捨てる。シェーダーの用意を、画面を止めずに待ってから入れ替え、
+   * 始めの1コマを描き終えてから返す。signalで途中でやめると、渡された海を捨てる
+   */
+  async setSea(sea: Sea, start: DiverState, signal: AbortSignal) {
+    const { optics } = sea, detail = DETAIL[this.tier], scene = new THREE.Scene();
+    optics.uniforms.uCausticMap.value = this.caustics.texture;
+    const backdrop = makeBackdrop(optics), snow = new Snow(optics), bubbles = new Bubbles(optics);
+    scene.add(backdrop, sea.objects, snow.points, bubbles.points);
+    const post = detail.samples ? createPost(this.gl, this.drawer, detail, sea.glow) : null;
+    post?.setGrade(0.4);
+    const next: Dressed = { sea, scene, backdrop, snow, bubbles, post };
+    await this.compile(next);
+    if (signal.aborted) { discard(next); return; }
+    if (this.now) discard(this.now);
+    this.now = next;
+    this.pace = new Pace(this.pace.ratio); // 描く重さは海ごとに違うので、前の海で決めた「以後は変えない」を引き継がない
+    this.resize();
+    this.goTo(start);
+    this.render(next);
+  }
+
+  /** シェーダーを先に用意する。仕上げのある段では、画面ではなく画像へ描くときの形で用意する */
+  private async compile({ scene, post }: Dressed) {
+    const { gl } = this, target = post && new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    gl.setRenderTarget(target);
+    // 並行して用意する機能が無い環境では、終わるのを待てないので、始めるだけにする
+    const ready = gl.extensions.has("KHR_parallel_shader_compile") ? gl.compileAsync(scene, this.camera) : gl.compile(scene, this.camera);
+    gl.setRenderTarget(null);
+    await ready;
+    target?.dispose();
+  }
+
+  /** startから潜り直す。時間と最大水深も数え直す */
+  goTo(start: DiverState) {
+    if (!this.now) return;
+    const { sea, bubbles } = this.now;
+    this.diver = start;
     this.seconds = 0;
-    this.maxDepth = 0;
-    this.murk = murkAt(this.diver.x, this.diver.z);
-    this.bubbles.reset();
-    this.fish.reset(this.diver);
+    this.maxDepth = -start.y;
+    bubbles.reset();
+    sea.reset(this.diver);
+    this.exposure = sea.exposureAt(this.diver);
+    this.drift = null;
     // 計器に前の場所の値が残らないよう、次のコマを待たずに知らせる
-    this.onHud?.(this.hud());
+    this.onHud?.(this.hud(sea));
   }
 
   /** 画面のスティック。xは右が正、yは前が正（どちらも-1〜1） */
   setStick(x: number, y: number) { this.stick.x = x; this.stick.y = y; }
   /** 画面の浮上・潜降ボタン。1で浮上、-1で潜降、0で止める */
-  setRise(v: number) { this.riseButton = v; }
+  setRise(v: number) { this.riseButton = v; this.nudge.left = 0; }
+  /** 決まった量だけ浮上・潜降する。描画の遅い端末でも量が変わらないように、泳ぎの時間で数える */
+  nudgeRise(v: number, seconds: number) { this.nudge = { rise: v, left: seconds }; }
+  /** 流れに乗る：海ごとに決めた道を、ゆっくり進む。自分で泳ぎ始めると終わる */
+  setDrift(on: boolean) {
+    const path = this.now?.sea.drift;
+    this.drift = on && path ? nearestOnDrift(path, this.diver) : null;
+  }
   /** ポイントを選んでいる間は、泳ぐ人を止めて、潜水時間も数えない。水と魚は動かし続ける */
   setPaused(on: boolean) {
     this.paused = on;
     if (!on) return;
     this.release();
-    this.stick.x = 0; this.stick.y = 0; this.riseButton = 0;
+    this.stick.x = 0; this.stick.y = 0; this.setRise(0);
   }
 
   private input(): DiverInput {
-    const out: DiverInput = { forward: this.stick.y, strafe: this.stick.x, rise: this.riseButton };
+    const out: DiverInput = { forward: this.stick.y, strafe: this.stick.x, rise: this.nudge.left > 0 ? this.nudge.rise : this.riseButton };
     for (const code of this.keys) {
       const m = MOVE_KEYS[code];
       if (m) out[m[0]] += m[1];
@@ -163,6 +218,7 @@ export class DiveScene {
   };
   private onKeyUp = (e: KeyboardEvent) => { this.keys.delete(e.code); };
   private release = () => { this.keys.clear(); this.drag = null; };
+  private onRestored = () => { this.now?.sea.restore?.(); };
 
   private onPointerDown = (e: PointerEvent) => {
     if (this.drag) return;
@@ -185,34 +241,43 @@ export class DiveScene {
 
   private resize() {
     const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
-    this.renderer.setSize(w, h, false);
+    const ratio = this.tier === "low" ? Math.min(this.pace.ratio, Math.sqrt(LOW_PIXELS / (w * h))) : this.pace.ratio;
+    this.gl.setPixelRatio(ratio);
+    this.gl.setSize(w, h, false);
     this.camera.aspect = w / h;
+    const half = Math.max(Math.tan((FOV * Math.PI) / 360), (Math.tan((MIN_WIDE * Math.PI) / 360) * h) / w);
+    this.camera.fov = (Math.atan(half) * 360) / Math.PI;
     this.camera.updateProjectionMatrix();
-    // 点で描く物（粒・泡）の大きさを、画面の高さと画角に合わせる
-    const pixels = (h * this.renderer.getPixelRatio()) / (2 * Math.tan((FOV * Math.PI) / 360));
-    this.snow.setPixels(pixels);
-    this.bubbles.setPixels(pixels);
     this.lastRender = -Infinity;
+    if (!this.now) return;
+    this.now.post?.setSize(this.canvas.width, this.canvas.height);
+    // 点で描く物（粒・泡）の大きさを、画面の高さと画角に合わせる
+    const pixels = (h * ratio) / (2 * half);
+    this.now.snow.setPixels(pixels);
+    this.now.bubbles.setPixels(pixels);
   }
 
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
     this.timer.update(now);
-    const elapsed = this.timer.getDelta();
+    if (!this.now) return;
+    const { sea } = this.now, elapsed = this.timer.getDelta();
     // 画面を離れて戻ったときに、一度に大きく進まないようにする
     const dt = Math.min(elapsed, 0.1);
     // 潜水時間は、描画が遅いときも実際の時間で数える（動きの刻みだけを短く抑える）
-    this.step(dt, Math.min(elapsed, 1));
+    this.step(this.now, dt, Math.min(elapsed, 1));
     if (now - this.lastHud >= HUD_EVERY) {
       this.lastHud = now;
-      this.onHud?.(this.hud());
+      this.onHud?.(this.hud(sea));
     }
     if (now - this.lastRender < this.minInterval) return;
     this.lastRender = now;
-    this.render();
+    this.render(this.now);
+    // 海を入れ替えた直後などの、特に長いコマは数えない
+    if (this.tier !== "low" && !this.minInterval && elapsed < 0.4 && this.pace.push(elapsed * 1000)) this.resize();
   };
 
-  private step(dt: number, clock: number) {
+  private step({ sea, bubbles }: Dressed, dt: number, clock: number) {
     if (!this.paused) {
       let turn = 0, tilt = 0;
       for (const code of this.keys) {
@@ -221,48 +286,50 @@ export class DiveScene {
       }
       if (this.preview && !this.reduceMotion) turn += PREVIEW_TURN / KEY_TURN;
       if (turn || tilt) this.diver = lookDiver(this.diver, turn * KEY_TURN * dt, tilt * KEY_TURN * dt);
-      this.diver = stepDiver(this.diver, this.input(), dt, floorY);
+      const input = this.input();
+      this.nudge.left = Math.max(0, this.nudge.left - dt);
+      if (this.drift !== null && (input.forward || input.strafe || input.rise)) {
+        this.drift = null;
+        this.onDriftEnd?.();
+      }
+      if (this.drift !== null && sea.drift) {
+        const looking = turn !== 0 || tilt !== 0 || this.drag !== null;
+        ({ at: this.drift, diver: this.diver } = stepDrift(sea.drift, this.drift, this.diver, dt, sea.confine, looking));
+      } else this.diver = stepDiver(this.diver, input, dt, sea.confine);
       this.seconds += clock;
       this.maxDepth = Math.max(this.maxDepth, -this.diver.y);
     }
-
-    // 港の中へ入ると、水が濁って緑に寄る。外海へ出ると澄む
-    const d = this.diver, u = this.uniforms;
-    this.murk += (murkAt(d.x, d.z) - this.murk) * (1 - Math.exp(-dt / 2.5));
-    u.uKd.value.lerpVectors(WATER.open.kd, WATER.harbor.kd, this.murk);
-    u.uC.value.lerpVectors(WATER.open.c, WATER.harbor.c, this.murk);
-    u.uWater.value.lerpColors(WATER.open.tint, WATER.harbor.tint, this.murk);
-    // 深い所は暗いので、目が慣れるように、ゆっくり明るさを上げる
-    const adapted = 1 / (0.34 + 0.66 * Math.exp(-0.07 * -d.y));
-    this.exposure += (adapted - this.exposure) * (1 - Math.exp(-dt / 1.5));
-
-    this.fish.update(dt, d);
+    const d = this.diver, u = sea.optics.uniforms;
+    // 明るさの違う所へ移ると、目が慣れるように、ゆっくり明るさを変える
+    this.exposure += (sea.exposureAt(d) - this.exposure) * (1 - Math.exp(-dt / 1.5));
+    u.uExposure.value = this.exposure;
     const t = (u.uTime.value = this.timer.getElapsed());
+    sea.update(dt, d);
     const f = forwardOf(d.yaw, 0);
-    this.bubbles.update(dt, t, this.mouth.set(d.x + f.x * 0.2, d.y - 0.2, d.z + f.z * 0.2), { x: Math.cos(d.yaw), z: Math.sin(d.yaw) });
+    bubbles.update(dt, t, this.mouth.set(d.x + f.x * 0.2, d.y - 0.2, d.z + f.z * 0.2), { x: Math.cos(d.yaw), z: Math.sin(d.yaw) });
   }
 
-  private render() {
-    const d = this.diver, t = this.uniforms.uTime.value;
+  private render({ sea, scene, post }: Dressed) {
+    const d = this.diver, t = sea.optics.uniforms.uTime.value;
     // 浮いている体は、呼吸に合わせてわずかに上下し、左右に揺れる
     const sway = this.reduceMotion ? 0 : 1;
     this.camera.position.set(d.x, d.y + 0.03 * Math.sin(t * 1.37) * sway, d.z);
     this.camera.rotation.set(d.pitch + 0.006 * Math.sin(t * 0.9) * sway, -d.yaw, 0.01 * Math.sin(t * 0.63) * sway, "YXZ");
-    this.seabed.follow(d.x, d.z);
-    this.blocks.follow(d.x, d.z);
-    this.renderer.toneMappingExposure = this.exposure;
-    this.renderer.render(this.scene, this.camera);
+    this.caustics.update(this.gl, t);
+    sea.prepare?.(this.gl, d);
+    if (post) post.render(scene, this.camera);
+    else this.gl.render(scene, this.camera);
   }
 
-  private hud(): DiveHud {
+  private hud(sea: Sea): DiveHud {
     const d = this.diver;
     return {
       depth: -d.y,
-      toBottom: d.y - floorY(d.x, d.z),
+      toBottom: d.y - sea.floorBelow(d),
       maxDepth: this.maxDepth,
       seconds: this.seconds,
       heading: headingOf(d.yaw),
-      place: placeAt(d.x, d.z),
+      place: sea.placeAt(d),
     };
   }
 
@@ -272,19 +339,17 @@ export class DiveScene {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.release);
+    this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerUp);
     this.canvas.removeEventListener("pointercancel", this.onPointerUp);
-    this.seabed.dispose();
-    this.blocks.dispose();
-    this.snow.dispose();
-    this.bubbles.dispose();
-    this.fish.dispose();
-    this.backdrop.geometry.dispose();
-    this.backdrop.material.dispose();
-    this.renderer.dispose();
+    if (this.now) discard(this.now);
+    this.timer.dispose();
+    this.caustics.dispose();
+    this.drawer.dispose();
+    this.gl.dispose();
     // 小窓は何度も開け閉めするので、WebGLの文脈をすぐ手放す（ブラウザが持てる数には上限がある）
-    if (this.preview) this.renderer.forceContextLoss();
+    if (this.preview) this.gl.forceContextLoss();
   }
 }

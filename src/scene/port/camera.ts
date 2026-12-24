@@ -11,13 +11,24 @@ interface Shot { target: THREE.Vector3; distance: number; /** 見ている方角
 
 export interface Insets { left: number; right: number; top: number; bottom: number }
 
-/** 注視点を動かせる範囲（原点からの m）。測った範囲の外まで流れていかないようにする */
+/** 注視点を動かせる範囲の既定（原点からの m）。測った範囲の外まで流れていかないようにする */
 const REACH = 1000;
 const MAX_PITCH = Math.PI / 2;
 
 const shotOf = ({ position: p, target: t }: View): Shot => {
   const dx = t[0] - p[0], dz = t[2] - p[2], flat = Math.hypot(dx, dz), dy = p[1] - t[1];
   return { target: new THREE.Vector3(...t), distance: Math.hypot(flat, dy), heading: flat < 1e-3 ? 0 : Math.atan2(dx, -dz), pitch: Math.atan2(dy, flat) };
+};
+/** shotOf の逆 */
+const viewOf = ({ target: t, distance, heading, pitch }: Shot): View => {
+  // 真上ちょうどだと上の向きが決まらないので、ごくわずかに手前へ引く
+  const flat = Math.max(Math.cos(pitch) * distance, 0.01);
+  return { position: [t.x - Math.sin(heading) * flat, t.y + Math.sin(pitch) * distance, t.z + Math.cos(heading) * flat], target: [t.x, t.y, t.z] };
+};
+/** 決めた視点。真上から見るときは、北を上にする */
+const plannedShot = (view: View): Shot => {
+  const shot = shotOf(view);
+  return Math.abs(shot.pitch - MAX_PITCH) < 1e-3 ? { ...shot, heading: 0 } : shot;
 };
 
 export class CameraRig {
@@ -37,9 +48,14 @@ export class CameraRig {
   private planned = false;
   /** 初めの視点。まだ動かしていない間は、画面や板の大きさが決まるたびに、空いている所に合わせ直す */
   private first: View | null;
+  /** いちばん後に、空いている所へ収めた視点の作り方。自分で動かしたら忘れる */
+  private framed: ((lens: { fov: number; aspect: number }) => View) | null = null;
+  /** 端末を回したあと、板の大きさが落ち着くまで（この間は、板に合わせて収め直す） */
+  private turning = 0;
   private readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  constructor(canvas: HTMLCanvasElement, home: View) {
+  /** reach は注視点を動かせる範囲。ground は地面の高さで、渡すとカメラが地面の下へもぐらない */
+  constructor(canvas: HTMLCanvasElement, home: View, private reach = REACH, private ground?: (x: number, z: number) => number) {
     const c = this.controls = new OrbitControls(this.camera, canvas);
     c.enableDamping = true;
     c.dampingFactor = 0.08;
@@ -67,15 +83,23 @@ export class CameraRig {
     c.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     c.mouseButtons.RIGHT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
     c.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
-    c.touches.TWO = on ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE;
+    c.touches.TWO = THREE.TOUCH.DOLLY_PAN; // 2本指は、どちらの見かたでも、寄せる・引く・ずらす
   }
 
-  setSize(w: number, h: number) { this.w = w; this.h = h; this.project(); this.refit(); }
+  setSize(w: number, h: number) {
+    if (this.framed && w > h !== this.w > this.h) this.turning = performance.now() + 900;
+    this.w = w; this.h = h; this.project(); this.refit();
+  }
   setInsets(i: Insets) { this.insets = i; this.project(); this.refit(); }
   private refit() {
-    if (!this.first) return;
-    const to = shotOf(this.first);
-    this.apply({ ...to, distance: this.fit(to.distance) });
+    if (this.first) {
+      const to = shotOf(this.first);
+      this.apply({ ...to, distance: this.fit(to.distance) });
+    } else if (this.framed && performance.now() < this.turning) {
+      // 縦と横を入れ替えると、同じ距離では選んだ区画が画面からはみ出す
+      this.tween = null;
+      this.apply(plannedShot(this.framed(this.lens)));
+    }
   }
   private project() {
     const { left, right, top, bottom } = this.insets, c = this.camera;
@@ -85,23 +109,24 @@ export class CameraRig {
     c.updateProjectionMatrix();
   }
 
-  /** 空いている所が縦長のときは離れて、横の広がりが入るようにする */
+  /** 空いている所が縦長か低いときは離れて、港の広がりが入るようにする（携帯の画面では、板の上の低い帯が空いている所になる） */
   private fit(distance: number) {
     const { left, right, top, bottom } = this.insets, free = Math.max(120, this.w - left - right) / Math.max(120, this.h - top - bottom);
-    return distance * Math.min(2.6, Math.max(1, 1.35 / free)) * Math.min(1.35, Math.max(1, this.h / Math.max(200, this.h - top - bottom)));
+    return distance * Math.min(2.6, Math.max(1, 1.35 / free)) * Math.min(2, Math.max(1, this.h / Math.max(200, this.h - top - bottom)));
   }
 
   private now(): Shot {
     const p = this.camera.position, t = this.controls.target;
     return shotOf({ position: p.toArray() as Vec3, target: t.toArray() as Vec3 });
   }
-  private apply({ target, distance, heading, pitch }: Shot) {
-    const flat = Math.cos(pitch) * distance;
-    this.controls.target.copy(target);
-    // 真上ちょうどだと上の向きが決まらないので、ごくわずかに手前へ引く
-    this.camera.position.set(target.x - Math.sin(heading) * Math.max(flat, 0.01), target.y + Math.sin(pitch) * distance, target.z + Math.cos(heading) * Math.max(flat, 0.01));
+  private apply(shot: Shot) {
+    const { position, target } = viewOf(shot);
+    this.controls.target.set(...target);
+    this.camera.position.set(...position);
     this.controls.update();
   }
+  /** いまの視点。移っている途中なら、行き先 */
+  get view(): View { return viewOf(this.tween?.to ?? this.now()); }
 
   /** 板に隠れていない所の、縦の画角（度）と横÷縦。その中に収まる視点を計算するのに使う */
   get lens(): { fov: number; aspect: number } {
@@ -109,15 +134,18 @@ export class CameraRig {
     return { fov: 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * (h / Math.max(1, this.h)))), aspect: w / h };
   }
 
-  /** 決めた視点へ移る。ms が 0 か、動きを減らす設定なら、一度に移す。fitted は、lens に合わせて計算済みの視点のとき */
-  go(view: View, ms = 1100, fitted = false, ease: "out" | "inOut" = "inOut") {
-    const to = shotOf(view);
-    if (!fitted) to.distance = this.fit(to.distance);
-    if (Math.abs(to.pitch - MAX_PITCH) < 1e-3) to.heading = 0;
-    this.start(to, ms, ease);
+  /** 決めた視点へ移る。ms が 0 か、動きを減らす設定なら、一度に移す */
+  go(view: View, ms = 1100) {
+    const to = plannedShot(view);
+    this.start({ ...to, distance: this.fit(to.distance) }, ms, "inOut");
+  }
+  /** 空いている所に収まる視点を make に作らせて、そこへ移る */
+  frame(make: (lens: { fov: number; aspect: number }) => View, ms = 1100) {
+    this.start(plannedShot(make(this.lens)), ms, "inOut");
+    this.framed = make;
   }
   private start(to: Shot, ms: number, ease: "out" | "inOut") {
-    this.first = null;
+    this.first = this.framed = null;
     this.settle();
     if (!ms || this.reduce.matches) { this.tween = null; this.apply(to); return; }
     const from = this.now();
@@ -136,12 +164,12 @@ export class CameraRig {
     this.start({ ...to, target: to.target.clone(), heading: heading === undefined ? to.heading : rad(heading), pitch: pitch === undefined ? to.pitch : rad(pitch) }, ms, "inOut");
   }
   setAutoRotate(on: boolean, speed = 0.35) {
-    if (on) this.first = null;
+    if (on) this.first = this.framed = null;
     this.controls.autoRotate = on && !this.reduce.matches;
     this.controls.autoRotateSpeed = speed;
   }
   /** 操作が始まったら、途中の移動をやめる */
-  cancel() { this.tween = null; this.first = null; }
+  cancel() { this.tween = null; this.first = this.framed = null; }
   /** 手を離したあとの惰性を止める。残っていると、決めた視点からずれていく */
   private settle() {
     const c = this.controls, damping = c.enableDamping;
@@ -163,10 +191,12 @@ export class CameraRig {
       if (k >= 1) this.tween = null;
     } else {
       c.update(dt);
-      const t = c.target, x = THREE.MathUtils.clamp(t.x, -REACH, REACH), z = THREE.MathUtils.clamp(t.z, -REACH, REACH);
+      const t = c.target, r = this.reach, x = THREE.MathUtils.clamp(t.x, -r, r), z = THREE.MathUtils.clamp(t.z, -r, r);
       if (x !== t.x || z !== t.z || t.y) { cam.position.x += x - t.x; cam.position.z += z - t.z; cam.position.y -= t.y; t.set(x, 0, z); }
     }
-    cam.near = THREE.MathUtils.clamp(cam.position.y * 0.12, 0.5, 40);
+    const floor = Math.max(this.ground?.(cam.position.x, cam.position.z) ?? 0, 0);
+    if (this.ground) cam.position.y = Math.max(cam.position.y, floor + 8);
+    cam.near = THREE.MathUtils.clamp((cam.position.y - floor) * 0.12, 0.5, 40);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     const moved = !this.before.equals(cam.matrixWorld);
