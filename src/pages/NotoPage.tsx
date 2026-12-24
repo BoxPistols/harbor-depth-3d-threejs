@@ -164,7 +164,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           {!failed && <Compass heading={heading} />}
           <div className="glass readout" aria-live="polite">
             <Icon name="pin" />
-            {spot ? <span>{elevText(spot.before)}{KIND_NOTE[spot.kind]} → <b>{elevText(spot.before + spot.uplift * rise)}</b>（隆起 {fmt(spot.uplift * rise, 2)}m）</span> : "地形に重ねるかタップすると、地震前と後の高さを表示"}
+            {spot ? <span>{elevText(spot.before)}{KIND_NOTE[spot.kind]} → <b>{elevText(spot.before + spot.uplift * rise)}</b>（隆起 {fmt(spot.uplift * rise, 2)}m）</span> : "地形を選ぶと、地震前と後の高さを表示"}
           </div>
         </section>
 
