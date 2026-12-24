@@ -76,6 +76,8 @@ describe.each(THEMES)("コントラスト（%s）", (t) => {
     const bad = grounds.flatMap(([name, layers, on]) => on.flatMap(([k, c]) => [0, 1].map((under) => [`${k}／${name}・${under ? "白" : "黒"}`, ratio(c, over(under, ...layers))] as const)))
       .filter(([, x]) => x < 4.5).map(([k, x]) => `${k} ${x.toFixed(2)}`);
     expect(bad).toEqual([]);
+    // 薄い板（glass-thin）の文字は fg だけ
+    expect(Math.min(...[0, 1].map((under) => ratio(B("fg", t), over(under, B("glass-thin", t)))))).toBeGreaterThan(4.5);
   });
 
   it("板は後ろの眺めが透け、幕は眺めを隠さない（100%隠す板を作らない）", () => {

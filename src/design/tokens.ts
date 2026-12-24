@@ -33,6 +33,8 @@ export const base = {
   "chart-area": { light: "oklch(0.47 0.108 234 / 0.12)", dark: "oklch(0.82 0.095 222 / 0.15)" },
   /** 3D の上に重ねる半透明の板。後ろの眺めの明暗を GLASS_TONE でならしてから重ね、文字が読める濃さにする（contrast.test.ts） */
   glass: { light: "oklch(0.995 0.002 225 / 0.8)", dark: "oklch(0.2 0.016 240 / 0.74)" },
+  /** 眺めそのものを見せる画面（潜る）の板。後ろが分かるよう glass より透かす。文字は fg だけを使う */
+  "glass-thin": { light: "oklch(0.995 0.002 225 / 0.72)", dark: "oklch(0.2 0.016 240 / 0.72)" },
   "glass-line": { light: "oklch(0.3 0.03 238 / 0.13)", dark: "oklch(0.95 0.02 225 / 0.15)" },
   /** 板の中の、押せる所や溝の淡い地。板の上に重ねて使う */
   veil: { light: "oklch(0.3 0.03 238 / 0.06)", dark: "oklch(0.95 0.02 225 / 0.08)" },
@@ -148,6 +150,9 @@ export const dive = {
   waterOpen: "#1f86a6",
   /** 同じく、濁った港の中（植物プランクトンと泥で緑に寄る） */
   waterHarbor: "#7a9a78",
+  /** 架空の海：青の洞窟の外の澄んだ水と、サンゴ礁の浅い海 */
+  waterCave: "#1f7cc6",
+  waterReef: "#1c8cc0",
   sun: "#fff3dc",
   /** 海面の上の空：水平線の近く→真上 */
   skyHorizon: "#cfe6f2",
@@ -155,7 +160,10 @@ export const dive = {
   sand: "#d3c29b",
   sandShade: "#a8956e",
   silt: "#77755f",
+  /** サンゴのかけらでできた白い砂と、洞窟の明るい石灰岩（架空の海） */
+  sandWhite: "#dcd2bb",
   rock: "#5a554e",
+  rockCave: "#8d8578",
   /** 岩に付く藻：緑の藻、石灰藻（うすい紅色）、褐色の藻 */
   algaeGreen: "#46582a",
   algaeCoralline: "#a06a78",
@@ -166,9 +174,6 @@ export const dive = {
   barnacle: "#c4c1b2",
   particle: "#eaf6f1",
   bubble: "#eefaff",
-  /** 回遊魚：背の青緑と、腹の銀白 */
-  fishBack: "#3f6672",
-  fishBelly: "#e4eaea",
 };
 
 /**

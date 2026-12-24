@@ -2,7 +2,7 @@
 // 見通しは25mほどなので、その外側の海底は描かない。高さは業務の画面と同じ水深の式から引く
 import * as THREE from "three";
 import { dive as COLOR } from "../../design/tokens";
-import { CONCRETE, OUTPUT, STONE, colorUniform as c, diveMaterial, type DiveUniforms } from "./optics";
+import { CONCRETE, OUTPUT, STONE, colorUniform as c, diveMaterial, type Optics } from "./optics";
 import { bottomAt, groundY } from "./world";
 
 /** 格子の間隔（m） */
@@ -71,7 +71,7 @@ void main() {
   albedo = mix(albedo, conc, wall);
   n = normalize(n + bump);
 
-  vec3 col = albedo * diveLight(vWorld, n);
+  vec3 col = albedo * diveLight(vWorld, n, 1.0);
   gl_FragColor = vec4(diveWater(col, vWorld), 1.0);
   ${OUTPUT}
 }`;
@@ -95,7 +95,7 @@ export class SeabedPatch {
   private cx = NaN;
   private cz = NaN;
 
-  constructor(u: DiveUniforms, low: boolean) {
+  constructor(o: Optics) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * N * 3), 3));
     geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N * N * 3), 3));
@@ -110,8 +110,7 @@ export class SeabedPatch {
       }
     }
     geo.setIndex(new THREE.BufferAttribute(index, 1));
-    const material = diveMaterial(u, {
-      low,
+    const material = diveMaterial(o, {
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       uniforms: {

@@ -1,156 +1,129 @@
-// 回遊魚の群れの描画。1匹の形を、群れの数だけ並べて描く（インスタンス）。
-// 位置と向きはfish.tsの計算から受け取り、体をくねらせる動きは頂点シェーダーで付ける
+// 魚の群れの描画。1種類の形を、群れの数だけ並べて描く（インスタンス）。
+// 位置と向きは fish.ts（回遊する群れ）と hover.ts（その場に留まる群れ）の計算から受け取り、
+// 体をくねらせる動きは頂点シェーダーで付ける
 import * as THREE from "three";
-import { dive as COLOR } from "../../design/tokens";
-import { makeSchool, moveSchoolNear, stepSchool, type School, type Vec3 } from "./fish";
-import { OUTPUT, colorUniform as c, diveMaterial, type DiveUniforms } from "./optics";
-import { merge } from "./structures";
-import { floorY } from "./world";
+import { makeSchool, moveSchoolNear, stepSchool } from "./fish";
+import { makeHover, stepHover, type Haunt, type HoverStyle } from "./hover";
+import { OUTPUT, diveMaterial, type Optics } from "./optics";
+import { fishGeometry, type Species } from "./species";
+import type { Ground, Vec3 } from "./terrain";
 
-/** 魚の全長（m）。形は全長1.16で作ってあるので、この比で縮める */
-const BODY_LENGTH = 0.22;
-const MODEL_LENGTH = 1.16;
-
-/** 魚の形：頭（+x）から尾（-x）へ伸びる、左右に薄い紡錘形の体に、二またの尾びれと背びれを付ける */
-function makeFishGeometry(low: boolean): THREE.BufferGeometry {
-  // 体の断面の高さの半分（頭の先→尾の付け根）
-  const profile = [[0, 0.004], [0.05, 0.05], [0.16, 0.092], [0.32, 0.115], [0.52, 0.1], [0.72, 0.066], [0.88, 0.036], [1, 0.02]];
-  const around = low ? 6 : 8;
-  const pos: number[] = [], index: number[] = [];
-  for (const [t, half] of profile) {
-    for (let k = 0; k < around; k++) {
-      const a = (k / around) * Math.PI * 2;
-      // 横幅は高さの半分ほど（左右に薄い）
-      pos.push(0.5 - t * 0.92, Math.sin(a) * half, Math.cos(a) * half * 0.52);
-    }
-  }
-  for (let r = 0; r < profile.length - 1; r++) {
-    for (let k = 0; k < around; k++) {
-      const a = r * around + k, b = r * around + ((k + 1) % around), c2 = a + around, d = b + around;
-      // 外から見て反時計回りに並べる（面の表が外を向く）
-      index.push(a, b, c2, b, d, c2);
-    }
-  }
-  const body = new THREE.BufferGeometry();
-  body.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
-  body.setIndex(index);
-  body.computeVertexNormals();
-
-  // ひれは厚みの無い面（表と裏の両方から見える描き方にする）
-  const fin = (points: number[][]) => {
-    // 三角形ごとに、+zの側から見て反時計回りになるよう並べ直す（法線の向きとそろえる）
-    for (let i = 0; i < points.length; i += 3) {
-      const [a, b, c2] = [points[i], points[i + 1], points[i + 2]];
-      if ((b[0] - a[0]) * (c2[1] - a[1]) - (b[1] - a[1]) * (c2[0] - a[0]) < 0) { points[i + 1] = c2; points[i + 2] = b; }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(points.flatMap(([x, y]) => [x, y, 0])), 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(points.flatMap(() => [0, 0, 1])), 3));
-    return g;
-  };
-  const tail = fin([[-0.42, 0.02], [-0.54, 0], [-0.66, 0.17], [-0.42, 0.02], [-0.42, -0.02], [-0.54, 0], [-0.42, -0.02], [-0.66, -0.17], [-0.54, 0]]);
-  const dorsal = fin([[0.14, 0.108], [-0.14, 0.094], [-0.04, 0.175]]);
-  return merge([body, tail, dorsal]);
+/** 1つの群れ。dirは向き（長さは揃えていない） */
+interface Shoal {
+  n: number;
+  pos: Float32Array;
+  dir: Float32Array;
+  phase: Float32Array;
+  /** 見える距離にいるか。遠い群れは、動かさず、描かない */
+  near(diver: Vec3): boolean;
+  step(dt: number, diver: Vec3): void;
+  /** 泳ぐ人を置き直したとき */
+  reset?(diver: Vec3): void;
 }
 
-const FISH_VERTEX = /* glsl */ `
-attribute float aPhase;
+/** 回遊する群れ。泳ぐ人から離れすぎると、近くを横切るように移る。nearは、潜り始めに置く距離（m） */
+export function roaming(ground: Ground, n: number, seed: number, near: number): Shoal {
+  const s = makeSchool(n, seed, { x: 0, y: 0, z: 0 }, ground);
+  return { n, pos: s.pos, dir: s.vel, phase: s.phase, near: () => true, step: (dt, diver) => stepSchool(s, dt, diver, ground), reset: (diver) => moveSchoolNear(s, diver, ground, near) };
+}
+
+/** その場に留まる群れを見せる距離（m）。水の中で、小さい魚が見分けられなくなる遠さ */
+const SIGHT = 32;
+
+/** その場に留まる群れ */
+export function hovering(n: number, seed: number, haunts: readonly Haunt[], style: HoverStyle): Shoal {
+  const h = makeHover(n, seed, haunts, style);
+  return { n, pos: h.pos, dir: h.dir, phase: h.phase, near: (diver) => haunts.some((p) => Math.hypot(p.x - diver.x, p.y - diver.y, p.z - diver.z) < SIGHT), step: (dt, diver) => stepHover(h, dt, diver) };
+}
+
+const VERTEX = /* glsl */ `
+attribute float aPhase, aFin;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec3 vLocal;
+varying float vFin;
 void main() {
   vec3 p = position;
   // 体をくねらせる：頭はほとんど動かず、尾へ向かって大きく振れる。波は頭から尾へ伝わる
-  float sway = 0.12 * (0.12 + (1.0 - smoothstep(-0.66, 0.4, p.x)));
-  float wave = aPhase + p.x * 5.2;
+  float sway = 0.1 * (0.1 + (1.0 - smoothstep(-0.5, 0.35, p.x)));
+  float wave = aPhase + p.x * 5.6;
   p.z += sin(wave) * sway;
   // 曲がった体に合わせて、法線も傾ける
-  float lean = cos(wave) * 5.2 * sway;
+  float lean = cos(wave) * 5.6 * sway;
   vec3 n = normalize(vec3(normal.x - normal.z * lean, normal.y, normal.z + normal.x * lean));
   mat4 m = modelMatrix * instanceMatrix;
   vec4 w = m * vec4(p, 1.0);
   vWorld = w.xyz;
   vNormal = normalize(mat3(m) * n);
   vLocal = position;
+  vFin = aFin;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
-const FISH_FRAGMENT = /* glsl */ `
-uniform vec3 uFishBack, uFishBelly;
+const fragment = (s: Species) => /* glsl */ `
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec3 vLocal;
+varying float vFin;
+vec3 paint(vec3 p, float fin) {${s.paint}
+}
 void main() {
   vec3 n = normalize(gl_FrontFacing ? vNormal : -vNormal);
-  // 背は暗い青緑、腹は銀白。上から見ると暗い海に、下から見ると明るい海面に溶け込む色分け
-  float back = smoothstep(-0.015, 0.06, vLocal.y);
-  vec3 albedo = mix(uFishBelly, uFishBack, back);
-  vec3 col = albedo * diveLight(vWorld, n);
-  // 銀色のうろこは鏡のように、まわりの水の明るさを映す。向きを変えた時に、海面の光を返してきらめく
-  vec3 v = normalize(vWorld - cameraPosition);
-  vec3 r = reflect(v, n);
-  float depth = max(-vWorld.y, 0.0);
-  vec3 mirror = inscatter(depth, r, 40.0) * 2.2 + smoothstep(0.5, 0.8, r.y) * (uSkyZenith * 0.9 + uSunColor * 0.5) * exp(-uKd * depth);
-  col += mirror * (0.75 - 0.5 * back);
+  vec3 albedo = paint(vLocal, vFin);
+  // 目：黒い瞳と、明るい縁
+  float eye = length(vLocal.xy - vec2(${(0.5 - s.eye[0] * 0.8).toFixed(3)}, ${s.eye[1].toFixed(3)})) / ${s.eye[2].toFixed(3)};
+  albedo = mix(albedo, vec3(0.6, 0.55, 0.4), step(vFin, 0.0) * (1.0 - smoothstep(0.92, 1.0, eye)));
+  albedo = mix(albedo, vec3(0.005), step(vFin, 0.0) * (1.0 - smoothstep(0.62, 0.7, eye)));
+  vec3 col = albedo * (diveLight(vWorld, n, 1.0) * 0.85 + ambientLight(vWorld, -n) * 0.25);
+  // ひれは薄く、裏からの光が透ける
+  col += albedo * vFin * diveLight(vWorld, -n, 1.0) * 0.35;
+  // 銀色のうろこは鏡のように、まわりの明るさを映す。向きを変えた時に、海面の光を返してきらめく
+  vec3 r = reflect(normalize(vWorld - cameraPosition), n);
+  col += ambientLight(vWorld, r) * ${s.shine.toFixed(2)} * (0.5 + 0.9 * smoothstep(0.4, 0.9, r.y)) * (1.0 - vFin) * mix(vec3(1.0), albedo * 1.6, 0.5);
   gl_FragColor = vec4(diveWater(col, vWorld), 1.0);
   ${OUTPUT}
 }`;
 
-/** 回遊魚の群れ。いくつかの群れを、1つの描画にまとめる */
+/** 1種類の魚。いくつかの群れを、1つの描画にまとめる */
 export class Fish {
   readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private schools: School[];
   private sizes: Float32Array;
   private phase: THREE.InstancedBufferAttribute;
 
-  constructor(u: DiveUniforms, low: boolean, diver: Vec3) {
-    // 群れごとに数を変える。描画の軽い設定では減らす
-    const counts = low ? [70, 50] : [170, 120, 90];
-    this.schools = counts.map((n, i) => makeSchool(n, 101 + i * 37, diver, floorY));
-    const total = counts.reduce((a, b) => a + b, 0);
+  constructor(o: Optics, species: Species, private shoals: readonly Shoal[]) {
+    const total = shoals.reduce((sum, s) => sum + s.n, 0);
     // 体の大きさは、群れごとに少し違い、1匹ずつでもばらつく
-    this.sizes = new Float32Array(total);
-    let at = 0;
-    this.schools.forEach((s, i) => {
-      for (let k = 0; k < s.n; k++) this.sizes[at++] = (BODY_LENGTH / MODEL_LENGTH) * (0.85 + 0.2 * i) * (0.88 + 0.24 * ((k * 0.618034) % 1));
-    });
-    const geo = makeFishGeometry(low);
+    this.sizes = Float32Array.from(shoals.flatMap((s, i) => Array.from({ length: s.n }, (_, k) => species.length * (0.86 + 0.16 * (i % 3)) * (0.86 + 0.28 * ((k * 0.618034) % 1)))));
+    // 小さい魚は、mediumでも粗い形で足りる
+    const geo = fishGeometry(species, o.tier === "low" || (o.tier === "medium" && species.length < 0.15));
     this.phase = new THREE.InstancedBufferAttribute(new Float32Array(total), 1);
     this.phase.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("aPhase", this.phase);
-    const material = diveMaterial(u, {
-      low,
-      shafts: 0,
-      vertexShader: FISH_VERTEX,
-      fragmentShader: FISH_FRAGMENT,
-      uniforms: { uFishBack: c(COLOR.fishBack), uFishBelly: c(COLOR.fishBelly) },
-      side: THREE.DoubleSide,
-    });
-    this.mesh = new THREE.InstancedMesh(geo, material, total);
+    this.mesh = new THREE.InstancedMesh(geo, diveMaterial(o, { vertexShader: VERTEX, fragmentShader: fragment(species), side: THREE.DoubleSide }), total);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
-    this.reset(diver);
   }
 
-  /** 群れを、泳ぐ人のまわり（見える距離）へ置き直す（潜るポイントを変えたとき） */
+  /** 泳ぐ人を置き直したときに、回遊する群れを見える距離へ移す */
   reset(diver: Vec3) {
-    this.schools.forEach((s, i) => moveSchoolNear(s, diver, floorY, 9 + i * 6));
-    this.write();
+    for (const s of this.shoals) s.reset?.(diver);
+    this.write(diver);
   }
 
   update(dt: number, diver: Vec3) {
-    for (const s of this.schools) stepSchool(s, dt, diver, floorY);
-    this.write();
+    for (const s of this.shoals) if (s.near(diver)) s.step(dt, diver);
+    this.write(diver);
   }
 
-  /** 位置と泳ぐ向きから、1匹ずつの置き方（行列）を書く。体の前（+x）を進む向きに合わせ、背（+y）は上に保つ */
-  private write() {
+  /** 位置と向きから、1匹ずつの置き方（行列）を書く。体の前（+x）を進む向きに合わせ、背（+y）は上に保つ */
+  private write(diver: Vec3) {
     const m = this.mesh.instanceMatrix.array, ph = this.phase.array;
-    let at = 0;
-    for (const s of this.schools) {
-      for (let i = 0; i < s.n; i++, at++) {
-        const i3 = i * 3, o = at * 16, size = this.sizes[at];
-        let fx = s.vel[i3], fy = s.vel[i3 + 1], fz = s.vel[i3 + 2];
+    let at = 0, first = 0;
+    for (const s of this.shoals) {
+      const seen = s.near(diver);
+      for (let i = 0; seen && i < s.n; i++, at++) {
+        const i3 = i * 3, o = at * 16, size = this.sizes[first + i];
+        let fx = s.dir[i3], fy = s.dir[i3 + 1], fz = s.dir[i3 + 2];
         const fl = Math.hypot(fx, fy, fz) || 1;
         fx /= fl; fy /= fl; fz /= fl;
         // 横の向き＝進む向き×真上。背の向き＝横×進む向き
@@ -164,7 +137,9 @@ export class Fish {
         m[o + 12] = s.pos[i3]; m[o + 13] = s.pos[i3 + 1]; m[o + 14] = s.pos[i3 + 2]; m[o + 15] = 1;
         ph[at] = s.phase[i];
       }
+      first += s.n;
     }
+    this.mesh.count = at;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.phase.needsUpdate = true;
   }
