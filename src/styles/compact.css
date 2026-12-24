@@ -54,6 +54,10 @@
   .place:has(.show-btn) { align-items: center; }
   .place .show-btn { margin: 0 0 -4px auto; min-height: 40px; }
   .olist { overflow: visible; }
+  @media (orientation: portrait) {
+    .flow { flex-flow: row wrap; align-items: center; gap: 8px 12px; padding-bottom: 10px; }
+    .flow-steps { flex: 1 1 136px; }
+  }
   .oitem { min-height: 56px; }
   .oitem.is-zone { min-height: 48px; align-content: center; }
   .otabs button { min-height: 44px; }

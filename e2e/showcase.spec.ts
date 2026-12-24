@@ -43,6 +43,17 @@ test("展示会モード：見どころの説明が順に替わり、画面に�
   await expect(u.view.getByRole("group", { name: "いつの見込みか" }).locator("output")).toHaveText("現在");
 });
 
+test("展示会モード：下の帯の「出典」は、終わるのと同時に1回で開く", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 700 }); // 帯の中身が、終える前と後で同じ場所にある幅
+  await page.goto("/?fps=2");
+  await waitForScene(page);
+  await ui(page).view.getByRole("button", { name: "展示会モード" }).click();
+  await expect(page.getByRole("group", { name: "展示会モード" })).toBeVisible();
+  await page.getByRole("button", { name: /出典/ }).click();
+  await expect(page.getByRole("group", { name: "展示会モード" })).toBeHidden();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("展示会モード：区画を選んだ場面で終えても、全体の表示に戻る", async ({ page }) => {
   const u = ui(page);
   await page.goto("/");

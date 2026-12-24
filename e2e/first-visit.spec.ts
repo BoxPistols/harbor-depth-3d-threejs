@@ -47,6 +47,14 @@ test("済んだあとの小さいボタンは、幅の狭い窓でも1行のま�
     expect(b!.height, `${width}px幅`).toBeLessThanOrEqual(42);
     expect(b!.x, `${width}px幅`).toBeGreaterThanOrEqual(left!.x + left!.width);
     expect(b!.x + b!.width, `${width}px幅`).toBeLessThanOrEqual(right!.x);
+    // 「重ねる情報」を開くと、2段目に回った小さいボタンより前に出る
+    await page.getByRole("button", { name: "重ねる情報" }).click();
+    const covered = await page.locator(".stage .sheet").evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return [0.1, 0.5, 0.9].flatMap((x) => [8, 30, 60].map((y) => document.elementFromPoint(r.left + r.width * x, r.top + y))).some((hit) => !e.contains(hit));
+    });
+    expect(covered, `${width}px幅の「重ねる情報」`).toBe(false);
+    await page.keyboard.press("Escape");
   }
 });
 
@@ -181,6 +189,7 @@ test.describe("港のデータを読めないとき", () => {
     await page.goto("/?fps=1");
     await start(page).click();
     await expect(show(page)).toContainText("読み込みが終わると始まります");
+    await expect(show(page).getByRole("button", { name: "次の場面" })).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(show(page)).toBeHidden();
     await start(page).click();

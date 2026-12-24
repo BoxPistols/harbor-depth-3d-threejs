@@ -145,24 +145,28 @@ export function useShowcase({ on, loop, ready, scenes, scene, urgent, setState, 
     };
     // 暗転の途中で止めたときは、次の場面を出し終えてから止まる（取り消すと、画面が暗いまま残る）
     const pause = () => { paused = !paused; setState((s) => ({ ...s, paused })); if (!fading) schedule(); };
-    nav.current = { go, pause };
+    // 3Dが出る前に場面を選んでも、出たときに最初へ戻ってしまうので、待つ間は選べないようにする
+    nav.current = ready ? { go, pause } : null;
     go(0);
 
     const stop = () => latest.current.onEnd();
-    // 触れて終えると、指の下に業務の画面のボタンが戻ってくる。同じ指の動きでそれを押したことにならないよう、続くクリックを1回捨てる
-    const touch = () => {
-      const drop = (e: Event) => { e.stopPropagation(); e.preventDefault(); release(); };
+    // 3Dに触れて終えると、指の下に業務の画面のボタンが戻ってくる。同じ指の動きでそれを押したことにならないよう、続くクリックを1回捨てる。
+    // 下の帯の「出典」や、開いたままの窓は、終わったあとも同じ場所にあるので、そのまま押せるようにする
+    const touch = (e: PointerEvent) => {
+      stop();
+      if (!(e.target instanceof Element && e.target.closest(".view"))) return;
+      const drop = (c: Event) => { c.stopPropagation(); c.preventDefault(); release(); };
       const release = () => {
         window.removeEventListener("click", drop, true);
-        (["pointerdown", "keydown"] as const).forEach((e) => window.removeEventListener(e, release, true));
+        (["pointerdown", "keydown"] as const).forEach((n) => window.removeEventListener(n, release, true));
       };
       window.addEventListener("click", drop, true);
       // 指を動かして離すとクリックは来ないので、次の操作が始まったら捨てるのをやめる。いまの押し始めは数えない
-      window.setTimeout(() => (["pointerdown", "keydown"] as const).forEach((e) => window.addEventListener(e, release, true)), 0);
-      stop();
+      window.setTimeout(() => (["pointerdown", "keydown"] as const).forEach((n) => window.addEventListener(n, release, true)), 0);
     };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") { stop(); return; }
+      if (!ready) return;
       if (e.key === "ArrowRight") go(step + 1);
       else if (e.key === "ArrowLeft") go(step - 1);
       else if (e.key === " " && !(e.target instanceof HTMLButtonElement)) pause();
@@ -174,8 +178,8 @@ export function useShowcase({ on, loop, ready, scenes, scene, urgent, setState, 
     const arm = window.setTimeout(() => {
       window.addEventListener("pointerdown", touch, { once: true });
       window.addEventListener("wheel", stop, { once: true });
-      window.addEventListener("keydown", key);
     }, 0);
+    window.addEventListener("keydown", key); // キーは待たずに受ける。描画が重いと、始めた直後の Esc を取りこぼす
     return () => {
       nav.current = null;
       [timer, thenTimer, arm].forEach((t) => window.clearTimeout(t));

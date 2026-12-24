@@ -19,14 +19,14 @@ export function ShowcasePanel({ scenes, state, caption, sub, go, pause, sound, o
       {/* 板の中の操作は、押しても展示会モードを終えない（3Dに触れたら終わる見張りへ届かせない） */}
       <div className="snav" onPointerDown={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
         <div className="snums" role="group" aria-label="場面">
-          <button type="button" className="icon" aria-label="前の場面" onClick={() => go(state.step - 1)}><Icon name="prev" /></button>
+          <button type="button" className="icon" aria-label="前の場面" disabled={waiting} onClick={() => go(state.step - 1)}><Icon name="prev" /></button>
           {scenes.map((s, i) => (
-            <button key={s.caption} type="button" className="num" aria-label={`${i + 1}. ${s.caption}`} aria-current={i === state.step ? "step" : undefined} title={s.caption} onClick={() => go(i)}>
+            <button key={s.caption} type="button" className="num" aria-label={`${i + 1}. ${s.caption}`} aria-current={i === state.step ? "step" : undefined} title={s.caption} disabled={waiting} onClick={() => go(i)}>
               <i style={{ animationDuration: `${s.ms}ms`, animationPlayState: state.paused || waiting ? "paused" : "running" }} />
             </button>
           ))}
-          <button type="button" className="icon" aria-label="次の場面" onClick={() => go(state.step + 1)}><Icon name="next" /></button>
-          <button type="button" className="icon" aria-pressed={state.paused} aria-label={state.paused ? "自動で進める" : "一時停止"} onClick={pause}><Icon name={state.paused ? "play" : "pause"} /></button>
+          <button type="button" className="icon" aria-label="次の場面" disabled={waiting} onClick={() => go(state.step + 1)}><Icon name="next" /></button>
+          <button type="button" className="icon" aria-pressed={state.paused} aria-label={state.paused ? "自動で進める" : "一時停止"} disabled={waiting} onClick={pause}><Icon name={state.paused ? "play" : "pause"} /></button>
         </div>
         {/* 名前は「サウンド」で変えず、オンとオフは押されているか（aria-pressed）と表示の文字で示す */}
         <button type="button" className="sound" aria-pressed={sound} aria-label="サウンド" onClick={onSound}>

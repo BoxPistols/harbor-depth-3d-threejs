@@ -11,7 +11,8 @@
 .snums { flex: 1; display: flex; align-items: center; gap: 4px; }
 .snav button { border: 0; background: none; padding: 0; cursor: pointer; }
 .snav .icon { display: grid; place-items: center; width: 36px; height: 44px; border-radius: var(--r-ctl); }
-.snav .icon:hover, .snav .sound:hover { background: var(--veil); }
+.snav :is(.icon:not(:disabled), .sound):hover { background: var(--veil); }
+.snav button:disabled { cursor: default; opacity: 0.5; }
 .snav .icon[aria-pressed="true"] { color: var(--accent); }
 /* 場面の進みを、番号の代わりの線の伸びで見せる */
 .snav .num { position: relative; flex: 1; height: 44px; }
