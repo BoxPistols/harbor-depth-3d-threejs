@@ -414,7 +414,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
   /** 画面に入る海の範囲だけを覆うように、網の広がりを決める */
   function aim(camera: THREE.PerspectiveCamera) {
     camera.updateMatrixWorld();
-    const eye = camera.position, high = Math.max(eye.y, 0.8), reach = Math.max(8000, Math.sqrt(2 * 6.371e6 * high), high * 100);   // 高い所から見ても、空の下の端とのあいだに、すき間を空けない
+    const eye = camera.position, high = Math.max(eye.y, 0.8), reach = THREE.MathUtils.clamp(Math.sqrt(2 * 6.371e6 * high), 8000, 140000);
     ray.set(0, -1, 0).transformDirection(camera.matrixWorldInverse);
     const p = camera.projectionMatrix.elements, below = ray.z < 0 && Math.abs(-ray.x / ray.z * p[0] - p[8]) < 1.15 && Math.abs(-ray.y / ray.z * p[5] - p[9]) < 1.15;
     camera.getWorldDirection(ray);

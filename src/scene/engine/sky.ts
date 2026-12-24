@@ -331,11 +331,11 @@ export function createSky(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
       tile = (tile + 1) % tiles;
       if (++sharp === tiles) light();
     },
-    /** 空を塗る下の端を、カメラから見た地平線の少し下に合わせる */
+    /** 空を塗る下の端を、カメラから見た地平線の少し下に合わせる。平らな海の果ては地平線より下に見えるので、2700m の高さから見てもすき間が空かない幅にする */
     aim(camera: THREE.PerspectiveCamera) {
       const e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
       const level = Math.abs(e[1]) < 1e-3 && e[5] > 1e-3;               // カメラが傾いていて、地平線が画面で水平にならないときは、全体を塗る
-      own.uFloor.value = level ? THREE.MathUtils.clamp(e[9] / e[5] * p[5] - p[9] - 0.03, -1, 1) : -1;
+      own.uFloor.value = level ? THREE.MathUtils.clamp(e[9] / e[5] * p[5] - p[9] - 0.08, -1, 1) : -1;
     },
     dispose() {
       environment?.dispose();
