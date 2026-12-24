@@ -1,6 +1,6 @@
 // 能登半島地震（2024年1月1日）の隆起を、地震前の地形に重ねて再現するシミュレーション。
-// 断層モデル（Okada 1985）の上下変位を、地震前→地震後の割合で足していく。
-// 海底は推定。測量船やドローンの測深（CSV）を読み込むと、その範囲を置き換える
+// 断層モデル（Okada 1985）の上下変位を、地震前→地震後の割合で足していく。写真があるのは地震前と地震後だけで、途中は計算でつなぐ。
+// 今も海の下の海底は推定。測量船やドローンの測深（CSV）を読み込むと、その範囲を置き換える
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { uplift as UPLIFT_COLOR } from "../design/tokens";
 import { AppHeader } from "../ui/AppHeader";
@@ -8,79 +8,78 @@ import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import type { useTheme } from "../ui/useTheme";
-import { CAVEATS, FIT_RMS, NOTO_FAULTS, SOURCES, applySoundings, decodeTerrain, emergedArea, parseSoundingsCsv, upliftGrid, type Terrain, type TerrainJson } from "../domain/uplift/noto";
+import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, parseSoundingsCsv, photoText, sectionOf, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
 import { momentMagnitude } from "../domain/uplift/okada";
 import { StatusBar } from "../ui/StatusBar";
-import { TERRAIN_LEGEND, UPLIFT_LEGEND, UP_MAX, UP_MIN, UpliftScene, type SectionPoint, type UpliftColor, type UpliftPick } from "../scene/UpliftScene";
+import { UP_MAX, UP_MIN, UpliftScene, type UpliftColor } from "../scene/UpliftScene";
+import { loadUplift, type UpliftData } from "../scene/uplift/load";
 
 const PLAY_SECONDS = 4;
 const fmt = (v: number, d = 1) => `${v >= 0 ? "" : "−"}${Math.abs(v).toFixed(d)}`;
 const elevText = (v: number) => (v > 0 ? `標高 ${fmt(v)}m` : `水深 ${fmt(-v)}m`);
+/** 地震前の高さの出どころ */
+const KIND_TEXT: Record<number, string> = {
+  [Kind.before]: "地震前の測量", [Kind.after]: "地震後の測量から逆算", [Kind.guess]: "推定", [Kind.sounding]: "読み込んだ測深",
+};
 
 export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const { choice, setChoice, dark } = theme;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<UpliftScene | null>(null);
+  const [data, setData] = useState<UpliftData | null>(null);
+  /** 地震前の地形。測深を読み込むと入れ替わる */
   const [terrain, setTerrain] = useState<Terrain | null>(null);
+  const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [failed, setFailed] = useState(false);
   const [help, setHelp] = useState(false);
 
   const [t, setT] = useState(1);
   const [playing, setPlaying] = useState(false);
-  const [exag, setExag] = useState(2);
-  const [upExag, setUpExag] = useState(5);
-  const [color, setColor] = useState<UpliftColor>("terrain");
+  const [exag, setExag] = useState(1);
+  const [upExag, setUpExag] = useState(1);
+  const [color, setColor] = useState<UpliftColor>("photo");
   const [water, setWater] = useState(true);
   const [coast, setCoast] = useState(true);
   const [slipScale, setSlipScale] = useState(100);
-  const [hover, setHover] = useState<UpliftPick | null>(null);
   const [heading, setHeading] = useState(0);
-  const [picked, setPicked] = useState<UpliftPick | null>(null);
-  const [sec, setSec] = useState<{ a: UpliftPick | null; b: UpliftPick | null }>({ a: null, b: null });
-  const [profile, setProfile] = useState<SectionPoint[]>([]);
+  const [hover, setHover] = useState<Spot | null>(null);
+  const [picked, setPicked] = useState<Spot | null>(null);
+  const [sec, setSec] = useState<{ a: Spot | null; b: Spot | null }>({ a: null, b: null });
   const [soundings, setSoundings] = useState<string>("");
-  const [rev, setRev] = useState(0);
 
-  // 地形を読む（約170KB）
+  // 地形を読む（約1.6MB。写真は3Dの側で読む）
   useEffect(() => {
     let alive = true;
-    fetch(`${import.meta.env.BASE_URL}data/noto/kaiso.json`)
-      .then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json() as Promise<TerrainJson>; })
-      .then((j) => { if (alive) setTerrain(decodeTerrain(j)); })
-      .catch(() => { if (alive) setLoadError(true); });
+    loadUplift().then((d) => { if (alive) { setData(d); setTerrain(d.terrain); } }, () => { if (alive) setLoadError(true); });
     return () => { alive = false; };
   }, []);
 
-  const uplift = useMemo(() => (terrain ? upliftGrid(terrain, NOTO_FAULTS, slipScale / 100) : null), [terrain, slipScale]);
-  const mw = useMemo(() => momentMagnitude(NOTO_FAULTS.map((f) => ({ ...f, slip: (f.slip * slipScale) / 100 }))), [slipScale]);
-  const summary = useMemo(() => {
-    if (!terrain || !uplift) return null;
-    let max = -Infinity;
-    for (const v of uplift) max = Math.max(max, v);
-    return { max, area: emergedArea(terrain, uplift, t) };
-    // rev：測深で地形が変わったときも数え直す
-  }, [terrain, uplift, t, rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const uplift = data?.uplift ?? null, slip = slipScale / 100, rise = t * slip;
+  const mw = useMemo(() => momentMagnitude(NOTO_FAULTS.map((f) => ({ ...f, slip: f.slip * slip }))), [slip]);
+  const max = useMemo(() => uplift?.reduce((a, b) => Math.max(a, b), -Infinity), [uplift]);
+  const area = useMemo(() => terrain && uplift ? emergedArea(terrain, uplift, rise) : null, [terrain, uplift, rise]);
+  const profile = useMemo<SectionPoint[]>(() => terrain && uplift && sec.a && sec.b ? sectionOf(terrain, uplift, sec.a, sec.b, rise) : [], [terrain, uplift, sec, rise]);
 
   // 3Dを作る（地形が届いてから1回）
-  const latest = useRef({ t, exag, upExag, color, water, coast, dark });
-  latest.current = { t, exag, upExag, color, water, coast, dark };
+  const latest = useRef({ t, slip, exag, upExag, color, water, coast, dark });
+  latest.current = { t, slip, exag, upExag, color, water, coast, dark };
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !terrain || !uplift) return;
-    if (sceneRef.current) return;
+    if (!canvas || !data) return;
     let scene: UpliftScene;
     try {
-      scene = new UpliftScene(canvas, terrain, uplift, latest.current, labelRef.current ?? undefined);
+      scene = new UpliftScene(canvas, data, latest.current, labelRef.current ?? undefined);
     } catch {
       setFailed(true);
       return;
     }
     scene.onHover = setHover;
     scene.onHeading = setHeading;
+    scene.onReady = () => setReady(true);
+    scene.onError = () => setLoadError(true);
     scene.onPick = (p) => {
-      if (!p) return;
       setPicked(p);
       setSec((s) => (!s.a || s.b ? { a: p, b: null } : { a: s.a, b: p }));
     };
@@ -88,11 +87,10 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     if (fps > 0) scene.setMaxFps(fps);
     sceneRef.current = scene;
     return () => { scene.dispose(); sceneRef.current = null; };
-  }, [terrain]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data]);
 
-  useEffect(() => { sceneRef.current?.update({ t, exag, upExag, color, water, coast, dark }); }, [t, exag, upExag, color, water, coast, dark]);
-  useEffect(() => { if (uplift) sceneRef.current?.setUplift(uplift); }, [uplift]);
-  useEffect(() => { setProfile(sceneRef.current?.setSection(sec.a, sec.b) ?? []); }, [sec, t, exag, upExag, uplift, rev]);
+  useEffect(() => { sceneRef.current?.update({ t, slip, exag, upExag, color, water, coast, dark }); }, [t, slip, exag, upExag, color, water, coast, dark]);
+  useEffect(() => { sceneRef.current?.setSection(sec.a, sec.b); }, [sec, rise, exag, upExag, terrain]);
 
   // 再生：地震前から地震後まで PLAY_SECONDS 秒で動かす
   useEffect(() => {
@@ -109,15 +107,15 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     return () => cancelAnimationFrame(id);
   }, [playing]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const points = useRef<Sounding[]>([]);
   const onCsv = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !terrain) return;
     try {
-      const pts = parseSoundingsCsv(await file.text());
-      const used = applySoundings(terrain, pts);
-      sceneRef.current?.refreshTerrain();
-      setRev((r) => r + 1);
-      setSoundings(used ? `${used.toLocaleString("ja-JP")}点の測深で海底を置き換えました（緑がかった所）` : "範囲内の点がありませんでした。経度,緯度,水深 の順か確かめてください");
+      const next = applySoundings(terrain, parseSoundingsCsv(await file.text()));
+      setTerrain(next.terrain);
+      sceneRef.current?.setTerrain(next.terrain, points.current = [...points.current, ...next.used]);
+      setSoundings(next.used.length ? `${next.used.length.toLocaleString("ja-JP")}点の測深で海底を置き換えました（3Dの緑の点）` : "範囲内の点がありませんでした。経度,緯度,水深 の順か確かめてください");
     } catch {
       setSoundings("ファイルを読み込めませんでした。もう一度選び直してください");
     } finally {
@@ -126,12 +124,11 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   };
 
   const tLabel = t === 0 ? "地震前" : t === 1 ? "地震後" : `${Math.round(t * 100)}%`;
-  const info = hover ?? null;
 
   return (
     <div className="app">
       <AppHeader page="noto" choice={choice} setChoice={setChoice} onHelp={() => setHelp(true)}>
-        <p className="lead">2024年 能登半島地震の隆起を、地震前の地形に重ねて再現</p>
+        <p className="lead">2024年 能登半島地震の隆起を、地震前後の写真と地形で再現</p>
       </AppHeader>
 
       <main className="layout">
@@ -144,23 +141,26 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <canvas ref={canvasRef} aria-label="鹿磯漁港の周りの地形の3D表示。ドラッグで回転、ホイールで拡大、クリックで地点と断面を選ぶ" />
           )}
           <div ref={labelRef} className="label-host" />
-          <div className="glass legend" aria-label="色の凡例">
-            {color === "uplift" ? (
-              <><span>隆起 {UP_MIN}m以下</span><span className="ramp" style={{ background: `linear-gradient(90deg, ${UPLIFT_LEGEND.join(",")})` }} /><span>{UP_MAX}m</span></>
-            ) : (
-              <>
-                <span>海</span><span className="ramp short" style={{ background: `linear-gradient(90deg, ${TERRAIN_LEGEND.sea.join(",")})` }} />
-                <span className="ramp short" style={{ background: `linear-gradient(90deg, ${TERRAIN_LEGEND.land.join(",")})` }} /><span>陸</span>
-                <span className="chip" style={{ background: TERRAIN_LEGEND.emerged }} /><span>離水</span>
-              </>
-            )}
+          <div className="noto-notes">
+            <div className="glass legend" aria-label="色の凡例">
+              {color === "uplift" ? (
+                <><span>隆起 {UP_MIN}m以下</span><span className="ramp" style={{ background: `linear-gradient(90deg, ${UPLIFT_COLOR.up.join(",")})` }} /><span>{UP_MAX}m</span></>
+              ) : <span>{photoText(t)}</span>}
+              {coast && (
+                <>
+                  <span><i className="line" style={{ background: UPLIFT_COLOR.coastBefore }} />地震前の海岸線</span>
+                  <span><i className="line" style={{ background: UPLIFT_COLOR.coastAfter }} />{t === 1 ? "地震後" : "この時点"}の海岸線</span>
+                </>
+              )}
+            </div>
+            <p className="glass exag">{exag === 1 && upExag === 1 ? "高さは実寸" : `高さ${exag}倍${upExag > 1 ? `・隆起はさらに${upExag}倍` : ""}に強調（数値は実際の値）`}</p>
           </div>
+          {!ready && !failed && !loadError && <p className="glass noto-loading" role="status">地形と写真を読み込み中</p>}
           {!failed && <Compass heading={heading} />}
           <div className="glass readout" aria-live="polite">
             <Icon name="pin" />
-            {info ? <>{elevText(info.before)} → <b>{elevText(info.before + info.uplift * t)}</b>（隆起 {fmt(info.uplift * t, 2)}m）</> : "地形に重ねると、地震前と後の高さを表示"}
+            {hover ? <>{elevText(hover.before)} → <b>{elevText(hover.before + hover.uplift * rise)}</b>（隆起 {fmt(hover.uplift * rise, 2)}m）</> : "地形に重ねると、地震前と後の高さを表示"}
           </div>
-          <p className="glass exag">高さ{exag}倍・隆起はさらに{upExag}倍に強調（数値は実際の値）</p>
         </section>
 
         <aside className="panel">
@@ -177,10 +177,10 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               </label>
             </div>
             <dl className="stats">
-              <div><dt>この範囲の最大隆起</dt><dd>{summary ? `${fmt(summary.max * t, 2)}m` : "—"}</dd></div>
-              <div><dt>海から陸になった面積</dt><dd>{summary ? `${(summary.area / 1e4).toFixed(1)}ha` : "—"}</dd></div>
+              <div><dt>この範囲の最大隆起</dt><dd>{max === undefined ? "—" : `${fmt(max * rise, 2)}m`}</dd></div>
+              <div><dt>海から陸になった面積</dt><dd>{area === null ? "—" : `${(area / 1e4).toFixed(1)}ha`}</dd></div>
             </dl>
-            <p className="muted">海面は0mのまま動きません。隆起した浅い海底が海面から出て、港の中が干上がる様子を見られます。</p>
+            <p className="muted">海面は0mのまま動きません。隆起した浅い海底が海面から出て、砂浜と岩場が広がり、港の中の一部が干上がります。写真があるのは地震前と地震後だけで、途中は計算でつないだ姿です。山の色の違いは、夏と冬の季節の差です。</p>
           </section>
 
           <section className="card">
@@ -188,7 +188,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <div className="field">
               <span className="label" id="color-label">色</span>
               <div className="seg" role="group" aria-labelledby="color-label">
-                <button type="button" aria-pressed={color === "terrain"} onClick={() => setColor("terrain")}>地形と離水</button>
+                <button type="button" aria-pressed={color === "photo"} onClick={() => setColor("photo")}>写真</button>
                 <button type="button" aria-pressed={color === "uplift"} onClick={() => setColor("uplift")}>隆起の量</button>
               </div>
             </div>
@@ -204,7 +204,6 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               <Toggle label="海面" on={water} set={setWater} />
               <Toggle label="海岸線（前・後）" on={coast} set={setCoast} />
             </div>
-            {coast && <p className="muted"><span className="swatch" style={{ background: UPLIFT_COLOR.coastBefore }} />地震前の海岸線　<span className="swatch" style={{ background: UPLIFT_COLOR.coastAfter }} />地震後の海岸線</p>}
             <button type="button" className="btn" onClick={() => sceneRef.current?.resetCamera()}><Icon name="home" />カメラを戻す</button>
           </section>
 
@@ -213,9 +212,10 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             {picked ? (
               <dl className="stats two">
                 <div><dt>位置</dt><dd>{picked.lat.toFixed(4)}, {picked.lon.toFixed(4)}</dd></div>
-                <div><dt>地震前</dt><dd>{elevText(picked.before)}{picked.before <= 0 && !picked.measured ? "（推定）" : ""}</dd></div>
-                <div><dt>隆起</dt><dd>{fmt(picked.uplift * t, 2)}m</dd></div>
-                <div><dt>{t === 1 ? "地震後" : "この時点"}</dt><dd>{elevText(picked.before + picked.uplift * t)}</dd></div>
+                <div><dt>地震前</dt><dd>{elevText(picked.before)}</dd></div>
+                <div><dt>隆起</dt><dd>{fmt(picked.uplift * rise, 2)}m</dd></div>
+                <div><dt>{t === 1 ? "地震後" : "この時点"}</dt><dd>{elevText(picked.before + picked.uplift * rise)}</dd></div>
+                <div className="wide"><dt>地震前の高さの出どころ</dt><dd>{KIND_TEXT[picked.kind]}</dd></div>
               </dl>
             ) : <p className="muted">地形をクリックすると、その地点の地震前と後の高さを表示</p>}
           </section>
@@ -237,7 +237,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               <thead><tr><th scope="col">断層</th><th scope="col">長さ×幅</th><th scope="col">傾斜</th><th scope="col">すべり</th></tr></thead>
               <tbody>
                 {NOTO_FAULTS.map((f) => (
-                  <tr key={f.name}><td>{f.name}</td><td>{Math.round(f.length)}×{Math.round(f.width)}km</td><td>{Math.round(f.dip)}°</td><td>{((f.slip * slipScale) / 100).toFixed(1)}m</td></tr>
+                  <tr key={f.name}><td>{f.name}</td><td>{Math.round(f.length)}×{Math.round(f.width)}km</td><td>{Math.round(f.dip)}°</td><td>{(f.slip * slip).toFixed(1)}m</td></tr>
                 ))}
               </tbody>
             </table>
@@ -245,7 +245,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
           <section className="card">
             <h2><Icon name="ship" />測深データで海底を置き換える</h2>
-            <p className="muted">海底はいま推定の値です。測量船やドローンの測深を「経度,緯度,水深」のCSVで読み込むと、その周り（半径60m）を置き換えます。データは端末の中だけで使い、送信しません。</p>
+            <p className="muted">今も海の下にある海底は、推定の値です。測量船やドローンの測深を「経度,緯度,水深」のCSVで読み込むと、その周り（半径60m）を置き換えます。データは端末の中だけで使い、送信しません。</p>
             <label className="btn file-btn">
               <Icon name="file" />CSVを読み込む
               <input type="file" accept=".csv,.txt,text/csv" onChange={onCsv} disabled={!terrain} />
@@ -267,7 +267,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
       <StatusBar
         items={[
           { k: "範囲", v: terrain ? `${(terrain.widthM / 1000).toFixed(1)} × ${(terrain.heightM / 1000).toFixed(1)} km` : "—" },
-          { k: "格子", v: terrain ? `${terrain.n}×${terrain.n}・${(terrain.widthM / (terrain.n - 1)).toFixed(1)} m` : "—" },
+          { k: "格子", v: terrain ? `${terrain.cols}×${terrain.rows}・${(terrain.widthM / (terrain.cols - 1)).toFixed(1)} m` : "—" },
           { k: "中心", v: terrain ? `${((terrain.bbox.north + terrain.bbox.south) / 2).toFixed(4)}°N ${((terrain.bbox.east + terrain.bbox.west) / 2).toFixed(4)}°E` : "—" },
           { k: "断層", v: `${NOTO_FAULTS.length}枚・Mw ${mw.toFixed(2)}` },
           { k: "観測との差", v: `RMS ${FIT_RMS.toFixed(2)} m` },

@@ -1,0 +1,10 @@
+/* 地震の隆起：3Dの左上の板（凡例と、高さの強調の断り）。縦に積み、狭い画面でも重ならないようにする */
+.noto-notes { position: absolute; z-index: 2; left: 12px; top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; max-width: calc(100% - 24px); pointer-events: none; }
+.noto-notes > .glass { position: static; max-width: none; }
+.noto-notes > .legend { flex-wrap: wrap; gap: 2px 12px; }
+.noto-notes .line { display: inline-block; width: 18px; height: 4px; margin-right: 6px; border-radius: 2px; vertical-align: 3px; }
+/* 読み込み中の知らせ（この画面と、展示会モードの場面） */
+.noto-loading.glass { left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 13px; }
+/* 展示会モードで読み込んでいる間は、前の場面を隠しきらず、ぼかして透かす */
+.showcase-uplift:has(> .noto-loading) { background: color-mix(in srgb, var(--sunken) 55%, transparent); backdrop-filter: blur(8px); }
+.stats .wide { grid-column: 1 / -1; }

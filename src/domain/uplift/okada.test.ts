@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { displacement, momentMagnitude, okada85 } from "./okada";
-import { NOTO_FAULTS, applySoundings, decodeTerrain, emergedArea, parseSoundingsCsv, toKm, upliftGrid, type Terrain } from "./noto";
+import { inflateRawSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { AROUND, GRID, Kind, NOTO_FAULTS, applySoundings, aroundToScene, decodeGrid, emergedArea, lonLatAt, parseSoundingsCsv, sceneAt, sceneToAround, sectionOf, spotAt, toKm, upliftGrid, type Terrain } from "./noto";
 import fixture from "./okada.fixture.json";
 
 describe("okada85", () => {
@@ -32,36 +34,91 @@ describe("能登のモデル", () => {
     expect(momentMagnitude(NOTO_FAULTS)).toBeLessThan(7.9);
   });
 
-  const tiny = (): Terrain => {
-    const j = { name: "t", bbox: { west: 136.72, east: 136.73, south: 37.28, north: 37.29 }, n: 3, widthM: 880, heightM: 1110, scale: 0.1,
-      elevation: btoa(String.fromCharCode(...new Uint8Array(new Int16Array([10, 20, 30, -5, -10, -20, -30, -40, -50]).buffer))) };
-    return decodeTerrain(j);
-  };
+  const tiny = (): Terrain => ({
+    bbox: { west: 136.72, east: 136.73, south: 37.28, north: 37.29 }, cols: 3, rows: 3, widthM: 880, heightM: 1110,
+    elevation: Float32Array.from([1, 2, 3, -0.5, -1, -2, -3, -4, -5]), kind: new Uint8Array(9),
+  });
 
-  it("地形を読み、隆起で海から陸になった面積を数える", () => {
-    const t = tiny();
-    expect(Array.from(t.elevation).map((v) => +v.toFixed(1))).toEqual([1, 2, 3, -0.5, -1, -2, -3, -4, -5]);
-    const up = upliftGrid(t);
+  it("隆起で海から陸になった面積を数える。すべり量を減らすと面積も減る", () => {
+    const t = tiny(), up = upliftGrid(t);
     expect(up[4]).toBeGreaterThan(3);
     const cell = (880 / 2) * (1110 / 2);
     // 浅い所（-0.5〜-3m）は約4mの隆起で陸になる。-4m・-5m はならない
     expect(emergedArea(t, up) / cell).toBe(4);
+    expect(emergedArea(t, up, 0.4) / cell).toBe(2);
     expect(emergedArea(t, up, 0)).toBe(0);
   });
 
-  it("格子の点の数と中身の長さが合わない地形は読まない", () => {
-    const j = { name: "t", bbox: { west: 0, east: 1, south: 0, north: 1 }, n: 3, widthM: 1, heightM: 1, scale: 0.1,
-      elevation: btoa(String.fromCharCode(...new Uint8Array(new Int16Array([1, 2, 3, 4]).buffer))) };
-    expect(() => decodeTerrain(j)).toThrow(/長さが合いません/);
+  it("差分で書いた格子を戻し、点の数と長さが合わないデータは読まない", () => {
+    // 値 [[5, 7, 6], [4, 9, -300]] の、横の差分をさらに縦に差分したもの。下位のバイト、上位のバイトの順に並ぶ
+    const d = [5, 2, -1, -1, 3, -308], bytes = Uint8Array.from([...d.map((v) => v & 255), ...d.map((v) => (v >> 8) & 255)]);
+    expect([...decodeGrid(bytes.buffer, 3, 2, 0.5)]).toEqual([2.5, 3.5, 3, 2, 4.5, -150]);
+    expect(() => decodeGrid(bytes.buffer, 3, 3, 0.5)).toThrow(/長さが合いません/);
   });
 
-  it("CSVの測深で海底を置き換え、陸は変えない", () => {
+  it("座標：経緯度と場面、まわりの画像の位置が、行って戻ると同じ", () => {
+    const t = tiny(), p = lonLatAt(t, 123, -456), q = sceneAt(t, p.lon, p.lat);
+    expect(q.x).toBeCloseTo(123, 6);
+    expect(q.z).toBeCloseTo(-456, 6);
+    expect(sceneAt(t, 136.73, 37.29)).toEqual({ x: expect.closeTo(440, 6), z: expect.closeTo(-555, 6) });   // 東と北の端
+    expect(aroundToScene(sceneToAround(-3210))).toBeCloseTo(-3210, 6);
+    expect(aroundToScene(1)).toBeCloseTo(AROUND.reach, 6);
+  });
+
+  it("地点と断面の高さを、格子の間も補間して読む", () => {
+    const t = tiny(), up = Float32Array.from({ length: 9 }, () => 4), a = spotAt(t, up, -440, -555)!, b = spotAt(t, up, 440, 555)!;
+    expect([a.before, b.before, spotAt(t, up, -220, -555)!.before]).toEqual([1, -5, 1.5]);
+    expect(spotAt(t, up, 441, 0)).toBeNull();
+    const line = sectionOf(t, up, a, b, 0.5);
+    expect(line.at(0)).toEqual({ distance: 0, before: 1, after: 3 });
+    expect(line.at(-1)).toEqual({ distance: expect.closeTo(Math.hypot(880, 1110), 6), before: -5, after: -3 });
+  });
+
+  it("CSVの測深で海底を置き換え、陸ともとの地形は変えない", () => {
     const pts = parseSoundingsCsv("lon,lat,depth\n136.73,37.28,12\nbad\n136.72,37.29,-3");
     expect(pts).toEqual([{ lon: 136.73, lat: 37.28, z: -12 }, { lon: 136.72, lat: 37.29, z: -3 }]);
-    const t = tiny();
-    expect(applySoundings(t, pts, 100)).toBe(2);
+    const before = tiny(), { terrain: t, used } = applySoundings(before, [...pts, { lon: 140, lat: 40, z: -3 }], 100);
+    expect(used).toEqual(pts);
     expect(t.elevation[8]).toBeCloseTo(-12);
-    expect(t.measured[8]).toBe(1);
-    expect(t.elevation[0]).toBeCloseTo(1); // 陸の点は測深で上書きしない
+    expect(t.kind[8]).toBe(Kind.sounding);
+    expect(t.elevation[0]).toBe(1); // 陸の点は測深で上書きしない
+    expect(before.elevation[8]).toBe(-5);
+  });
+});
+
+describe("公開しているデータ（public/data/noto）", () => {
+  const { cols, rows } = GRID;
+  const read = (name: string, scale: number) => {
+    const raw = inflateRawSync(readFileSync(`public/data/noto/${name}`));
+    return decodeGrid(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length) as ArrayBuffer, cols, rows, scale);
+  };
+  const elevation = read("bed.bin", 0.05), kind = Uint8Array.from(read("kind.bin", 1)), t: Terrain = { ...GRID, elevation, kind }, up = upliftGrid(t);
+  const at = (lon: number, lat: number) => { const { x, z } = sceneAt(t, lon, lat); return spotAt(t, up, x, z)!; };
+
+  it("地震前の漁港の中は海で、沖の海底は推定。岸壁と山は測量した陸", () => {
+    expect(at(136.7281, 37.2919).before).toBeLessThan(-1);
+    expect(at(136.71, 37.29)).toMatchObject({ kind: Kind.guess });
+    expect(at(136.735, 37.3)).toMatchObject({ kind: Kind.before });
+    expect(at(136.735, 37.3).before).toBeGreaterThan(20);
+  });
+
+  it("防波堤の輪郭は凸で漁港の範囲に入り、天端は、その中の測った高さとほぼ同じ", () => {
+    const walls = JSON.parse(readFileSync("public/data/noto/walls.json", "utf8")) as { at: [number, number][]; top: number }[];
+    expect(walls.length).toBeGreaterThan(8);
+    for (const { at: corners, top } of walls) {
+      const turns = corners.map(([x0, z0], i) => {
+        const [x1, z1] = corners[(i + 1) % corners.length], [x2, z2] = corners[(i + 2) % corners.length];
+        return Math.sign((x1 - x0) * (z2 - z1) - (z1 - z0) * (x2 - x1));
+      });
+      expect(new Set(turns).size).toBe(1);
+      const x = corners.reduce((sum, c) => sum + c[0], 0) / corners.length, z = corners.reduce((sum, c) => sum + c[1], 0) / corners.length;
+      expect(x > 180 && x < 580 && z > -780 && z < -280).toBe(true);
+      expect(Math.abs(spotAt(t, up, x, z)!.before - top)).toBeLessThan(2);
+    }
+  });
+
+  it("海から陸になった面積は、地震後の測量で分かる広さ（約61ha）になる", () => {
+    expect(emergedArea(t, up) / 1e4).toBeGreaterThan(59);
+    expect(emergedArea(t, up) / 1e4).toBeLessThan(64);
   });
 });

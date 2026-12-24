@@ -136,22 +136,16 @@ export const scene = {
 
 /** 地震の隆起の画面（#/noto）の3Dの色。CSS には出さない */
 export const uplift = {
-  /** 海：浅い→深い */
-  sea: ["#cfe8f3", "#5aa6cf", "#1d4f7a"],
-  /** 陸：低い→高い */
-  land: ["#c9d8a8", "#8fae6b", "#a58a5f", "#e9e4da"],
-  /** 地震で海から陸になった所 */
-  emerged: "#e8973a",
   /** 隆起の量：小さい→大きい */
   up: ["#f4f1ea", "#e7b38a", "#c9553f", "#6e1f3f"],
-  /** 実測の水深がある所に混ぜる色 */
+  /** 読み込んだ測深の点 */
   measured: "#3fb59a",
-  coastBefore: "#1d4f7a",
-  coastAfter: "#c9553f",
+  /** 海岸線（地震前・その後）。写真の上でも隆起の量の色の上でも読めるよう、白い縁を付けて引く */
+  coastBefore: "#1f78c8",
+  coastAfter: "#e2452b",
   section: "#e8973a",
-  /** 海面の板と、断面図の海面の線 */
+  /** 断面図の海面の線 */
   seaSurface: "#3d8fbf",
-  groundLight: "#445566",
 };
 
 /** 漁港の構造物（防波堤・灯台・漁船・建物）。見た目だけで、意味は持たない */
