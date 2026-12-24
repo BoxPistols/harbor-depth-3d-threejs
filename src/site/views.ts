@@ -11,7 +11,7 @@ export interface View extends Eye { id: string; name: string }
 /** 名前のついた視点。縦の画角 36 度で、横が縦の 1.35 倍より広い画面に合わせてある */
 export const VIEWS: View[] = [
   // 低めに構えて、画面の上に空と水平線が入るようにする
-  { id: "sea", name: "全体（海から）", position: [790, 350, 1290], target: [125, 0, 50] },
+  { id: "sea", name: "全体（海から）", position: [600, 250, 935], target: [120, 0, 70] },
   { id: "over", name: "全体（斜め上から）", position: [530, 900, 1140], target: [40, 0, 130] },
   // 真下を向くと画面の上が決まらないので、わずかに南へずらして北を上にする
   { id: "top", name: "真上（北が上）", position: [0, 1900, 121], target: [0, 0, 120] },

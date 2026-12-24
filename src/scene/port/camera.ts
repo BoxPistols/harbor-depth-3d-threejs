@@ -35,6 +35,8 @@ export class CameraRig {
   private scale = NaN;
   private before = new THREE.Matrix4();
   private planned = false;
+  /** 初めの視点。まだ動かしていない間は、画面や板の大きさが決まるたびに、空いている所に合わせ直す */
+  private first: View | null;
   private readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   constructor(canvas: HTMLCanvasElement, home: View) {
@@ -50,6 +52,7 @@ export class CameraRig {
     c.zoomSpeed = 1.1;
     c.keyPanSpeed = 28;
     c.listenToKeyEvents(canvas);
+    this.first = home;
     this.apply(shotOf(home));
   }
 
@@ -67,8 +70,13 @@ export class CameraRig {
     c.touches.TWO = on ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE;
   }
 
-  setSize(w: number, h: number) { this.w = w; this.h = h; this.project(); }
-  setInsets(i: Insets) { this.insets = i; this.project(); }
+  setSize(w: number, h: number) { this.w = w; this.h = h; this.project(); this.refit(); }
+  setInsets(i: Insets) { this.insets = i; this.project(); this.refit(); }
+  private refit() {
+    if (!this.first) return;
+    const to = shotOf(this.first);
+    this.apply({ ...to, distance: this.fit(to.distance) });
+  }
   private project() {
     const { left, right, top, bottom } = this.insets, c = this.camera;
     c.aspect = this.w / this.h;
@@ -109,6 +117,7 @@ export class CameraRig {
     this.start(to, ms, ease);
   }
   private start(to: Shot, ms: number, ease: "out" | "inOut") {
+    this.first = null;
     this.settle();
     if (!ms || this.reduce.matches) { this.tween = null; this.apply(to); return; }
     const from = this.now();
@@ -127,11 +136,12 @@ export class CameraRig {
     this.start({ ...to, target: to.target.clone(), heading: heading === undefined ? to.heading : rad(heading), pitch: pitch === undefined ? to.pitch : rad(pitch) }, ms, "inOut");
   }
   setAutoRotate(on: boolean, speed = 0.35) {
+    if (on) this.first = null;
     this.controls.autoRotate = on && !this.reduce.matches;
     this.controls.autoRotateSpeed = speed;
   }
   /** 操作が始まったら、途中の移動をやめる */
-  cancel() { this.tween = null; }
+  cancel() { this.tween = null; this.first = null; }
   /** 手を離したあとの惰性を止める。残っていると、決めた視点からずれていく */
   private settle() {
     const c = this.controls, damping = c.enableDamping;

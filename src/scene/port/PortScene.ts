@@ -544,6 +544,7 @@ export class PortScene {
   private handleWheel = () => { this.rig.cancel(); this.touchInput(); };
   private handleKey = (e: KeyboardEvent) => {
     this.touchInput();
+    if (e.key.startsWith("Arrow")) this.rig.cancel();
     if (e.key === "+" || e.key === "=" || e.key === ";") this.zoomBy(0.8);
     else if (e.key === "-") this.zoomBy(1.25);
   };

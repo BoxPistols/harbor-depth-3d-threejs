@@ -149,8 +149,8 @@ test.describe("3Dの表示", () => {
     const box = (await page.locator(".view canvas").boundingBox())!;
     const readout = page.locator(".readout");
     await expect(readout).toHaveText("海の上を指すと、水深と位置が出ます");
-    // 港の手前の海
-    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.75);
+    // 港口のすぐ外の海（測量の範囲の中）
+    await page.mouse.move(box.x + box.width * 0.43, box.y + box.height * 0.62);
     await expect(readout).toHaveText(/水深 \d+\.\dm.*34°/, { timeout: 20_000 });
   });
 });
