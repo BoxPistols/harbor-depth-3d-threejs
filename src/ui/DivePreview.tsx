@@ -14,16 +14,13 @@ export function DivePreview({ id }: { id: string }) {
     const canvas = ref.current;
     if (!canvas) return;
     const stop = new AbortController();
-    let scene: DiveScene;
-    try {
+    // 3Dは、データがそろってから作る。すぐに閉じたとき（開発中の React は、始めに1度やり直す）に、使わないWebGLの文脈を作らない
+    let scene: DiveScene | null = null;
+    openSea("harbor", "low", () => {}, stop.signal).then((sea) => {
       scene = new DiveScene(canvas, true);
-    } catch {
-      setFailed(true);
-      return;
-    }
-    openSea("harbor", scene.tier, () => {}, stop.signal).then((sea) => scene.setSea(sea, startAt(PREVIEW_SITE), stop.signal))
-      .catch(() => { if (!stop.signal.aborted) setFailed(true); });
-    return () => { stop.abort(); scene.dispose(); };
+      return scene.setSea(sea, startAt(PREVIEW_SITE), stop.signal);
+    }).catch(() => { if (!stop.signal.aborted) setFailed(true); });
+    return () => { stop.abort(); scene?.dispose(); };
   }, []);
   return (
     <div className="dive-preview" id={id} role="tooltip">

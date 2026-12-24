@@ -52,9 +52,9 @@ export function Board({ size, onSize, view = "list", peek = 128, onBack, childre
     if (before.view === view && size === "peek" && before.size !== "peek") tops.current[part] = el.scrollTop;
     if (before.view !== view) tops.current.detail = 0;
     el.scrollTop = size === "peek" ? 0 : tops.current[part];
-    // キーボードで選んでいる部品は、必ず見える所に置く
+    // キーボードで選んでいる部品は、必ず見える所に置く。中身が替わったときは、先頭の見出しへ移すので送らない（下の effect）
     const at = document.activeElement;
-    if (size !== "peek" && at && el.contains(at) && at.matches(":focus-visible")) at.scrollIntoView({ block: "nearest" });
+    if (before.view === view && size !== "peek" && at && el.contains(at) && at.matches(":focus-visible")) at.scrollIntoView({ block: "nearest" });
   }, [view, size, part]);
 
   // 板の中で選んで中身が入れ替わると、押した部品が消える。読み上げとキーボードが画面の先頭へ戻らないように、新しい中身の見出しへ移す。
@@ -72,7 +72,7 @@ export function Board({ size, onSize, view = "list", peek = 128, onBack, childre
     shown.current = view;
     if (!changed || !compact || !within.current) return;
     const row = view === "list" && opener.current?.isConnected ? opener.current : null;
-    const to = row ?? (view === "list" ? grip.current?.querySelector<HTMLElement>(".grip-bar") : inner.current?.querySelector<HTMLElement>(".detail h2"));
+    const to = row ?? (view === "list" ? grip.current?.querySelector<HTMLElement>(".grip-bar") : inner.current?.querySelector<HTMLElement>(".detail h2, .guide-head h2"));
     if (!to) return;
     if (to.tagName === "H2") to.tabIndex = -1;
     to.focus({ preventScroll: true });
@@ -83,6 +83,7 @@ export function Board({ size, onSize, view = "list", peek = 128, onBack, childre
   const dragged = useRef(false);
   const app = () => box.current!.closest<HTMLElement>(".app")!;
   const down = (e: PointerEvent) => {
+    if (drag.current && drag.current.id !== e.pointerId) return; // 引いている間に2本目の指やマウスが触れても、はじめの指で引き続ける
     drag.current = null;
     if (!compact || !e.isPrimary || e.button !== 0 || (size !== "peek" && !grip.current?.contains(e.target as Node))) return;
     // マウスは、板の外へ出ると知らせが届かなくなるので、押した部品に結び付けておく（指は、はじめから結び付いている）
@@ -113,10 +114,12 @@ export function Board({ size, onSize, view = "list", peek = 128, onBack, childre
     dragged.current = true;
     window.setTimeout(() => { dragged.current = false; }, 0);
     const held = e.timeStamp - d.at > 90; // 止めてから離したときは、勢いを見ない
-    const to = e.type === "pointercancel" ? size : settle(d.h + d.from - d.y, held ? 0 : d.speed, heights);
+    const to = e.type !== "pointerup" ? size : settle(d.h + d.from - d.y, held ? 0 : d.speed, heights);
     app().style.setProperty("--board", `${heights[to]}px`);
     if (to !== size) onSize(to);
   };
+  // 離した知らせが届かないまま結び付きが切れたときも、引いている状態を残さない。結び付けを板へ移したときの知らせは見ない
+  const lost = (e: PointerEvent) => { if (!box.current?.hasPointerCapture(e.pointerId)) up(e); };
   const swallow = (e: MouseEvent) => {
     // 一覧から何かを選ぶ直前の位置。スクロールの知らせは描画の後に届くので、間に合わないことがある
     if (size !== "peek" && inner.current) tops.current[part] = inner.current.scrollTop;
@@ -142,7 +145,7 @@ export function Board({ size, onSize, view = "list", peek = 128, onBack, childre
   return (
     <div
       className={`board${compact ? " is-sheet" : ""}`} data-size={size} data-view={view === "list" ? "list" : "detail"} ref={box}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onClickCapture={swallow} onClick={openByTap} onFocus={focus}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={lost} onClickCapture={swallow} onClick={openByTap} onFocus={focus}
     >
       {compact && (
         <div className="grip" key="grip" ref={grip}>

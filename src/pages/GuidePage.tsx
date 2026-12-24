@@ -187,7 +187,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <canvas ref={canvasRef} tabIndex={0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールで拡大、海の上を2か所押すと断面、矢印キーで移動" />
           )}
           <div ref={labelRef} className="label-host" style={{ visibility: shown.labels ? undefined : "hidden" }} />
-          {still && !ready && <img className="still" src={still} alt="" />}
+          {still && !ready && !failed && state.status !== "error" && <img className="still" src={still} alt="" />}
           {!failed && !ready && state.status !== "error" && <div className={still ? "veil is-over" : "veil"} role="status"><span>港を読み込んでいます</span><i style={{ width: `${Math.round((site ? 0.2 + progress * 0.8 : 0.1) * 100)}%` }} /></div>}
           <div className="guide-top">
             {shown.mesh && <div className="float legend" role="group" aria-label="格子の凡例"><span><i className="k-line" />{tier ? `${SPACING[tier]}mごと` : "網の目ごと"}</span><span><i className="k-line bold" />その10倍ごと</span></div>}

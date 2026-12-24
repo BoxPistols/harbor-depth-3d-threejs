@@ -24,8 +24,10 @@ export const SURVEY_GAP = -0.19;
 
 /** 写真を撮った時期。画面に出す */
 export const PHOTO_DATES = { before: "2020年8〜10月", after: "2024年1月11日" } as const;
+/** すべり量を観測に合わせた値から変えたときの断り。どの見せ方でも、3Dの上に出す */
+export const slipText = (slip: number) => `すべり量${Math.round(slip * 100)}%の計算（実際に起きた姿ではない）`;
 /** いま見えている姿の説明。t は地震前（0）から地震後（1）まで、slip はすべり量の倍率（1 が観測に合わせた値） */
-export const photoText = (t: number, slip = 1) => t === 0 ? `写真は地震前（${PHOTO_DATES.before}）` : slip !== 1 ? `すべり量${Math.round(slip * 100)}%の計算（実際に起きた姿ではない）`
+export const photoText = (t: number, slip = 1) => t === 0 ? `写真は地震前（${PHOTO_DATES.before}）` : slip !== 1 ? slipText(slip)
   : t === 1 ? `写真は地震後（${PHOTO_DATES.after}）` : "途中は計算でつないだ姿";
 /** いまの姿の呼び名。海岸線・高さ・断面の説明に使う */
 export const nowText = (t: number, slip = 1) => t === 0 ? "地震前" : slip !== 1 ? "この計算" : t === 1 ? "地震後" : "この時点";
@@ -34,6 +36,7 @@ const TILES = "https://maps.gsi.go.jp/development/ichiran.html";
 export const SOURCES = [
   { what: "陸の標高（地震前）", by: "国土地理院 標高タイル（基盤地図情報 数値標高モデル 5mメッシュ、テキスト形式）", url: TILES },
   { what: "海から出た所の標高（地震後）", by: "国土地理院 標高タイル（1mメッシュ、地震後の航空レーザ測量。測量した時期は、配布元の記載では確かめられていない）", url: TILES },
+  { what: "まわりの地形（遠くの山並みと岸）", by: "国土地理院 標高タイル（基盤地図情報 数値標高モデル 10mメッシュ）。近い所は5mと1mのメッシュ", url: TILES },
   { what: `地震前の写真（${PHOTO_DATES.before}撮影）`, by: "国土地理院 年度別空中写真 2020年度。明るさ・色合い・輪郭の調整と、海の部分の塗り替えをした", url: TILES },
   { what: `地震後の写真（${PHOTO_DATES.after}撮影）`, by: "国土地理院 令和6年能登半島地震 輪島西地区 正射画像。明るさ・色合い・輪郭の調整と、海の部分の塗り替えをした", url: TILES },
   { what: "断層モデルを合わせた観測", by: "国土地理院 だいち2号の干渉SARによる2.5次元解析（準上下・準東西）", url: "https://www.gsi.go.jp/uchusokuchi/20240101noto_insar.html" },

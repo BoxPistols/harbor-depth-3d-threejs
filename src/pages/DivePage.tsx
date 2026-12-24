@@ -29,10 +29,12 @@ export function DivePage() {
   // 業務の画面の区画や、架空の海のURLから来たときは、そこから潜る。ふつうに開いたときは、まず潜る所を選ぶ。
   // 同じ所を選び直しても潜り直せるよう、選ぶたびに新しい入れ物にする
   const [dive, setDive] = useState(() => ({ site: siteFromHash(window.location.hash) ?? SITES[0] as DiveSite }));
+  /** 3Dに今出している所。別の海を用意できなかったときは、選んだ所と違い、前の海が残っている */
+  const [shown, setShown] = useState<DiveSite | null>(null);
   const [picking, setPicking] = useState(() => !siteFromHash(window.location.hash));
   const [drifting, setDrifting] = useState(false);
   const [wide, setWide] = useWide(!!failed);
-  const { site } = dive, bonus = site.sea !== "harbor";
+  const { site } = dive, here = progress === null && shown ? shown : site, made = (s: DiveSite) => s.sea !== "harbor";
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -55,15 +57,17 @@ export function DivePage() {
   useEffect(() => {
     const now = stage.current;
     if (!now) return;
+    now.scene.setDrift(false);
     setDrifting(false);
     setFailed("");
-    if (now.sea === site.sea) { now.scene.goTo(startAt(site)); setProgress(null); return; }
+    if (now.sea === site.sea) { now.scene.goTo(startAt(site)); setShown(site); setProgress(null); return; }
     const stop = new AbortController();
     setProgress(0);
     openSea(site.sea, now.scene.tier, setProgress, stop.signal).then(async (sea) => {
       await now.scene.setSea(sea, startAt(site), stop.signal);
       if (stop.signal.aborted) return;
       now.sea = site.sea;
+      setShown(site);
       setProgress(null);
     }).catch((e: unknown) => {
       if (stop.signal.aborted) return;
@@ -91,8 +95,14 @@ export function DivePage() {
   };
   // ダイアログを閉じたら、キーがそのまま泳ぎの操作になるよう、3Dに入力を移す
   useEffect(() => { if (!picking) canvasRef.current?.focus(); }, [picking]);
-  // 選んでいる間と、海を用意している間は、押したままのキーで泳ぎ続けたり、潜水時間が進んだりしないようにする
-  useEffect(() => { stage.current?.scene.setPaused(picking || progress !== null); }, [picking, progress]);
+  /** 別の海を用意できなかったとき、前の海へ戻る */
+  const stay = (at: DiveSite) => {
+    setFailed("");
+    window.history.replaceState(null, "", diveHrefOf(at));
+    canvasRef.current?.focus();
+  };
+  // 選んでいる間と、海を用意している間と、用意できなかった知らせを出している間は、押したままのキーで泳ぎ続けたり、潜水時間が進んだりしないようにする
+  useEffect(() => { stage.current?.scene.setPaused(picking || progress !== null || !!failed); }, [picking, progress, failed]);
 
   if (failed === "webgl") {
     return (
@@ -105,11 +115,11 @@ export function DivePage() {
   const swimming = progress === null && !failed;
   return (
     <div className={`dive${wide ? " is-wide" : ""}`}>
-      <canvas ref={canvasRef} tabIndex={0} aria-label={`${bonus ? `${site.name}（架空の海）` : "水中の港"}の3D表示。ドラッグか矢印キーで見回し、W・A・S・Dで泳ぐ。Spaceで浮上、Shiftで潜降`} />
+      <canvas ref={canvasRef} tabIndex={0} aria-label={`${made(here) ? `${here.name}（架空の海）` : "水中の港"}の3D表示。ドラッグか矢印キーで見回し、W・A・S・Dで泳ぐ。Spaceで浮上、Shiftで潜降`} />
 
       <nav className="dive-top" aria-label="潜る画面の操作">
         <BackLink />
-        <button type="button" className="btn glass-btn" onClick={() => setPicking(true)}><Icon name="pin" />ポイント<span className="dive-site">{site.name}</span></button>
+        <button type="button" className="btn glass-btn" onClick={() => setPicking(true)}><Icon name="pin" />ポイント<span className="dive-site">{here.name}</span></button>
         {!failed && <WideButton className="btn glass-btn" onClick={() => setWide(true)} />}
       </nav>
 
@@ -138,26 +148,34 @@ export function DivePage() {
         <HoldButton label="浮上" icon="up" onHold={(on) => stage.current?.scene.setRise(on ? 1 : 0)} onTap={() => stage.current?.scene.nudgeRise(1, TAP_SECONDS)} />
         <HoldButton label="潜降" icon="down" onHold={(on) => stage.current?.scene.setRise(on ? -1 : 0)} onTap={() => stage.current?.scene.nudgeRise(-1, TAP_SECONDS)} />
       </div>
-      {swimming && bonus && !calm() && (
-        <button type="button" className="btn glass-btn dive-drift" aria-pressed={drifting} onClick={() => { stage.current?.scene.setDrift(!drifting); setDrifting(!drifting); }}>
+      {swimming && made(here) && !calm() && (
+        <button type="button" className="btn glass-btn dive-drift" aria-pressed={drifting} onClick={(e) => {
+          stage.current?.scene.setDrift(!drifting);
+          setDrifting(!drifting);
+          // マウスで押したときは、続けてSpaceで浮上できるよう、入力を3Dに戻す
+          if ((e.nativeEvent as globalThis.PointerEvent).pointerType === "mouse") canvasRef.current?.focus();
+        }}>
           <Icon name="waves" />流れに乗る
         </button>
       )}
 
       {progress !== null && (
         <div className="glass dive-loading">
-          <p role="status">{bonus ? `${site.name}（架空の海）を用意しています` : "港のデータを読み込んでいます"}</p>
-          {bonus && <progress value={progress} aria-label="進み具合" />}
+          <p role="status">{made(site) ? `${site.name}（架空の海）を用意しています` : "港のデータを読み込んでいます"}</p>
+          {made(site) && <progress value={progress} aria-label="進み具合" />}
         </div>
       )}
       {failed === "data" && (
         <div className="glass dive-loading" role="alert">
-          <p>{bonus ? "海を用意できませんでした。" : "港のデータを読めませんでした。"}通信の状態を確かめてください。</p>
-          <button type="button" className="btn" onClick={() => setDive({ site })}>もう一度読み込む</button>
+          <p>{made(site) ? `${site.name}（架空の海）を用意できませんでした。` : "港のデータを読めませんでした。"}通信の状態を確かめてください。</p>
+          <div className="row">
+            <button type="button" className="btn" onClick={() => setDive({ site })}>もう一度読み込む</button>
+            {shown && <button type="button" className="btn" onClick={() => stay(shown)}>「{shown.name}」へ戻る</button>}
+          </div>
         </div>
       )}
       {wide && <WideExit onClick={() => setWide(false)} />}
-      {picking && <SiteDialog current={site} onChoose={choose} onClose={() => setPicking(false)} />}
+      {picking && <SiteDialog current={here} onChoose={choose} onClose={() => setPicking(false)} />}
     </div>
   );
 }

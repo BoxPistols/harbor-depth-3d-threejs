@@ -23,6 +23,8 @@
 .dive-keys span { display: inline-flex; align-items: center; gap: 4px; }
 .dive-keys kbd { margin: 0; min-width: 22px; padding: 1px 5px; border-radius: 5px; background: var(--veil-strong); text-align: center; opacity: 1; }
 .dive-loading { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 48px); padding: 14px 20px; }
+.dive-loading .row { flex-wrap: wrap; justify-content: center; }
+.dive-loading .btn { align-self: auto; }
 .dive-loading progress { width: 100%; height: 4px; border: 0; border-radius: 2px; background: var(--veil-strong); accent-color: var(--accent); }
 .dive-drift { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); z-index: 2; white-space: nowrap; }
 .dive-drift[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
@@ -48,6 +50,13 @@
   .dive-gauges .main { grid-column: 1 / -1; }
   .dive-gauges .main dd { font-size: 26px; }
 }
+/* 幅がとくに狭い携帯：上のボタンを詰めて方位計をよけ、「流れに乗る」はスティックの上の段へ移す */
+@media (max-width: 350px) {
+  .dive-top { left: 8px; gap: 4px; }
+  .dive-top .btn { padding: 0 8px; }
+  .dive .compass { right: 8px; }
+}
+@media (max-width: 350px) and (pointer: coarse) { .dive-drift { left: 50%; bottom: 172px; } }
 /* 横に持った携帯では、計器を1段に並べ、下のスティックに重ならないようにする */
 @media (max-height: 520px) and (orientation: landscape) {
   .dive-gauges { grid-template-columns: repeat(4, auto); align-items: end; gap: 4px 18px; padding: 10px 14px; }

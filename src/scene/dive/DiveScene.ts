@@ -123,6 +123,7 @@ export class DiveScene {
       canvas.addEventListener("pointerup", this.onPointerUp);
       canvas.addEventListener("pointercancel", this.onPointerUp);
     }
+    canvas.addEventListener("webglcontextrestored", this.onRestored);
     this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -145,6 +146,7 @@ export class DiveScene {
     if (signal.aborted) { discard(next); return; }
     if (this.now) discard(this.now);
     this.now = next;
+    this.pace = new Pace(this.pace.ratio); // 描く重さは海ごとに違うので、前の海で決めた「以後は変えない」を引き継がない
     this.resize();
     this.goTo(start);
     this.render(next);
@@ -216,6 +218,7 @@ export class DiveScene {
   };
   private onKeyUp = (e: KeyboardEvent) => { this.keys.delete(e.code); };
   private release = () => { this.keys.clear(); this.drag = null; };
+  private onRestored = () => { this.now?.sea.restore?.(); };
 
   private onPointerDown = (e: PointerEvent) => {
     if (this.drag) return;
@@ -336,6 +339,7 @@ export class DiveScene {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.release);
+    this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerUp);

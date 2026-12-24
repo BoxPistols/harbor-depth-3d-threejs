@@ -5,9 +5,19 @@ import type { SeaId } from "./sites";
 
 /** onProgressは進み具合（0〜1）。signalで途中でもやめられる */
 export async function openSea(id: SeaId, tier: Tier, onProgress: (v: number) => void, signal: AbortSignal): Promise<Sea> {
-  if (id === "blue-cave") return (await import("./cave/cave")).openCave(tier, onProgress, signal);
-  if (id === "tropical") return (await import("./reef/reef")).openReef(tier, onProgress, signal);
+  // コードを待つ間にやめられていたら、働き手を作る前に終える
+  if (id === "blue-cave") {
+    const { openCave } = await import("./cave/cave");
+    signal.throwIfAborted();
+    return openCave(tier, onProgress, signal);
+  }
+  if (id === "tropical") {
+    const { openReef } = await import("./reef/reef");
+    signal.throwIfAborted();
+    return openReef(tier, onProgress, signal);
+  }
   const [{ loadWorld }, { openHarbor }] = await Promise.all([import("./load"), import("./harbor")]);
   await loadWorld();
+  signal.throwIfAborted();
   return openHarbor(tier);
 }

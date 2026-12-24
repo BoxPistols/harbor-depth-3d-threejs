@@ -131,6 +131,7 @@ export async function openReef(tier: Tier, onProgress: (v: number) => void, sign
       if (Math.hypot(x - shade.x, z - shade.z) < SHADE_MOVE) return;
       corals.allRound(() => sun.render(gl, solid, shade.set(x, -7, z)));
     },
+    restore() { shade.set(Infinity, -7, Infinity); },
     dispose() {
       geo.dispose();
       bed.material.dispose();

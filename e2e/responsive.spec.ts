@@ -140,6 +140,36 @@ test("業務の画面：板は指でも引ける。2本指は3Dを寄せるだ�
   await expect(ui(page).browser).toBeVisible(); // 何も選んでいない
 });
 
+test("業務の画面：板を引いている間に2本目の指が触れても、1本目で引き続けられる", async ({ page }) => {
+  await page.goto("/?fps=2");
+  const half = await viewAbove(page), x = page.viewportSize()!.width / 2, cdp = await page.context().newCDPSession(page);
+  const first = (y: number) => ({ x, y, id: 1 }), second = { x: x + 90, y: half + 120, id: 2 };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first(half + 20)] });
+  for (let i = 1; i <= 4; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [first(half + 20 + i * 20)] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [first(half + 100), second] });
+  for (let i = 5; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [first(half + 20 + i * 20), second] });
+  await page.waitForTimeout(150);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(board(page)).toHaveAttribute("data-size", "peek");
+  await expect(page.locator(".app")).not.toHaveAttribute("data-dragging", /.*/);
+});
+
+test("業務の画面：指で引いている間に、触れる画面のパソコンのマウスで押しても、板が止まらない", async ({ page }) => {
+  await page.goto("/?fps=2");
+  const half = await viewAbove(page), x = page.viewportSize()!.width / 2, cdp = await page.context().newCDPSession(page);
+  const finger = (y: number) => [{ x, y, id: 1 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: finger(half + 20) });
+  for (let i = 1; i <= 4; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: finger(half + 20 + i * 20) });
+  await page.mouse.move(x, half + 200);
+  await page.mouse.down();
+  await page.mouse.up();
+  for (let i = 5; i <= 10; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: finger(half + 20 + i * 20) });
+  await page.waitForTimeout(150);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(page.locator(".app")).not.toHaveAttribute("data-dragging", /.*/);
+  await expect(board(page)).toHaveAttribute("data-size", "peek");
+});
+
 test("業務の画面：たたむと名前と大事な値が見え、開くと続きから読める", async ({ page }) => {
   await page.goto("/?fps=2");
   const u = ui(page), inner = page.locator(".board-in"), top = () => inner.evaluate((el) => Math.round(el.scrollTop));
@@ -224,7 +254,7 @@ test("業務の画面：画面の切り替え・立場・使い方・テーマ�
   await u.role("データ収集").click();
   await expect(u.tab("漁船")).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "使い方" }).click();
-  await expect(page.getByRole("dialog", { name: "使い方" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "使い方" })).toContainText("「広く見る」のボタン"); // 携帯では文字の無いボタンなので、使い方に書く
   await page.keyboard.press("Escape");
   await menu.click();
   await page.getByRole("navigation", { name: "画面" }).getByRole("link", { name: "技術ガイド" }).click();
@@ -341,6 +371,19 @@ test("技術ガイド：ページは動かさず、章を進められる", async
   await expectNoScroll(page);
   await page.locator("aside.panel").getByRole("button", { name: "次へ" }).click();
   await expect(page.locator(".card.guide h2")).toHaveText("高さを強調する");
+});
+
+test("技術ガイド：キーボードで「次へ」を押すと、次の章の見出しへ移り、先頭から読める", async ({ page }) => {
+  await page.goto("/?fps=2#/guide");
+  const title = page.locator(".card.guide h2");
+  await page.locator(".grip-bar").focus();
+  const next = page.locator("aside.panel").getByRole("button", { name: "次へ" });
+  while (!(await next.evaluate((el) => el === document.activeElement))) await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(title).toHaveText("高さを強調する");
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport({ ratio: 1 });
+  expect(await page.locator(".board-in").evaluate((el) => el.scrollTop)).toBe(0);
 });
 
 test("地震の隆起：ページは動かさず、地震前に戻せる", async ({ page }) => {
@@ -512,4 +555,85 @@ test("広く見る：板と操作が隠れて、3Dだけになる。戻ると、
   await back.tap();
   await expect(u.browser).toBeVisible();
   expect(await viewAbove(page)).toBe(top);
+});
+
+// 幅の狭い携帯（320〜375px）でも、見出し・開いた板・潜る画面の操作が、はみ出さず重ならない
+test.describe("幅の狭い携帯", () => {
+  test.use({ newsUnread: true });
+  /** 渡した部品のうち、画面の外へ出ているものと、互いに重なっているもの */
+  const clash = (page: Page, parts: string[]) => page.evaluate((list) => {
+    const boxes = list.map((q) => ({ q, r: document.querySelector(q)?.getBoundingClientRect() })), out: string[] = [];
+    for (const { q, r } of boxes) if (!r?.width) out.push(`${q}が見えない`); else if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) out.push(`${q}が画面の外`);
+    boxes.forEach(({ q, r: a }, i) => boxes.slice(i + 1).forEach(({ q: p, r: b }) => { if (a?.width && b?.width && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) out.push(`${q}と${p}が重なる`); }));
+    return out;
+  }, parts);
+
+  for (const width of [320, 344, 360, 375]) {
+    test(`見出しのお知らせとメニューが見え、開いた板も画面に収まる（幅${width}px）`, async ({ page }) => {
+      test.slow(); // 3つの画面の3Dを、続けて作る
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto("/?fps=2");
+      await waitForScene(page);
+      for (const path of ["#/guide", "#/noto", "#/"]) {
+        await page.evaluate((hash) => { location.hash = hash; }, path);
+        await expect(page.locator(".bar h1 small")).toHaveText({ "#/guide": "技術ガイド", "#/noto": "地震の隆起", "#/": "業務の画面" }[path]!);
+        expect(await clash(page, [".bar h1", ".wide-btn", ".news-btn", ".menu-btn"]), path).toEqual([]);
+        expect(await clash(page, [".news-btn .news-count"]), path).toEqual([]);
+        const icons = await page.locator(".bar-group + .bar-group .btn > svg").evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().width)));
+        expect(Math.min(...icons), path).toBeGreaterThanOrEqual(16);
+      }
+      await waitForScene(page);
+      await page.getByRole("button", { name: "重ねる情報" }).click();
+      expect(await clash(page, [".stage .sheet"])).toEqual([]);
+      await expectNoScroll(page);
+    });
+  }
+
+  for (const [width, height] of [[568, 320], [640, 360]]) {
+    test(`横に倒した幅の狭い携帯でも、板の中の文字とボタンが、横にはみ出さない（${width}×${height}）`, async ({ page }) => {
+      test.slow();
+      const u = ui(page), inner = page.locator(".board-in");
+      /** 板の右の端から外へ出ている部品 */
+      const over = () => inner.evaluate((el) => {
+        const right = el.getBoundingClientRect().right;
+        return [...el.querySelectorAll<HTMLElement>("button, input, select, textarea, p, li, h2, dd")].filter((b) => b.offsetWidth && b.getBoundingClientRect().right > right + 0.5).map((b) => b.innerText || b.tagName);
+      });
+      await page.setViewportSize({ width, height });
+      await page.goto("/?fps=2");
+      await waitForScene(page);
+      await u.item(/中の航路/).click();
+      await expect(u.heading()).toHaveText("中の航路");
+      expect(await over(), "区画の詳細").toEqual([]);
+      // 固定したボタンの帯が、いちばん大事な浅い所の値を隠さない
+      const [value, bar] = await Promise.all([".detail .v-main b", ".actions.stick"].map((q) => page.locator(q).first().boundingBox()));
+      expect(value!.y + value!.height).toBeLessThanOrEqual(bar!.y + 1);
+      await page.getByRole("button", { name: "一覧", exact: true }).click();
+      await u.tab("記録").click();
+      await u.item(/中の航路の浅い所/).click();
+      await expect(u.detail.getByRole("button", { name: /保存/ })).toBeVisible();
+      expect(await over(), "記録").toEqual([]);
+
+      await page.evaluate(() => { location.hash = "#/guide"; });
+      const panel = page.locator("aside.panel");
+      for (let i = 1; i <= 14; i++) {
+        await expect(panel.locator(".count")).toHaveText(`${i} / 14`);
+        expect(await over(), `技術ガイドの${i}章`).toEqual([]);
+        if (i < 14) await panel.getByRole("button", { name: "次へ" }).click();
+      }
+      await page.getByRole("button", { name: "メニュー" }).click();
+      await page.getByRole("button", { name: "自由に触る" }).click();
+      await expect(panel.locator(".count")).toHaveCount(0);
+      expect(await over(), "自由に触る").toEqual([]);
+    });
+  }
+
+  test("潜る画面：架空の海の操作と計器が重ならず、広く見ても「表示を戻す」に掛からない（幅320px）", async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/?fps=1&q=low#/dive?sea=tropical");
+    await expect(page.locator(".dive-drift")).toBeVisible({ timeout: 60_000 });
+    expect(await clash(page, [".dive-top", ".compass", ".dive-gauges", ".dive-drift", ".dive-stick", ".dive-rise"])).toEqual([]);
+    await page.getByRole("button", { name: "広く見る" }).click();
+    expect(await clash(page, [".dive-gauges", ".wide-exit"])).toEqual([]);
+  });
 });

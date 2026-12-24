@@ -14,7 +14,7 @@ import type { useTheme } from "../ui/useTheme";
 import { Fold } from "../ui/wide/Fold";
 import { WideExit } from "../ui/wide/WideButton";
 import { useWide } from "../ui/wide/useWide";
-import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, nowText, parseSoundingsCsv, photoText, sectionOf, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
+import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, nowText, parseSoundingsCsv, photoText, sectionOf, slipText, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
 import { momentMagnitude } from "../domain/uplift/okada";
 import { StatusBar } from "../ui/StatusBar";
 import { UP_MAX, UP_MIN, UpliftScene, type UpliftColor } from "../scene/UpliftScene";
@@ -171,7 +171,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               {color === "uplift" ? (
                 <><span>隆起 {UP_MIN}m以下</span><span className="ramp" style={{ background: `linear-gradient(90deg, ${UPLIFT_COLOR.up.join(",")})` }} /><span>{UP_MAX}m</span></>
               ) : <span>{photoText(t, slip)}</span>}
-              {color === "uplift" && slip !== 1 && <span>すべり量{slipScale}%の計算</span>}
+              {color === "uplift" && slip !== 1 && t > 0 && <span>{slipText(slip)}</span>}
               {color === "uplift" && water && <span><i className="hatch" style={{ background: `repeating-linear-gradient(135deg, ${UPLIFT_COLOR.seaSurface} 0 1.5px, ${UPLIFT_COLOR.up[2]} 1.5px 5px)` }} />斜線は海</span>}
               {color === "photo" && !water && t < 1 && <span>海の底の色は地震後の写真から</span>}
               {coast && (

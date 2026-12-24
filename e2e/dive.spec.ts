@@ -73,6 +73,7 @@ test("ポイントを変えると場所と時間が変わり、「戻る」で�
   // ダイアログは、選ばずに閉じられる。開いている間は、潜水時間を進めない
   await page.getByRole("button", { name: /ポイント/ }).click();
   await expect(sites(page)).toBeVisible();
+  await page.waitForTimeout(1000); // 重い環境では計器の表示が遅れて届くので、落ち着いてから読む
   const opened = await seconds(page);
   await page.waitForTimeout(2500);
   await page.keyboard.press("Escape");
@@ -200,3 +201,40 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
     });
   });
 }
+
+test.describe("別の海を用意できなかったとき", () => {
+  test.use({ expectedErrors: [/Failed to load resource/] });
+  test("用意できなかった海の名前を出し、前の海へ戻って泳ぎ続けられる", async ({ page }) => {
+    await page.route(/\/reef-[^/]*\.js$/, (r) => r.abort());
+    await page.goto("/?fps=2#/dive");
+    await sites(page).getByRole("button", { name: /南の漁場の砂地/ }).click();
+    await expect(gauge(page, "現在地")).toHaveText("外海", { timeout: 60_000 });
+    await page.getByRole("button", { name: /ポイント/ }).click();
+    await sites(page).getByRole("button", { name: /南国の海/ }).click();
+    await expect(page.getByRole("alert")).toContainText("南国の海（架空の海）を用意できませんでした", { timeout: 30_000 });
+    await expect(page.getByRole("button", { name: /ポイント/ })).toContainText("南の漁場の砂地");
+    await expect(page.locator(".dive canvas")).toHaveAccessibleName(/^水中の港の3D表示/);
+    // 知らせを閉じると、前の海の計器に戻る。一覧で示す「今いる所」も、URLも、前の海のまま
+    await page.getByRole("button", { name: "「南の漁場の砂地」へ戻る" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.locator(".dive canvas")).toBeFocused();
+    await expect(gauge(page, "現在地")).toHaveText("外海");
+    await expect(page).not.toHaveURL(/sea=/);
+    await page.getByRole("button", { name: /ポイント/ }).click();
+    await expect(sites(page).locator('[aria-current="true"]')).toContainText("南の漁場の砂地");
+  });
+});
+
+test("架空の海を用意している間に福田漁港のポイントを選び直しても、選んだ海で泳げる", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  // コードを読んでいる間に選び直したことにするため、青の洞窟のコードだけを遅らせる
+  await page.route(/\/cave-[^/]*\.js$/, async (r) => { await new Promise((done) => setTimeout(done, 1500)); await r.continue(); });
+  await page.goto("/?fps=2#/dive?sea=blue-cave");
+  await expect(page.getByRole("status")).toContainText("青の洞窟（架空の海）を用意しています");
+  await page.getByRole("button", { name: /ポイント/ }).click();
+  await sites(page).getByRole("button", { name: /南の漁場の砂地/ }).click();
+  await expect(gauge(page, "現在地")).toHaveText("外海", { timeout: 60_000 });
+  await page.waitForTimeout(2500); // 遅れて届いた洞窟のコードが、今の海を上書きしないこと
+  await expect(gauge(page, "現在地")).toHaveText("外海");
+  expect(page.workers()).toHaveLength(0);
+});

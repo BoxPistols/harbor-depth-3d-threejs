@@ -41,7 +41,7 @@ dialog::backdrop { background: var(--scrim); }
 .modal dl { display: grid; gap: 8px; margin-top: 8px; }
 .modal dt { font-weight: 600; }
 .srcs { display: grid; gap: 10px; }
-.srcs a { color: var(--accent); }
+.sources-dialog a { color: var(--accent); }
 
 /* 右から開く引き出し。ほかの板と同じように、まわりを空けて浮かべる */
 .drawer { margin: 12px 12px 12px auto; height: calc(100dvh - 24px); max-height: none; width: min(460px, 100vw - 24px); overflow: auto; border-radius: var(--r-panel); }

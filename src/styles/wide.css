@@ -36,7 +36,7 @@
 .is-wide .guide-top .exag { margin-left: 0; }
 
 .dive.is-wide :is(.dive-top, .compass, .dive-keys, .dive-drift, .dive-gauges > div:not(.wide)) { display: none; }
-.dive.is-wide .dive-gauges { top: 12px; min-width: 0; padding: 8px 14px; }
+.dive.is-wide .dive-gauges { top: 12px; min-width: 0; max-width: calc(100vw - 172px); padding: 8px 14px; } /* 右上の「表示を戻す」をよける */
 .dive .wide-exit { background: var(--glass-thin); }
 
 @media (max-width: 900px), (max-height: 520px) {

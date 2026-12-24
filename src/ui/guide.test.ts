@@ -94,7 +94,9 @@ describe("章に書いた数", () => {
     expect(textOf("waves")).toContain(`${patch[1]}m・${patch[2]}m・${patch[3]}m`);
     const dirty = Number(/murk: ([\d.]+)/.exec(source("src/scene/engine/sea.ts"))![1]), left = (loss: number) => `約${Math.round(Math.exp(-loss) * 100)}%`;
     expect(textOf("murk")).toContain(`深さ1mごとに光が${left(dirty)}まで減り`);
-    const [red, green] = CLEAN_LOSS.map((k) => left(k * THERE_AND_BACK * 5));
+    // 海底の側で色ごとに弱め、海面の側でも、水そのものが散らす分だけ弱める
+    const scatter = Number(/mix\(lucid, ([\d.]+), uClean\)/.exec(source("src/scene/engine/sea.ts"))![1]);
+    const [red, green] = CLEAN_LOSS.map((k) => left((k * THERE_AND_BACK + scatter) * 5));
     expect(textOf("murk")).toContain(`深さ5mの海底から戻るのは赤が${red}、緑が${green}`);
     expect(textOf("color")).toContain(`0mから${MAX_DEPTH}mまで`);
     expect(textOf("zones")).toContain(`${ZONES.length}つに分け`);

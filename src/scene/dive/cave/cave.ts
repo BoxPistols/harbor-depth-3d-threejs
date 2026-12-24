@@ -156,6 +156,7 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
       shaded = true;
       sun.render(gl, rock, middle);
     },
+    restore() { shaded = false; },
     dispose() {
       geo.dispose();
       rock.material.dispose();

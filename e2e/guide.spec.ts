@@ -193,6 +193,24 @@ test("描き込みの段を変えても、見ている向きが変わらず、�
   expect(apart(await degrees(), before)).toBeLessThanOrEqual(3); // 方位計の数字は、惰性の1コマぶん遅れることがある
 });
 
+test.describe("描き込みの段を変える途中で、データを読めなくなったとき", () => {
+  test.use({ expectedErrors: [/Failed to load resource/] });
+  test("直前の絵を外して理由を見せ、「もう一度読み込む」で戻れる", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await page.goto("/?q=medium&fps=1#/guide");
+    await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 60_000 });
+    await stepper(page).getByRole("button", { name: /端末に合わせる/ }).click();
+    await page.route("**/data/sites/**", (r) => r.abort());
+    await compare(page).getByRole("button", { name: "低の段" }).click();
+    const again = page.getByRole("button", { name: "もう一度読み込む" });
+    await expect(again).toBeVisible({ timeout: 40_000 });
+    await expect(page.locator(".view .still")).toHaveCount(0);
+    await page.unroute("**/data/sites/**");
+    await again.click();
+    await waitForPort(page);
+  });
+});
+
 test("自由に触る：表示を1つずつ切り替え、カメラを戻せる", async ({ page }) => {
   await page.goto("/?fps=2#/guide");
   await waitForPort(page);

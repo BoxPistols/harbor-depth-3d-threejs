@@ -25,5 +25,7 @@ export interface Sea {
   update(dt: number, diver: DiverState): void;
   /** 描く直前に、画像の下ごしらえをする */
   prepare?(gl: THREE.WebGLRenderer, diver: DiverState): void;
+  /** WebGLが失われて戻ったとき。1度だけ描いておいた画像は消えているので、描き直すようにする */
+  restore?(): void;
   dispose(): void;
 }

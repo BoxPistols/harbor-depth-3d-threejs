@@ -594,7 +594,10 @@ export class PortScene {
     this.engine.sun.shadow.intensity = shadows;
     this.overlays.setExag(exag);
     if (this.touched) this.point(this.touched);
-    this.engine.setGrade(grade * (1 - this.mapOn.value) * (this.opts.dark ? 0.65 : 1));
+    // にじみと現像は、色で水深を読ませる表示と地図では切る。凡例の色とずれるため
+    const finish = grade * (1 - this.mapOn.value);
+    this.engine.setBloom(finish);
+    this.engine.setGrade(finish * (this.opts.dark ? 0.65 : 1));
   }
 
   // ---- 指した地点 ----

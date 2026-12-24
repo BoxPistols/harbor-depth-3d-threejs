@@ -92,6 +92,34 @@ test("すべり量の倍率で規模と隆起が変わる", async ({ page }) => 
   await expect(legend).toContainText("すべり量50%の計算（実際に起きた姿ではない）");
   await expect(legend).toContainText("この計算の海岸線");
   await expect(legend).not.toContainText("地震後");
+  // 色を「隆起の量」にしても、同じ断りを残す
+  await p.getByRole("button", { name: "隆起の量" }).click();
+  await expect(legend).toContainText("すべり量50%の計算（実際に起きた姿ではない）");
+  // 地震前に戻すと、すべり量は効いていないので、断りも出さない
+  await p.getByRole("slider", { name: "地震前から地震後までの変化" }).fill("0");
+  await expect(legend).not.toContainText("すべり量");
+});
+
+test("断面の線と両端の札は、高さの強調を変えると、地面と一緒に動く", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?fps=5#/noto");
+  await expect(page.getByText("地形と写真を読み込み中")).toBeHidden({ timeout: 30_000 });
+  const p = panel(page), box = (await page.locator(".view canvas").boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.42);
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.3); // 山の上
+  await expect(p.getByRole("img", { name: /^断面図/ })).toBeVisible();
+  const height = async () => (await page.locator(".slabel", { hasText: "B" }).boundingBox())!.y;
+  /** 札が止まるまで待って、その高さを返す */
+  const settled = async () => { let last = NaN; await expect.poll(async () => { const now = await height(), same = now === last; last = now; return same; }, { intervals: [500], timeout: 20_000 }).toBe(true); return last; };
+  const flat = await settled();
+  await p.getByRole("slider", { name: "地形の高さの強調" }).fill("3");
+  await expect.poll(height, { timeout: 20_000 }).toBeLessThan(flat - 10);
+  const after = await settled();
+  // 値を動かして線を引き直させても、同じ所にある
+  const slider = p.getByRole("slider", { name: "地震前から地震後までの変化" });
+  await slider.fill("99");
+  await slider.fill("100");
+  expect(Math.abs(await settled() - after)).toBeLessThanOrEqual(2);
 });
 
 test("いちばん遠くまで離れても、水平線に黒い帯が出ない", async ({ page }) => {
@@ -138,4 +166,5 @@ test("展示会モードの能登の場面でも、写真の日付と海岸線�
   await expect(note).toContainText("写真は地震後（2024年1月11日）", { timeout: 30_000 });
   await expect(note).toContainText("地震前の海岸線");
   await expect(note).toContainText("地震後の海岸線");
+  await expect(note).toContainText("出典：国土地理院の空中写真と標高タイルを加工");
 });

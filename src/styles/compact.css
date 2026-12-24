@@ -11,11 +11,18 @@
   /* ---- 見出し：名前と、お知らせ・メニュー ---- */
   .app > .bar { position: absolute; z-index: 6; inset: var(--gap) var(--gap) auto calc(var(--gap) + var(--side)); padding: 0; gap: 8px; border: 0; background: none; pointer-events: none; }
   .app > .bar > .bar-group { position: relative; height: var(--head); padding: 0 2px; gap: 0; pointer-events: auto; border: 0; border-radius: var(--r-panel); background: none; box-shadow: var(--shadow-panel); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* 幅が足りないときに縮めるのは、左の画面の名前だけにする。右の操作とアイコンは縮めない */
+  .app > .bar > .bar-group:first-child { flex: 0 1 auto; }
+  .app > .bar > .bar-group + .bar-group, .bar .btn svg { flex: none; }
   /* ぼかしは下敷きに掛ける。見出しそのものに掛けると、その中に開くメニューの後ろがぼけなくなる */
   .app > .bar > .bar-group::before { content: ""; position: absolute; z-index: -1; inset: 0; border: 1px solid var(--glass-line); border-radius: inherit; background: var(--glass); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
   .bar h1 { padding: 0 12px 0 8px; overflow: hidden; text-overflow: ellipsis; }
   .bar h1 svg { flex: none; }
-  .bar h1 small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .bar h1 small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--muted); }
+  /* お知らせの件数は、幅を取らないように、ベルの角に重ねる */
+  .bar .news-btn { position: relative; }
+  .bar .news-btn .lbl { display: none; }
+  .news-btn .news-count { position: absolute; top: 3px; left: 23px; min-width: 17px; height: 17px; padding: 0 4px; }
   .bar .news-btn, .bar .menu-btn { min-width: 44px; min-height: 40px; }
   .bar .menu-btn .lbl { display: none; }
   .bar .menu-btn[aria-expanded="true"] { color: var(--accent); }
@@ -43,7 +50,7 @@
   .grip-bar:hover i, .grip-bar:focus-visible i { opacity: 1; }
   .grip-bar:focus-visible { outline-offset: -4px; }
   .grip-back { position: absolute; z-index: 1; left: 6px; top: 0; display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 12px 0 8px; border: 0; border-radius: var(--r-ctl); background: none; font-size: 13px; font-weight: 600; color: var(--accent); cursor: pointer; }
-  .board-in { flex: 1; min-height: 0; display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--veil-strong) transparent; }
+  .board-in { flex: 1; min-height: 0; display: block; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--veil-strong) transparent; }
   .board[data-size="peek"] .board-in { overflow: hidden; touch-action: none; }
   .board .browser, .board .detail {
     position: static; width: auto; max-height: none; overflow: visible; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -73,7 +80,7 @@
   /* ---- 3Dの上の操作 ---- */
   .stage { top: calc(var(--gap) * 2 + var(--head)); left: calc(var(--gap) + var(--side)); right: var(--gap); bottom: calc(var(--foot) + var(--board, 44dvh) + var(--gap)); }
   .stage:has(.sheet) { z-index: 7; } /* 開いた「重ねる情報」は、下の板より前に出す */
-  .stage .sheet { right: -46px; max-height: calc(100dvh - var(--head) - var(--gap) * 3 - 48px); overflow-y: auto; }
+  .stage .sheet { max-height: calc(100dvh - var(--head) - var(--gap) * 3 - 48px); overflow-y: auto; }
   .stage-top { gap: 6px; }
   .looks button { min-height: 40px; }
   .ctl { height: 46px; min-width: 42px; }
@@ -184,7 +191,26 @@
   .tour-card p { font-size: 13px; line-height: 1.65; }
   .board .actions.stick { flex-wrap: nowrap; gap: 6px; padding: 8px 12px; }
   .actions.stick .btn { padding: 0 8px; font-size: 12px; }
+  /* 板の幅が約300pxより狭いとき：横にはみ出す分は見られないので、ボタンは折り返して、文字を板の中に収める */
+  @media (max-width: 720px) {
+    .board .btn:not(.show-btn) { white-space: normal; }
+    .board .btn svg { flex: none; }
+    .board .seg { flex-wrap: wrap; }
+    .board .seg button { padding-inline: 4px; }
+    .guide .compare { grid-template-columns: 1fr; padding: 6px; }
+    .board .actions.stick { flex-wrap: wrap; }
+    .actions.stick .btn { flex: 1 1 auto; }
+    .actions.stick .btn svg { display: none; }
+  }
+  @media (max-width: 620px) { .board .actions.stick { gap: 4px; padding: 8px; } .board .actions.stick .btn { padding: 0 3px; white-space: nowrap; } }
   .welcome, .modal, .drawer { width: min(480px, 58vw); max-height: calc(100dvh - 16px); margin: 8px 8px 8px auto; border-width: 1px; border-radius: var(--r-panel); }
+}
+
+/* 1行に並べると画面の名前が途中で切れる幅では、名前の下に画面の名前を置いて、2段にする */
+@media (max-width: 480px), (max-width: 720px) and (max-height: 520px), (min-width: 560px) and (max-width: 680px) and (orientation: landscape) {
+  .bar h1 { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: 0 8px; font-size: 14px; line-height: 1.3; }
+  .bar h1 svg { grid-row: 1 / 3; align-self: center; }
+  .bar h1 small { grid-column: 2; }
 }
 
 /* 高さが変わるときは、板と3Dの操作を一緒に動かす。引いている間は、指にそのまま付いてくる */

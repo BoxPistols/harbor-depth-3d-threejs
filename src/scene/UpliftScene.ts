@@ -68,6 +68,8 @@ export class UpliftScene {
   private labels = new CSS2DRenderer();
   private section: Line2 | null = null;
   private ends: CSS2DObject[] = [];
+  /** 断面の両端 */
+  private cut: (Spot | null)[] = [];
   private marks: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial> | null = null;
   private field: THREE.DataTexture[];
   private terrain: Terrain;
@@ -196,22 +198,33 @@ export class UpliftScene {
   setSection(a: Spot | null, b: Spot | null) {
     if (this.section) { this.scene.remove(this.section); this.section.geometry.dispose(); this.section.material.dispose(); this.section = null; }
     for (const end of this.ends) { end.element.remove(); this.scene.remove(end); }
-    this.ends = [a, b].flatMap((p, i) => p ? [this.addLabel("slabel", "AB"[i], p.x, Math.max(this.heightAt(p.x, p.z), 0) + 2, p.z)] : []);
+    this.cut = [a, b];
+    this.ends = this.cut.flatMap((p, i) => p ? [this.addLabel("slabel", "AB"[i], p.x, 0, p.z)] : []);
     if (a && b) {
-      const steps = Math.min(400, Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 5))), points: number[] = [];
-      for (let s = 0; s <= steps; s++) {
-        const x = a.x + (b.x - a.x) * s / steps, z = a.z + (b.z - a.z) * s / steps;
-        points.push(x, Math.max(this.heightAt(x, z), 0) + 2, z);
-      }
-      this.section = new Line2(new LineGeometry().setPositions(points), new LineMaterial({ color: paintFor(threeColor(U.section)), linewidth: 3, depthTest: false, transparent: true }));
+      this.section = new Line2(new LineGeometry(), new LineMaterial({ color: paintFor(threeColor(U.section)), linewidth: 3, depthTest: false, transparent: true }));
       this.section.renderOrder = 4;
       this.section.frustumCulled = false;
       this.scene.add(this.section);
     }
+    this.liftSection();
     this.dirty = true;
   }
 
   // ---- 内部 ----
+
+  /** 断面の線と両端の札を、いま描いている地面の高さに合わせる。強調を変えて地面がなめらかに動く間も、付いていく */
+  private liftSection() {
+    const [a, b] = this.cut, over = (x: number, z: number) => Math.max(this.heightAt(x, z), 0) + 2;
+    for (const { position: p } of this.ends) p.y = over(p.x, p.z);
+    if (!this.section || !a || !b) return;
+    const steps = Math.min(400, Math.max(2, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 5))), points: number[] = [];
+    for (let s = 0; s <= steps; s++) {
+      const x = a.x + (b.x - a.x) * s / steps, z = a.z + (b.z - a.z) * s / steps;
+      points.push(x, over(x, z), z);
+    }
+    this.section.geometry.dispose();
+    this.section.geometry = new LineGeometry().setPositions(points);
+  }
 
   private get home() { return this.canvas.clientWidth < this.canvas.clientHeight ? HOME_TALL : HOME; }
   private get rise() { return this.opts.t * this.opts.slip; }
@@ -243,12 +256,13 @@ export class UpliftScene {
 
   /** 値を目標へ近づけて、地面と海に渡す。まだ動いていれば true */
   private ease(dt: number) {
-    const k = this.reduce.matches ? 1 : 1 - Math.exp(-dt * 7), goal = this.goal(), { eased } = this;
+    const k = this.reduce.matches ? 1 : 1 - Math.exp(-dt * 7), goal = this.goal(), { eased } = this, was = { ...eased };
     let moving = false;
     for (const key of Object.keys(goal) as (keyof Eased)[]) {
       if (Math.abs(goal[key] - eased[key]) < 0.002) eased[key] = goal[key];
       else { eased[key] += (goal[key] - eased[key]) * k; moving = true; }
     }
+    if (eased.exag !== was.exag || eased.upExag !== was.upExag) this.liftSection();
     if (!moving && !this.dirty) return false;
     const { t, water, coast, dark } = this.opts, { rise } = this, { exag, upExag, mode } = eased;
     this.ground.set({ rise, exag, upExag, photo: t, mode, coast, water });

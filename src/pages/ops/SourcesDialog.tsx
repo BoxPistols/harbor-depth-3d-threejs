@@ -41,6 +41,10 @@ export function SourcesDialog({ meta, onClose }: { meta: SiteMeta | null; onClos
             {(meta?.sources ?? []).map((s) => <li key={s.name}><a href={s.url} target="_blank" rel="noreferrer">{s.name}<Icon name="external" size={13} /></a><small>{s.licence}{s.note && `・${s.note}`}</small></li>)}
           </ul>
         </section>
+        <section>
+          <h3>展示会モードの「能登半島地震の隆起」</h3>
+          <p>空中写真は国土地理院のもので、明るさ・色合い・輪郭を調整し、海の部分を塗り替えています。標高も国土地理院のもので、地震で海から出た所は、暫定モデルの隆起を引いて地震前の高さを求めました。今も海の下の深さは推定です。1つずつの出典は、<a href="#/noto">「地震の隆起」の画面</a>の右の板（携帯では下の板）に並べています。</p>
+        </section>
       </div>
     </dialog>
   );

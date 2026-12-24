@@ -72,6 +72,7 @@ export function ShowcaseUplift({ dark }: { dark: boolean }) {
             <span>{photoText(stage)}</span>
             <span><i className="line" style={{ background: UPLIFT_COLOR.coastBefore }} />地震前の海岸線</span>
             {stage > 0 && <span><i className="line" style={{ background: UPLIFT_COLOR.coastAfter }} />{nowText(stage)}の海岸線</span>}
+            <span className="credit">出典：国土地理院の空中写真と標高タイルを加工</span>
           </div>
         </div>
       ) : <p className="glass noto-loading">地形と写真を読み込み中</p>}

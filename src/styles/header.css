@@ -1,6 +1,7 @@
 /* 全ページ共通の見出し。左に名前と画面の切り替え、右に立場・お知らせ・使い方・テーマ */
 .bar { position: relative; z-index: 5; display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
 .bar-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bar-group:first-child { flex: none; } /* 名前と画面の切り替えは縮めない。足りない幅では、右の説明の文だけを省く */
 .bar h1 { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 6px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 .bar h1 svg { color: var(--accent); }
 .tabs { display: flex; gap: 2px; }
@@ -10,7 +11,7 @@
 .bar .btn { align-self: auto; border-color: transparent; background: none; padding: 0 10px; min-height: 34px; }
 .bar .btn:hover { background: var(--veil); border-color: transparent; }
 .bar .seg button { min-width: 32px; padding: 2px 8px; }
-.bar .lead { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar .lead { min-width: 0; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .themes button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .themes button { position: relative; }
 
@@ -53,4 +54,11 @@
 /* 入りきらない幅では、文字を隠してアイコンだけにする。名前は title と読み上げに残る */
 @media (max-width: 1360px) { .news-btn .lbl { display: none; } }
 @media (max-width: 1260px) { .roles button span, .help-btn .lbl { display: none; } }
-@media (max-width: 1060px) { .tabs a svg { display: none; } .tabs a { padding: 0 9px; } }
+@media (max-width: 1180px) { .bar .lead { display: none; } }
+@media (max-width: 1100px) { .tabs a svg { display: none; } .tabs a { padding: 0 9px; } }
+@media (max-width: 1000px) {
+  .bar-group > .seg:not(.themes, .roles) button svg, .glass.hint { display: none; }
+  .bar h1 { padding: 0 6px 0 0; }
+  .tabs a { padding: 0 7px; }
+  .bar .btn { padding: 0 8px; }
+}

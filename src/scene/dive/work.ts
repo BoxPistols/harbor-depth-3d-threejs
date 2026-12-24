@@ -7,6 +7,7 @@ export type WorkReply<Out> = { progress: number } | { done: Out };
 export function runWorker<Ask, Out>(worker: Worker, ask: Ask, onProgress: (v: number) => void, signal: AbortSignal): Promise<Out> {
   return new Promise((resolve, reject) => {
     const stop = (error: unknown) => { worker.terminate(); reject(error); };
+    if (signal.aborted) { stop(signal.reason); return; } // やめたあとでは、abort の知らせはもう来ない
     signal.addEventListener("abort", () => stop(signal.reason), { once: true });
     worker.onerror = (e) => stop(new Error(e.message));
     worker.onmessage = ({ data }: MessageEvent<WorkReply<Out>>) => {
