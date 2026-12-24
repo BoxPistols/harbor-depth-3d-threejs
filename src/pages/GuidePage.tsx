@@ -106,8 +106,11 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   const open = (i: number) => { setStep(i); setShow(CHAPTERS[i].show); setOn(true); };
   useEffect(() => { if (reading) sceneRef.current?.go(chapter.view, 1800); }, [reading, chapter, sceneRef]);
-  // 章の並びは横に長いので、いまの章が見える所まで送る
-  useEffect(() => { stepperRef.current?.querySelector("[aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" }); }, [reading, step]);
+  // 章の並びは横に長いので、いまの章が見える所まで送る。説明は、先頭から読めるようにする
+  useEffect(() => {
+    stepperRef.current?.querySelector("[aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" });
+    layoutRef.current?.querySelector(".panel")?.scrollTo(0, 0);
+  }, [reading, step]);
   useEffect(() => { setEnds(shown.cut ? { a: CUT[0], b: CUT[1] } : NONE); }, [shown.cut, chapter]);
   useEffect(() => {
     if (!ready) return;
@@ -177,7 +180,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           <p className="glass hint">ドラッグで回転・ホイールで拡大・海の上を2か所押すと断面</p>
         </section>
 
-        <Board size={board} onSize={setBoard}>
+        <Board size={board} onSize={setBoard} view={reading ? chapter.id : "free"}>
         <aside className="panel">
           {reading ? (
             <section className="card guide" aria-live="polite">

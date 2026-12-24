@@ -48,6 +48,17 @@ test("全14章を「次へ」で読み進め、最後に業務の画面へ進め
   await expect(page).toHaveTitle("港の水深管理");
 });
 
+for (const [name, viewport] of [["携帯", { width: 390, height: 844 }], ["低い窓", { width: 1280, height: 560 }]] as const) {
+  test(`次の章へ進むと、説明は先頭から読める（${name}）`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/?fps=2#/guide");
+    const card = panel(page).locator(".card.guide");
+    await card.getByRole("button", { name: "次へ" }).click(); // 説明の下にあるので、押すまでに板が送られる
+    await expect(card.getByRole("heading", { level: 2 })).toHaveText(CHAPTERS[1]);
+    await expect(card.getByRole("heading", { level: 2 })).toBeInViewport();
+  });
+}
+
 test("見比べる：その章の描き方だけを抜いて、戻せる", async ({ page }) => {
   await page.goto("/?fps=2#/guide");
   await waitForPort(page);
