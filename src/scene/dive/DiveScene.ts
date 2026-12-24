@@ -51,7 +51,14 @@ const MOVE_KEYS: Record<string, [keyof DiverInput, number]> = {
 const TURN_KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 /** 今描いている海と、その海の光で描く共通の物（背景の水・漂う粒・泡） */
-interface Dressed { sea: Sea; backdrop: ReturnType<typeof makeBackdrop>; snow: Snow; bubbles: Bubbles; post: Post | null }
+interface Dressed { sea: Sea; scene: THREE.Scene; backdrop: ReturnType<typeof makeBackdrop>; snow: Snow; bubbles: Bubbles; post: Post | null }
+
+/** 海と、それに付けた物を捨てる */
+function discard({ sea, backdrop, snow, bubbles, post }: Dressed) {
+  backdrop.geometry.dispose();
+  backdrop.material.dispose();
+  [sea, snow, bubbles, post].forEach((item) => item?.dispose());
+}
 
 export class DiveScene {
   /** 計器の値が変わったとき（1秒に10回まで） */
@@ -63,7 +70,6 @@ export class DiveScene {
   private gl: THREE.WebGLRenderer;
   private drawer: Drawer;
   private caustics: Caustics;
-  private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.08, 150);
   private now: Dressed | null = null;
   private resizeObserver: ResizeObserver;
@@ -121,17 +127,35 @@ export class DiveScene {
   /** 1秒に描く回数を抑える（e2eで3Dを見ないテスト用）。泳ぐ人の動きは抑えない */
   setMaxFps(fps: number) { this.minInterval = fps > 0 ? 1000 / fps : 0; }
 
-  /** 海を入れ替える。前の海は捨てる。続けて goTo で潜り始める */
-  setSea(sea: Sea) {
-    this.undress();
-    const { optics } = sea, detail = DETAIL[this.tier];
+  /**
+   * 海を入れ替えて、startから潜り始める。前の海は捨てる。シェーダーの用意を、画面を止めずに待ってから入れ替え、
+   * 始めの1コマを描き終えてから返す。signalで途中でやめると、渡された海を捨てる
+   */
+  async setSea(sea: Sea, start: DiverState, signal: AbortSignal) {
+    const { optics } = sea, detail = DETAIL[this.tier], scene = new THREE.Scene();
     optics.uniforms.uCausticMap.value = this.caustics.texture;
     const backdrop = makeBackdrop(optics), snow = new Snow(optics), bubbles = new Bubbles(optics);
-    this.scene.add(backdrop, sea.objects, snow.points, bubbles.points);
+    scene.add(backdrop, sea.objects, snow.points, bubbles.points);
     const post = detail.samples ? createPost(this.gl, this.drawer, detail, sea.glow) : null;
     post?.setGrade(0.4);
-    this.now = { sea, backdrop, snow, bubbles, post };
+    const next: Dressed = { sea, scene, backdrop, snow, bubbles, post };
+    await this.compile(next);
+    if (signal.aborted) { discard(next); return; }
+    if (this.now) discard(this.now);
+    this.now = next;
     this.resize();
+    this.goTo(start);
+    this.render(next);
+  }
+
+  /** シェーダーを先に用意する。仕上げのある段では、画面ではなく画像へ描くときの形で用意する */
+  private async compile({ scene, post }: Dressed) {
+    const target = post && new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    this.gl.setRenderTarget(target);
+    const ready = this.gl.compileAsync(scene, this.camera);
+    this.gl.setRenderTarget(null);
+    await ready;
+    target?.dispose();
   }
 
   /** startから潜り直す。時間と最大水深も数え直す */
@@ -276,7 +300,7 @@ export class DiveScene {
     bubbles.update(dt, t, this.mouth.set(d.x + f.x * 0.2, d.y - 0.2, d.z + f.z * 0.2), { x: Math.cos(d.yaw), z: Math.sin(d.yaw) });
   }
 
-  private render({ sea, post }: Dressed) {
+  private render({ sea, scene, post }: Dressed) {
     const d = this.diver, t = sea.optics.uniforms.uTime.value;
     // 浮いている体は、呼吸に合わせてわずかに上下し、左右に揺れる
     const sway = this.reduceMotion ? 0 : 1;
@@ -284,8 +308,8 @@ export class DiveScene {
     this.camera.rotation.set(d.pitch + 0.006 * Math.sin(t * 0.9) * sway, -d.yaw, 0.01 * Math.sin(t * 0.63) * sway, "YXZ");
     this.caustics.update(this.gl, t);
     sea.prepare?.(this.gl, d);
-    if (post) post.render(this.scene, this.camera);
-    else this.gl.render(this.scene, this.camera);
+    if (post) post.render(scene, this.camera);
+    else this.gl.render(scene, this.camera);
   }
 
   private hud(sea: Sea): DiveHud {
@@ -300,17 +324,6 @@ export class DiveScene {
     };
   }
 
-  /** 今の海と、それに付けた物を捨てる */
-  private undress() {
-    if (!this.now) return;
-    const { sea, backdrop, snow, bubbles, post } = this.now;
-    this.scene.remove(backdrop, sea.objects, snow.points, bubbles.points);
-    backdrop.geometry.dispose();
-    backdrop.material.dispose();
-    [sea, snow, bubbles, post].forEach((item) => item?.dispose());
-    this.now = null;
-  }
-
   dispose() {
     cancelAnimationFrame(this.raf);
     this.resizeObserver.disconnect();
@@ -321,7 +334,7 @@ export class DiveScene {
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerUp);
     this.canvas.removeEventListener("pointercancel", this.onPointerUp);
-    this.undress();
+    if (this.now) discard(this.now);
     this.timer.dispose();
     this.caustics.dispose();
     this.drawer.dispose();

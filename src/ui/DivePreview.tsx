@@ -21,11 +21,8 @@ export function DivePreview({ id }: { id: string }) {
       setFailed(true);
       return;
     }
-    openSea("harbor", scene.tier, () => {}, stop.signal).then((sea) => {
-      if (stop.signal.aborted) { sea.dispose(); return; }
-      scene.setSea(sea);
-      scene.goTo(startAt(PREVIEW_SITE));
-    }, () => { if (!stop.signal.aborted) setFailed(true); });
+    openSea("harbor", scene.tier, () => {}, stop.signal).then((sea) => scene.setSea(sea, startAt(PREVIEW_SITE), stop.signal))
+      .catch(() => { if (!stop.signal.aborted) setFailed(true); });
     return () => { stop.abort(); scene.dispose(); };
   }, []);
   return (

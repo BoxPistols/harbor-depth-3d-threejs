@@ -3,9 +3,10 @@ import * as THREE from "three";
 import { dive as COLOR } from "../../../design/tokens";
 import { threeColor } from "../../../design/three";
 import type { Tier } from "../../engine/types";
-import { REEF_ROCK, TRIPLANAR, WHITE_SAND, mazeDetail, polypDetail, rockDetail } from "../details";
-import { OUTPUT, colorUniform as c, diveMaterial, makeDiveUniforms, refractDown, type Optics } from "../optics";
+import { REEF_ROCK, TRIPLANAR, WHITE_SAND } from "../details";
 import { forwardOf } from "../diver";
+import { OUTPUT, colorUniform as c, diveMaterial, makeDiveUniforms, refractDown, type Optics } from "../optics";
+import { makeParts } from "../parts";
 import { Corals, type CoralRange } from "../reef/corals";
 import type { Sea } from "../sea";
 import { Fish, hovering, roaming } from "../school";
@@ -90,11 +91,12 @@ void main() {
 export async function openCave(tier: Tier, onProgress: (v: number) => void, signal: AbortSignal): Promise<Sea> {
   const detail = DETAILS[tier], refr = refractDown(SUN);
   const worker = new Worker(new URL("./bake.worker.ts", import.meta.url), { type: "module" });
-  const baked = await runWorker<BakeAsk, Baked>(worker, { mesh: detail.mesh, light: detail.light, rays: detail.rays, density: detail.growth, sun: { x: refr.x, y: refr.y, z: refr.z } }, onProgress, signal);
+  const ask: BakeAsk = { mesh: detail.mesh, light: detail.light, rays: detail.rays, density: detail.growth, sun: { x: refr.x, y: refr.y, z: refr.z } };
+  const [baked, { forms, skins }] = await Promise.all([runWorker<BakeAsk, Baked>(worker, ask, onProgress, signal), makeParts(signal)]);
 
   const field = volume(lifted(baked.light), baked.lightSize, THREE.RGBAFormat), rockField = volume(baked.rock, baked.rockSize, THREE.RedFormat);
   // 水が光を散らすので、日なたの縁は数十cmかけてぼける。粗い画像（1画素およそ16cm）を補間して使うと、その幅になる
-  const sun = new SunMap(512, 42, refr), rockMap = rockDetail();
+  const sun = new SunMap(512, 42, refr);
   const span = (size: readonly number[], step: number) => new THREE.Vector3(size[0] * step, size[1] * step, size[2] * step);
   // 画像の画素の中心が、計算した点の位置に来るようにずらす
   const corner = (step: number) => new THREE.Vector3(BOX.x0 - step / 2, BOX.y0 - step / 2, BOX.z0 - step / 2);
@@ -114,12 +116,11 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
   geo.setAttribute("aBroad", new THREE.BufferAttribute(baked.broad, 3));
   geo.setAttribute("aSurface", new THREE.BufferAttribute(baked.surface, 2));
   geo.setIndex(new THREE.BufferAttribute(baked.index, 1));
-  const skins = { polyp: polypDetail(), maze: mazeDetail() };
   const rock = new THREE.Mesh(geo, diveMaterial(optics, {
     vertexShader: ROCK_VERTEX, fragmentShader: ROCK_FRAGMENT,
-    uniforms: { uRockMap: { value: rockMap }, uPolypMap: { value: skins.polyp }, uRock: c(COLOR.rockCave), uSand: c(COLOR.sandWhite), uSandShade: c(COLOR.sand), uAlgaeCoralline: c(COLOR.algaeCoralline), uAlgaeBrown: c(COLOR.algaeBrown) },
+    uniforms: { uRockMap: { value: skins.rock }, uPolypMap: { value: skins.polyp }, uRock: c(COLOR.rockCave), uSand: c(COLOR.sandWhite), uSandShade: c(COLOR.sand), uAlgaeCoralline: c(COLOR.algaeCoralline), uAlgaeBrown: c(COLOR.algaeBrown) },
   }));
-  const growth = new Corals(optics, baked.colonies, detail.range, skins);
+  const growth = new Corals(optics, baked.colonies, detail.range, forms, skins);
   const inward = { facing: Math.PI, wander: 0.3, shy: 2.6, free: (p: Vec3) => p.y < -0.6 && caveDistance(p.x, p.y, p.z) > 0.4 }, many = (n: number) => Math.round(n * detail.fish);
   const fish = [
     // 口の内側の暗がりに留まる群れ。外の光を背にして、影の形で見える
@@ -158,7 +159,7 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
     dispose() {
       geo.dispose();
       rock.material.dispose();
-      [field, rockField, rockMap, sun, growth, skins.polyp, skins.maze, ...fish].forEach((item) => item.dispose());
+      [field, rockField, sun, growth, ...Object.values(skins), ...fish].forEach((item) => item.dispose());
     },
   };
 }

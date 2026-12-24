@@ -8,6 +8,7 @@ import { SWIM_SPEED, stepDiver, type DiverState } from "./diver";
 import { nearestOnDrift, pointOnDrift, stepDrift } from "./drift";
 import { makeHover, stepHover } from "./hover";
 import { randoms } from "./noise";
+import { alongDrift, reefHaunts } from "./reef/haunts";
 import { HABIT, plantReef, withCanopy } from "./reef/plant";
 import { DRIFT as REEF_DRIFT, MANTA_PATH, SPAN, TURTLE_PATH, heightAt, reefGround, reefRoom, sampleBed } from "./reef/shape";
 import { BONUS, startAt } from "./sites";
@@ -111,6 +112,12 @@ describe("南国の海", () => {
       expect(s.y).toBeLessThanOrEqual(SURFACE_CAP);
       expect(Math.max(Math.abs(s.x), Math.abs(s.z))).toBeLessThan(SPAN - 28);
     });
+  });
+  it("流れに乗る道のどこを泳いでいても、近くに小魚の群れがいる", () => {
+    const { chromis, anthias } = reefHaunts(colonies), small = [...chromis, ...anthias];
+    for (const p of alongDrift(3)) expect(Math.min(...small.map((s) => Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z))), `${p.x.toFixed(0)}, ${p.z.toFixed(0)}`).toBeLessThan(11);
+    // 群れの真ん中は、サンゴの上の水の中
+    expect(small.filter((s) => s.y > -1.2 || s.y < reef.floorAt(s.x, s.z) + 0.3)).toEqual([]);
   });
   it("サンゴは岩の所に育ち、いろいろな種類と大きさが混ざる", () => {
     const buried = colonies.filter((c) => heightAt(bed, c.x, c.z, bed.sand) > 0.7);

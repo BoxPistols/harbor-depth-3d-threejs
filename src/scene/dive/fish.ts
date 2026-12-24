@@ -38,6 +38,9 @@ const MIN_WATER = 2.6;
 export const LOST_RADIUS = 46;
 /** 移すときの、泳ぐ人からの距離（m）。水の中の見通しより遠い */
 const RESPAWN_RADIUS = 28;
+/** 群れが泳ぐ人からこれより離れたら、ゆっくり向きを変えて戻ってくる（m）と、その速さ（ラジアン/秒） */
+const STRAY = 11;
+const COME_BACK = 0.35;
 /** 進む先がふさがっているかを調べ直す間隔（コマ） */
 const AHEAD_EVERY = 6;
 
@@ -95,9 +98,14 @@ export function schoolCenter(s: School): Vec3 {
 }
 
 /** 目指す点を進める。浅い所や陸に向かうときは、水のある向きへ曲がる */
-function stepTarget(s: School, dt: number, g: Ground) {
+function stepTarget(s: School, dt: number, diver: Vec3, g: Ground) {
   // 向きは、ゆっくりふらつく
   s.heading += (rand(s) - 0.5) * 1.2 * dt;
+  const dx = diver.x - s.target.x, dz = diver.z - s.target.z;
+  if (Math.hypot(dx, dz) > STRAY) {
+    const off = Math.atan2(dx, -dz) - s.heading, short = Math.atan2(Math.sin(off), Math.cos(off));
+    s.heading += Math.sign(short) * Math.min(Math.abs(short), COME_BACK * dt);
+  }
   const ahead = 9;
   for (let k = 0; k < 8; k++) {
     // 先がふさがっていたら、左右に少しずつ大きく向きを変えて、水のある向きを探す
@@ -123,7 +131,7 @@ export function stepSchool(s: School, dt: number, diver: Vec3, g: Ground) {
   if (dt <= 0) return;
   const c = schoolCenter(s);
   if (Math.hypot(c.x - diver.x, c.z - diver.z) > LOST_RADIUS) moveSchoolNear(s, diver, g);
-  stepTarget(s, dt, g);
+  stepTarget(s, dt, diver, g);
   s.frame++;
 
   const { n, pos, vel } = s;

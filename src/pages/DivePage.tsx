@@ -52,17 +52,16 @@ export function DivePage() {
   useEffect(() => {
     const now = stage.current;
     if (!now) return;
-    const start = () => { now.scene.goTo(startAt(site)); setProgress(null); };
     setDrifting(false);
     setFailed("");
-    if (now.sea === site.sea) { start(); return; }
+    if (now.sea === site.sea) { now.scene.goTo(startAt(site)); setProgress(null); return; }
     const stop = new AbortController();
     setProgress(0);
-    openSea(site.sea, now.scene.tier, setProgress, stop.signal).then((sea) => {
-      if (stop.signal.aborted) { sea.dispose(); return; }
-      now.scene.setSea(sea);
+    openSea(site.sea, now.scene.tier, setProgress, stop.signal).then(async (sea) => {
+      await now.scene.setSea(sea, startAt(site), stop.signal);
+      if (stop.signal.aborted) return;
       now.sea = site.sea;
-      start();
+      setProgress(null);
     }).catch((e: unknown) => {
       if (stop.signal.aborted) return;
       console.warn("海を用意できません", e);

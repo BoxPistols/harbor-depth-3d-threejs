@@ -14,6 +14,8 @@ interface Shoal {
   pos: Float32Array;
   dir: Float32Array;
   phase: Float32Array;
+  /** 見える距離にいるか。遠い群れは、動かさず、描かない */
+  near(diver: Vec3): boolean;
   step(dt: number, diver: Vec3): void;
   /** 泳ぐ人を置き直したとき */
   reset?(diver: Vec3): void;
@@ -22,13 +24,16 @@ interface Shoal {
 /** 回遊する群れ。泳ぐ人から離れすぎると、近くを横切るように移る。nearは、潜り始めに置く距離（m） */
 export function roaming(ground: Ground, n: number, seed: number, near: number): Shoal {
   const s = makeSchool(n, seed, { x: 0, y: 0, z: 0 }, ground);
-  return { n, pos: s.pos, dir: s.vel, phase: s.phase, step: (dt, diver) => stepSchool(s, dt, diver, ground), reset: (diver) => moveSchoolNear(s, diver, ground, near) };
+  return { n, pos: s.pos, dir: s.vel, phase: s.phase, near: () => true, step: (dt, diver) => stepSchool(s, dt, diver, ground), reset: (diver) => moveSchoolNear(s, diver, ground, near) };
 }
+
+/** その場に留まる群れを見せる距離（m）。水の中で、小さい魚が見分けられなくなる遠さ */
+const SIGHT = 32;
 
 /** その場に留まる群れ */
 export function hovering(n: number, seed: number, haunts: readonly Haunt[], style: HoverStyle): Shoal {
   const h = makeHover(n, seed, haunts, style);
-  return { n, pos: h.pos, dir: h.dir, phase: h.phase, step: (dt, diver) => stepHover(h, dt, diver) };
+  return { n, pos: h.pos, dir: h.dir, phase: h.phase, near: (diver) => haunts.some((p) => Math.hypot(p.x - diver.x, p.y - diver.y, p.z - diver.z) < SIGHT), step: (dt, diver) => stepHover(h, dt, diver) };
 }
 
 const VERTEX = /* glsl */ `
@@ -90,7 +95,7 @@ export class Fish {
     // 体の大きさは、群れごとに少し違い、1匹ずつでもばらつく
     this.sizes = Float32Array.from(shoals.flatMap((s, i) => Array.from({ length: s.n }, (_, k) => species.length * (0.86 + 0.16 * (i % 3)) * (0.86 + 0.28 * ((k * 0.618034) % 1)))));
     // 小さい魚は、mediumでも粗い形で足りる
-    const geo = fishGeometry(species, o.tier === "low" || (o.tier === "medium" && species.length < 0.12));
+    const geo = fishGeometry(species, o.tier === "low" || (o.tier === "medium" && species.length < 0.15));
     this.phase = new THREE.InstancedBufferAttribute(new Float32Array(total), 1);
     this.phase.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("aPhase", this.phase);
@@ -102,21 +107,22 @@ export class Fish {
   /** 泳ぐ人を置き直したときに、回遊する群れを見える距離へ移す */
   reset(diver: Vec3) {
     for (const s of this.shoals) s.reset?.(diver);
-    this.write();
+    this.write(diver);
   }
 
   update(dt: number, diver: Vec3) {
-    for (const s of this.shoals) s.step(dt, diver);
-    this.write();
+    for (const s of this.shoals) if (s.near(diver)) s.step(dt, diver);
+    this.write(diver);
   }
 
   /** 位置と向きから、1匹ずつの置き方（行列）を書く。体の前（+x）を進む向きに合わせ、背（+y）は上に保つ */
-  private write() {
+  private write(diver: Vec3) {
     const m = this.mesh.instanceMatrix.array, ph = this.phase.array;
-    let at = 0;
+    let at = 0, first = 0;
     for (const s of this.shoals) {
-      for (let i = 0; i < s.n; i++, at++) {
-        const i3 = i * 3, o = at * 16, size = this.sizes[at];
+      const seen = s.near(diver);
+      for (let i = 0; seen && i < s.n; i++, at++) {
+        const i3 = i * 3, o = at * 16, size = this.sizes[first + i];
         let fx = s.dir[i3], fy = s.dir[i3 + 1], fz = s.dir[i3 + 2];
         const fl = Math.hypot(fx, fy, fz) || 1;
         fx /= fl; fy /= fl; fz /= fl;
@@ -131,7 +137,9 @@ export class Fish {
         m[o + 12] = s.pos[i3]; m[o + 13] = s.pos[i3 + 1]; m[o + 14] = s.pos[i3 + 2]; m[o + 15] = 1;
         ph[at] = s.phase[i];
       }
+      first += s.n;
     }
+    this.mesh.count = at;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.phase.needsUpdate = true;
   }

@@ -57,8 +57,8 @@ export function plantReef(ground: HeightGrid, density: number): Colony[] {
     for (let gz = -edge; gz < edge; gz += gap) for (let gx = -edge; gx < edge; gx += gap) for (let left = tries(gx, gz); left > 0; left--) {
       const x = gx + next() * gap, z = gz + next() * gap, roll = next(), kindRoll = next(), sizeRoll = next(), pick = next(), yaw = next() * Math.PI * 2;
       if (heightAt(ground, x, z, ground.sand) > 0.35 + 0.3 * roll) continue;
-      // 小さい群体は、水路から離れるほど減らす。遠くからしか見えない外側には置かない
-      if (round > 1 && roll > density * smooth(34, 10, toChannel(x, z))) continue;
+      // 小さい群体は、水路から離れるほど減らす。遠くからしか見えない外側には置かない。込み合う所と、岩の見える所ができるよう、むらを付ける
+      if (round > 1 && roll > density * smooth(34, 10, toChannel(x, z)) * mix(0.25, 1.25, smooth(-0.35, 0.25, noise3(x * 0.45, 17.3, z * 0.45)))) continue;
       const y = heightAt(ground, x, z), e = 0.6, dx = (heightAt(ground, x + e, z) - heightAt(ground, x - e, z)) / (2 * e), dz = (heightAt(ground, x, z + e) - heightAt(ground, x, z - e)) / (2 * e);
       if (y < -34) continue;
       const len = Math.hypot(dx, 1, dz), steep = smooth(0.93, 0.6, 1 / len), list = suits(x, y, z, steep);
