@@ -51,12 +51,23 @@ test("展示会モード（水中の質感・航跡の再生・自動の回転�
 
 test("潜る画面（水中の光・構造物・魚の群れのシェーダー）でもThree.jsの警告が出ない", async ({ page }) => {
   const warnings = collectThreeWarnings(page);
-  // 描画の設定を軽くしない（?fps=を付けない）で開き、ふだんのシェーダーが組み立てられることを確かめる。
+  // いちばん細かい描き方（?q=high）で開き、ふだんのシェーダーが組み立てられることを確かめる。
   // ソフトウェア描画では重いので、画面を小さくする
   await page.setViewportSize({ width: 480, height: 320 });
-  await page.goto("/#/dive");
+  await page.goto("/?q=high#/dive");
   await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /沖の防波堤のすそ/ }).click();
   await expect(page.locator(".dive-gauges")).toBeVisible();
   await page.waitForTimeout(1500);
   expect(warnings).toEqual([]);
 });
+
+for (const [sea, name] of [["blue-cave", "青の洞窟"], ["tropical", "南国の海"]]) {
+  test(`潜る画面の架空の海（${name}）でもThree.jsの警告が出ない`, async ({ page }) => {
+    const warnings = collectThreeWarnings(page);
+    await page.setViewportSize({ width: 480, height: 320 });
+    await page.goto(`/?q=high#/dive?sea=${sea}`);
+    await expect(page.locator(".dive-gauges")).toContainText(`${name}（架空の海）`, { timeout: 60_000 });
+    await page.waitForTimeout(1500);
+    expect(warnings).toEqual([]);
+  });
+}

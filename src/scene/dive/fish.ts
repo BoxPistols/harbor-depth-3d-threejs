@@ -1,9 +1,7 @@
 // 回遊魚の群れの動き。1匹ずつが、近くの仲間に対する3つの決まり（離れすぎない・向きをそろえる・ぶつからない）で泳ぐと、
 // 全体が1つの群れとしてまとまって動く。泳ぐ人が近づくと逃げ、海底・構造物・海面には入らない。
 // Three.jsに依存しない純粋な計算なので、テストで確かめられる
-import { within } from "./world";
-
-export interface Vec3 { x: number; y: number; z: number }
+import type { Ground, Vec3 } from "./terrain";
 
 export interface School {
   n: number;
@@ -49,8 +47,7 @@ function rand(s: School): number {
 }
 
 /** その地点に、群れが泳げる深さの水があるか */
-const hasWater = (x: number, z: number, floorAt: (x: number, z: number) => number) =>
-  within(x, z, 20) && floorAt(x, z) < -MIN_WATER;
+const hasWater = (x: number, z: number, g: Ground) => g.inside(x, z, 20) && g.floorAt(x, z) < -MIN_WATER;
 
 /** 群れが泳ぐ高さ（m）。底からheightだけ上。浅い所では、底と海面の間に収める */
 function levelY(floor: number, height: number): number {
@@ -59,21 +56,21 @@ function levelY(floor: number, height: number): number {
 }
 
 /** 群れを作る。centerのまわりに散らして置く */
-export function makeSchool(n: number, seed: number, center: Vec3, floorAt: (x: number, z: number) => number): School {
+export function makeSchool(n: number, seed: number, center: Vec3, g: Ground): School {
   const s: School = {
     n, pos: new Float32Array(n * 3), vel: new Float32Array(n * 3), phase: new Float32Array(n),
     target: { ...center }, heading: 0, height: 3, blocked: new Uint8Array(n), frame: 0, seed: seed | 0 || 1,
   };
-  placeSchool(s, center, rand(s) * Math.PI * 2, floorAt);
+  placeSchool(s, center, rand(s) * Math.PI * 2, g);
   return s;
 }
 
 /** 群れをcenterのまわりへ置き直し、headingの向きへ泳がせる */
-export function placeSchool(s: School, center: Vec3, heading: number, floorAt: (x: number, z: number) => number) {
+export function placeSchool(s: School, center: Vec3, heading: number, g: Ground) {
   s.heading = heading;
   // 泳ぐ人は底の近くにいることが多いので、群れも底から数mの高さを泳がせる
   s.height = 1.6 + 4 * rand(s);
-  const floor = floorAt(center.x, center.z);
+  const floor = g.floorAt(center.x, center.z);
   s.target = { x: center.x, y: levelY(floor, s.height), z: center.z };
   const vx = Math.sin(heading), vz = -Math.cos(heading);
   // 群れは、進む向きに長い形にまとまる
@@ -98,7 +95,7 @@ export function schoolCenter(s: School): Vec3 {
 }
 
 /** 目指す点を進める。浅い所や陸に向かうときは、水のある向きへ曲がる */
-function stepTarget(s: School, dt: number, floorAt: (x: number, z: number) => number) {
+function stepTarget(s: School, dt: number, g: Ground) {
   // 向きは、ゆっくりふらつく
   s.heading += (rand(s) - 0.5) * 1.2 * dt;
   const ahead = 9;
@@ -106,27 +103,27 @@ function stepTarget(s: School, dt: number, floorAt: (x: number, z: number) => nu
     // 先がふさがっていたら、左右に少しずつ大きく向きを変えて、水のある向きを探す
     const turn = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.7;
     const h = s.heading + turn;
-    if (hasWater(s.target.x + Math.sin(h) * ahead, s.target.z - Math.cos(h) * ahead, floorAt)) {
+    if (hasWater(s.target.x + Math.sin(h) * ahead, s.target.z - Math.cos(h) * ahead, g)) {
       s.heading += turn * Math.min(1, dt * 2.5);
       break;
     }
   }
   const speed = (CRUISE_MIN + CRUISE_MAX) / 2;
   const nx = s.target.x + Math.sin(s.heading) * speed * dt, nz = s.target.z - Math.cos(s.heading) * speed * dt;
-  if (hasWater(nx, nz, floorAt)) { s.target.x = nx; s.target.z = nz; }
-  s.target.y += (levelY(floorAt(s.target.x, s.target.z), s.height) - s.target.y) * Math.min(1, dt * 0.8);
+  if (hasWater(nx, nz, g)) { s.target.x = nx; s.target.z = nz; }
+  s.target.y += (levelY(g.floorAt(s.target.x, s.target.z), s.height) - s.target.y) * Math.min(1, dt * 0.8);
 }
 
 /**
- * dt秒だけ進める。diverは泳ぐ人の位置、floorAtはその地点の底の高さ（m）。
+ * dt秒だけ進める。diverは泳ぐ人の位置、gは海の形。
  * 群れが泳ぐ人から離れすぎたら、見えない距離の所へ移して、泳ぐ人の近くを横切らせる
  */
-export function stepSchool(s: School, dt: number, diver: Vec3, floorAt: (x: number, z: number) => number) {
+export function stepSchool(s: School, dt: number, diver: Vec3, g: Ground) {
   dt = Math.min(dt, 0.05);
   if (dt <= 0) return;
   const c = schoolCenter(s);
-  if (Math.hypot(c.x - diver.x, c.z - diver.z) > LOST_RADIUS) moveSchoolNear(s, diver, floorAt);
-  stepTarget(s, dt, floorAt);
+  if (Math.hypot(c.x - diver.x, c.z - diver.z) > LOST_RADIUS) moveSchoolNear(s, diver, g);
+  stepTarget(s, dt, g);
   s.frame++;
 
   const { n, pos, vel } = s;
@@ -170,7 +167,7 @@ export function stepSchool(s: School, dt: number, diver: Vec3, floorAt: (x: numb
     if (fear > 0) { fx += (ex / ed) * fear * 32; fy += (ey / ed) * fear * 12; fz += (ez / ed) * fear * 32; }
 
     // 進む先がふさがっているかは、数コマに1回だけ調べる。ふさがっていたら、止まって引き返す
-    if ((i + s.frame) % AHEAD_EVERY === 0) s.blocked[i] = floorAt(px + vx * 1.3, pz + vz * 1.3) > Math.min(py - 0.3, -MIN_WATER) ? 1 : 0;
+    if ((i + s.frame) % AHEAD_EVERY === 0) s.blocked[i] = g.floorAt(px + vx * 1.3, pz + vz * 1.3) > Math.min(py - 0.3, -MIN_WATER) ? 1 : 0;
     if (s.blocked[i]) {
       const h = Math.hypot(vx, vz) || 1e-3;
       fx -= (vx / h) * 7; fz -= (vz / h) * 7;
@@ -188,11 +185,11 @@ export function stepSchool(s: School, dt: number, diver: Vec3, floorAt: (x: numb
 
     // 進んだ先に水が無ければ（陸や構造物の中）、横へは進まず、向きを返す
     let nx = px + vx * dt, nz = pz + vz * dt;
-    let low = floorAt(nx, nz) + FISH_CLEARANCE;
+    let low = g.floorAt(nx, nz) + FISH_CLEARANCE;
     const high = -FISH_CLEARANCE;
     if (low > high) {
       nx = px; nz = pz; vx = -vx; vz = -vz;
-      low = Math.min(floorAt(px, pz) + FISH_CLEARANCE, high);
+      low = Math.min(g.floorAt(px, pz) + FISH_CLEARANCE, high);
     }
     // 底と海面の近くでは、離れる向きへ押し戻す（次のコマの速さに効く）
     const ny = py + vy * dt;
@@ -210,13 +207,13 @@ export function stepSchool(s: School, dt: number, diver: Vec3, floorAt: (x: numb
  * 群れを、泳ぐ人からradius離れた、水のある所へ移す。泳ぐ人の近くを横切る向きに泳がせる。
  * 既定の距離は水の中の見通しより遠いので、移る所は見えない
  */
-export function moveSchoolNear(s: School, diver: Vec3, floorAt: (x: number, z: number) => number, radius = RESPAWN_RADIUS) {
+export function moveSchoolNear(s: School, diver: Vec3, g: Ground, radius = RESPAWN_RADIUS) {
   for (let k = 0; k < 16; k++) {
     const a = rand(s) * Math.PI * 2;
     const x = diver.x + Math.sin(a) * radius, z = diver.z - Math.cos(a) * radius;
-    if (!hasWater(x, z, floorAt)) continue;
+    if (!hasWater(x, z, g)) continue;
     // 泳ぐ人の方へ、少し横へずらして向かう
-    placeSchool(s, { x, y: 0, z }, a + Math.PI + (rand(s) - 0.5) * 0.7, floorAt);
+    placeSchool(s, { x, y: 0, z }, a + Math.PI + (rand(s) - 0.5) * 0.7, g);
     return;
   }
 }

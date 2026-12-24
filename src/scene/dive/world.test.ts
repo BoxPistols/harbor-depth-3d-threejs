@@ -2,15 +2,18 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadFukude } from "../../site/fixtures";
 import { ZONES } from "../../site/zones";
 import { installFukude } from "./fixtures";
-import { CLEARANCE, SURFACE_CAP, SWIM_SPEED, canEnter, forwardOf, headingOf, lookDiver, stepDiver, type DiverState } from "./diver";
-import { SITES, siteDepth, siteFromHash, siteOfZone, startAt } from "./sites";
-import { LAND_TOP, PILE_CORE_BELOW, bottomAt, floorY, groundY, murkAt, pileAt, placeAt } from "./world";
+import { SWIM_SPEED, forwardOf, headingOf, lookDiver, stepDiver, type DiverState } from "./diver";
+import { BONUS, SITES, diveHrefOf, siteFromHash, siteOfZone, startAt } from "./sites";
+import { CLEARANCE, SURFACE_CAP, canEnter, onGround, type Ground } from "./terrain";
+import { HARBOR, LAND_TOP, PILE_CORE_BELOW, bottomAt, floorY, groundY, murkAt, pileAt, placeAt } from "./world";
 
 const still = (x: number, y: number, z: number, yaw = 0, pitch = 0): DiverState => ({ x, y, z, vx: 0, vy: 0, vz: 0, yaw, pitch });
-const flat = (y: number) => () => y;
+/** 底の高さだけを決めた、広い海 */
+const sea = (floorAt: Ground["floorAt"]): Ground => ({ floorAt, inside: HARBOR.inside });
+const flat = (y: number) => sea(() => y);
 /** 入力を保ったまま秒数ぶん進める */
-function run(s: DiverState, input: { forward?: number; strafe?: number; rise?: number }, seconds: number, floorAt = floorY) {
-  for (let t = 0; t < seconds; t += 1 / 60) s = stepDiver(s, { forward: 0, strafe: 0, rise: 0, ...input }, 1 / 60, floorAt);
+function run(s: DiverState, input: { forward?: number; strafe?: number; rise?: number }, seconds: number, ground: Ground) {
+  for (let t = 0; t < seconds; t += 1 / 60) s = stepDiver(s, { forward: 0, strafe: 0, rise: 0, ...input }, 1 / 60, onGround(ground));
   return s;
 }
 
@@ -23,7 +26,7 @@ describe("潜る画面の世界", () => {
   });
   it("岸壁は泳いで上がれない高さに立つ", () => {
     expect(floorY(300, -160)).toBeGreaterThanOrEqual(LAND_TOP); // 東の岸壁の上
-    expect(canEnter(300, -160, floorY)).toBe(false);
+    expect(canEnter(300, -160, HARBOR)).toBe(false);
   });
   it("防波堤のすそにはブロックがあり、描く底はブロックの頭より下がる。離れた砂地では同じ", () => {
     expect(pileAt(194, 405)).toBeGreaterThan(0.5);
@@ -65,7 +68,7 @@ describe("泳ぐ人の動き", () => {
   });
   it("陸や防波堤には入れず、壁に沿って滑る", () => {
     // x>10が壁。斜めに当たると、xは止まりzだけ進む
-    const wall = (x: number) => (x > 10 ? 3 : -10);
+    const wall = sea((x) => (x > 10 ? 3 : -10));
     const s = run(still(8, -5, 0, Math.PI * 0.75), { forward: 1 }, 6, wall);
     expect(s.x).toBeLessThanOrEqual(10);
     expect(s.z).toBeGreaterThan(5);
@@ -81,10 +84,12 @@ describe("潜るポイント", () => {
   it("どのポイントも水の中にあり、底から離れて海面の下に収まる", () => {
     for (const site of SITES) {
       const s = startAt(site);
-      expect(canEnter(s.x, s.z, floorY), site.name).toBe(true);
+      expect(canEnter(s.x, s.z, HARBOR), site.name).toBe(true);
       expect(s.y, site.name).toBeGreaterThanOrEqual(floorY(s.x, s.z) + CLEARANCE);
       expect(s.y, site.name).toBeLessThanOrEqual(SURFACE_CAP);
-      expect(siteDepth(site), site.name).toBeGreaterThan(1.8);
+      expect(site.depth, site.name).toBeGreaterThan(1.8);
+      // 一覧に出す水深は、実測から求めた底の深さと同じ
+      expect(site.depth.toFixed(1), site.name).toBe((-floorY(site.x, site.z)).toFixed(1));
     }
   });
   it("idは重ならない", () => {
@@ -94,7 +99,7 @@ describe("潜るポイント", () => {
     for (const z of ZONES) {
       const site = siteOfZone(z.id)!;
       const s = startAt(site);
-      expect(canEnter(s.x, s.z, floorY), z.name).toBe(true);
+      expect(canEnter(s.x, s.z, HARBOR), z.name).toBe(true);
       expect(s.y, z.name).toBeGreaterThanOrEqual(floorY(s.x, s.z) + CLEARANCE);
       expect(s.y, z.name).toBeLessThanOrEqual(SURFACE_CAP);
     }
@@ -103,5 +108,13 @@ describe("潜るポイント", () => {
     expect(siteFromHash("#/dive/z-mouth")?.name).toBe("港口");
     expect(siteFromHash("#/dive")).toBeUndefined();
     expect(siteFromHash("#/dive/z-unknown")).toBeUndefined();
+  });
+  it("架空の海は、名前の付いたURLで開ける。福田漁港の海とは別の海として扱う", () => {
+    for (const site of BONUS) {
+      expect(siteFromHash(diveHrefOf(site))).toBe(site);
+      expect(site.sea).not.toBe("harbor");
+    }
+    expect(siteFromHash("#/dive?sea=unknown")).toBeUndefined();
+    expect(diveHrefOf(SITES[0])).toBe("#/dive");
   });
 });

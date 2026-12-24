@@ -1,0 +1,79 @@
+// 青の洞窟の光の届き方。前もって計算した、点ごとの明るさと光の来る向き（light.ts）を3次元の画像で引く。
+// 視線に沿って水が散らす光を足し合わせるので、口の外の明るい水がにじみ、奥の岩が影の形になって浮かぶ
+import type { Lighting } from "../optics";
+import { SUNMAP_GLSL } from "../sunmap";
+
+export const CAVE_LIGHT: Lighting = {
+  point: /* glsl */ `
+${SUNMAP_GLSL}
+uniform sampler3D uField, uRockField;
+uniform vec3 uFieldMin, uFieldSpan, uRockMin, uRockSpan, uMouth;
+// 点pの明るさ：光の来る向き（x・y・z）と、全方向の平均
+vec4 fieldAt(vec3 p) { return texture(uField, (p - uFieldMin) / uFieldSpan); }
+// 海面から点pまで、光が水の中を通ってきた道のおよその長さ（m）。奥ほど長く、青くなる
+float lightPath(vec3 p) { return mix(max(-p.y, 0.0), 5.0 + distance(p, uMouth) * 1.15, smoothstep(0.0, 5.0, uMouth.z + 1.5 - p.z)); }
+vec3 ambientLight(vec3 p, vec3 n) {
+  vec4 f = fieldAt(p + n * 0.6);
+  // 光の来る向きがそろっているほど、そちらを向いた面だけが明るくなる
+  float m = max(f.w, 1e-4), r = min(length(f.xyz) / m, 0.98), q = 0.5 + 0.5 * dot(f.xyz, n) / (r * m + 1e-5);
+  float a = (1.0 - r) / (1.0 + r);
+  return uSkyZenith * 1.25 * m * (a + (1.0 - a) * (2.0 + 2.0 * r) * pow(max(q, 0.0), 1.0 + 2.0 * r)) * exp(-uKd * lightPath(p));
+}`,
+  ray: /* glsl */ `
+float sunSoft(vec3 p, vec3 n) { return sunSoft(p, n, 0.004); }
+// 点pの水が、目の方へ散らす光。水の粒は光を前へ散らすので、光の来る方を見るほど明るい
+vec3 glowAt(vec3 p, vec3 v) {
+  vec4 f = fieldAt(p);
+  // 面の明るさほどには持ち上げない（LIFTを半ば戻す）。奥の水まで光ると、岩の影が霞んでしまう
+  f *= pow(max(f.w, 1e-4), 0.45);
+  vec3 light = max(f.w + 1.9 * dot(f.xyz, v), 0.15 * f.w) * exp(-uKd * lightPath(p));
+  float toward = max(dot(v, -uSunRefr), 0.0);
+  return light + sunOpen(p) * beamAt(surfaceOf(p)) * (0.16 + 0.9 * toward * toward) * exp(-uKd * max(-p.y, 0.0) * 1.2);
+}
+vec3 waterLight(vec3 v, float s) {
+  float reach = min(s, 60.0), last = 0.0;
+  vec3 sum = vec3(0.0);
+  // 近くを細かく、遠くを粗く
+  for (int i = 0; i < RAY_STEPS; i++) {
+    float u = (float(i) + 1.0) / float(RAY_STEPS), next = reach * u * sqrt(u), t = mix(last, next, RAY_JITTER);
+    sum += glowAt(cameraPosition + v * t, v) * exp(-uC * t) * (next - last);
+    last = next;
+  }
+  sum *= uWater * SCATTER * uC;
+  return s > reach ? sum + inscatter(max(-cameraPosition.y - v.y * reach, 0.0), v, s - reach) * exp(-uC * reach) : sum;
+}
+// 岩に当たるまで進む。当たらなければ-1
+float toRock(vec3 p, vec3 v, float far) {
+  float t = 0.3;
+  for (int i = 0; i < ROCK_STEPS; i++) {
+    float d = texture(uRockField, (p + v * t - uRockMin) / uRockSpan).r;
+    if (d < 0.08) return t;
+    t += max(d * 0.9, 0.15);
+    if (t > far) break;
+  }
+  return -1.0;
+}
+vec3 mirrorLight(vec3 p, vec3 r) {
+  float t = toRock(p, r, 45.0), s = t < 0.0 ? 45.0 : t;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 5; i++) {
+    float u = (float(i) + 0.5) * 0.2, at = s * u * u;
+    sum += glowAt(p + r * at, r) * exp(-uC * at) * 0.4 * u * s;
+  }
+  sum *= uWater * SCATTER * uC;
+  vec3 end = p + r * s;
+  return sum + (t < 0.0 ? inscatter(max(-end.y, 0.0), r, 60.0) : vec3(0.1) * ambientLight(end, -r)) * exp(-uC * s);
+}
+vec3 aboveLight(vec3 p, vec3 r) {
+  // 外の海なら空が見える。洞窟の中では、水から漏れた青い光が、ゆれながら天井を照らす
+  float t = p.z > uMouth.z ? toRock(p, r, 9.0) : max(toRock(p, r, 12.0), 0.5);
+  if (t < 0.0) {
+    float toSun = max(dot(r, uSunDir), 0.0);
+    return mix(uSkyHorizon, uSkyZenith, pow(max(r.y, 0.0), 0.6)) * 1.15 + uSunColor * (pow(toSun, 900.0) * 30.0 + pow(toSun, 40.0) * 1.1);
+  }
+  vec3 q = p + r * t;
+  float web = textureLod(uCausticMap, q.xz / 5.0 + uTime * 0.01, 2.2).g * 6.0;
+  vec3 below = vec3(q.x, -0.8, q.z);
+  return vec3(0.34, 0.33, 0.3) * uSkyZenith * fieldAt(below).w * (0.35 + 0.65 * web) * exp(-uKd * lightPath(below)) / (1.0 + 0.12 * t * t);
+}`,
+};

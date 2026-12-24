@@ -2,7 +2,7 @@
 // 数が多いので、同じ形を何個も置く描き方（インスタンス）にし、泳ぐ人のまわりだけを置く
 import * as THREE from "three";
 import { dive as COLOR } from "../../design/tokens";
-import { CONCRETE, OUTPUT, colorUniform as c, diveMaterial, type DiveUniforms } from "./optics";
+import { CONCRETE, OUTPUT, colorUniform as c, diveMaterial, type Optics } from "./optics";
 import { PILE_CORE_BELOW, floorY, pileAt } from "./world";
 
 /** いくつかの形を1つにまとめる（頂点を共有しない形にして、位置と法線をつなぐ） */
@@ -50,7 +50,7 @@ void main() {
   float tone = 0.82 + 0.3 * hash21(vOrigin.xz * 0.37);
   vec3 albedo = concreteAlbedo(vWorld, n, hash21(vOrigin.zx) * 40.0) * tone;
   float open = mix(1.0, 0.5 + 0.5 * n.y, 0.55) * (1.0 - 0.6 * vShade);
-  gl_FragColor = vec4(diveWater(albedo * diveLight(vWorld, n) * open, vWorld), 1.0);
+  gl_FragColor = vec4(diveWater(albedo * diveLight(vWorld, n, 1.0) * open, vWorld), 1.0);
   ${OUTPUT}
 }`;
 
@@ -125,13 +125,12 @@ export class Scatter {
 }
 
 /** 消波ブロック。山の表面に沿って、向きをばらばらにして2層に積む。下の層は山の芯（捨石）に半分埋まる */
-export function makeBlocks(u: DiveUniforms, low: boolean): Scatter {
-  const material = diveMaterial(u, {
-    low,
+export function makeBlocks(o: Optics): Scatter {
+  const material = diveMaterial(o, {
     fragmentShader: BLOCK_FRAGMENT,
     uniforms: { uConcrete: c(COLOR.concrete), uGrowth: c(COLOR.growth), uBarnacle: c(COLOR.barnacle) },
   });
-  return new Scatter(makeBlockGeometry(low), material, {
+  return new Scatter(makeBlockGeometry(o.tier === "low"), material, {
     spacing: 1.75, radius: 34, layers: 2, max: 3200,
     place: (ix, iz, x, z, out) => {
       // すそへ行くほど、まばらにする

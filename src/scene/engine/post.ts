@@ -4,7 +4,7 @@ import { hdrTarget, makePass, type Drawer } from "./passes";
 import type { Detail } from "./quality";
 import { TONE_GLSL } from "./tone";
 
-const BLOOM = 0.035;                     // にじみを混ぜる割合
+const BLOOM = 0.035;                     // にじみを混ぜる割合の既定
 
 // 半分へ縮める。まわりの13点を重み付きで足し、細かい点がちらつかないようにする。始めの1回は、明るすぎる点の重みを下げる
 const DOWN = /* glsl */ `
@@ -54,17 +54,17 @@ export interface Post {
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
   /** 写真らしい締まりを足す強さ（0〜1） */
   setGrade(v: number): void;
+  /** width と height は、描く画素の数 */
   setSize(width: number, height: number): void;
   dispose(): void;
 }
 
-/** width と height は、描く画素の数 */
-export function createPost(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Detail): Post {
+export function createPost(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Detail, bloom = BLOOM): Post {
   const view = hdrTarget(1, 1, { depthBuffer: true, samples: Math.min(detail.samples, gl.capabilities.maxSamples) });
   const steps = Array.from({ length: detail.bloom }, () => hdrTarget(1, 1));
   const down = makePass(DOWN, { tFrom: { value: null }, uFirst: { value: false } });
   const up = makePass(UP, { tFrom: { value: null } }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
-  const finish = makePass(FINISH, { tScene: { value: view.texture }, tBloom: { value: steps[0].texture }, uBloom: { value: BLOOM }, uGrade: { value: 0 } });
+  const finish = makePass(FINISH, { tScene: { value: view.texture }, tBloom: { value: steps[0].texture }, uBloom: { value: bloom }, uGrade: { value: 0 } });
   return {
     render(scene, camera) {
       const before = gl.getRenderTarget();

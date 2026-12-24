@@ -181,6 +181,9 @@ export const dive = {
   waterOpen: "#1f86a6",
   /** 同じく、濁った港の中（植物プランクトンと泥で緑に寄る） */
   waterHarbor: "#7a9a78",
+  /** 架空の海：青の洞窟の外の澄んだ水と、サンゴ礁の浅い海 */
+  waterCave: "#1f7cc6",
+  waterReef: "#1c8cc0",
   sun: "#fff3dc",
   /** 海面の上の空：水平線の近く→真上 */
   skyHorizon: "#cfe6f2",
@@ -188,7 +191,10 @@ export const dive = {
   sand: "#d3c29b",
   sandShade: "#a8956e",
   silt: "#77755f",
+  /** サンゴのかけらでできた白い砂と、洞窟の明るい石灰岩（架空の海） */
+  sandWhite: "#ece3cf",
   rock: "#5a554e",
+  rockCave: "#8d8578",
   /** 岩に付く藻：緑の藻、石灰藻（うすい紅色）、褐色の藻 */
   algaeGreen: "#46582a",
   algaeCoralline: "#a06a78",

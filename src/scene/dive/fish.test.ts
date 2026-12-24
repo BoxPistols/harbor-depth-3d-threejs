@@ -2,14 +2,17 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { CRUISE_MAX, FISH_CLEARANCE, LOST_RADIUS, makeSchool, moveSchoolNear, schoolCenter, stepSchool, type School } from "./fish";
 import { SITES, startAt } from "./sites";
 import { installFukude } from "./fixtures";
-import { floorY } from "./world";
+import type { Ground } from "./terrain";
+import { HARBOR, floorY } from "./world";
 
 beforeAll(installFukude);
 
 const FAR = { x: 300, y: -5, z: 300 };
-const flat = () => -12;
-const run = (s: School, seconds: number, diver = FAR, floorAt: (x: number, z: number) => number = flat) => {
-  for (let t = 0; t < seconds; t += 1 / 60) stepSchool(s, 1 / 60, diver, floorAt);
+/** 底の高さだけを決めた、広い海 */
+const sea = (floorAt: Ground["floorAt"]): Ground => ({ floorAt, inside: HARBOR.inside });
+const flat = sea(() => -12);
+const run = (s: School, seconds: number, diver = FAR, ground: Ground = flat) => {
+  for (let t = 0; t < seconds; t += 1 / 60) stepSchool(s, 1 / 60, diver, ground);
 };
 const speeds = (s: School) => Array.from({ length: s.n }, (_, i) => Math.hypot(s.vel[i * 3], s.vel[i * 3 + 1], s.vel[i * 3 + 2]));
 
@@ -55,7 +58,7 @@ describe("回遊魚の群れ", () => {
 
   it("水の無い所（壁や陸）へは入らない", () => {
     // xが20より先は、海面より上まで立つ壁
-    const wall = (x: number) => (x > 20 ? 3 : -12);
+    const wall = sea((x) => (x > 20 ? 3 : -12));
     const s = makeSchool(50, 4, { x: 8, y: -6, z: 0 }, wall);
     // 壁の方（東）へ向かわせる
     for (let i = 0; i < s.n; i++) { s.vel[i * 3] = 1.4; s.vel[i * 3 + 2] = 0; }
@@ -79,9 +82,9 @@ describe("回遊魚の群れ", () => {
   it("港の地形でも、どのポイントのまわりでも水の中にいる", () => {
     for (const site of SITES) {
       const d = startAt(site);
-      const s = makeSchool(40, 9, d, floorY);
-      moveSchoolNear(s, d, floorY, 10);
-      run(s, 12, d, floorY);
+      const s = makeSchool(40, 9, d, HARBOR);
+      moveSchoolNear(s, d, HARBOR, 10);
+      run(s, 12, d, HARBOR);
       for (let i = 0; i < s.n; i++) {
         const y = s.pos[i * 3 + 1];
         expect(y, site.id).toBeLessThanOrEqual(-FISH_CLEARANCE + 1e-6);
