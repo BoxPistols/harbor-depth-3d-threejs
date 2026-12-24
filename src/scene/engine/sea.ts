@@ -91,6 +91,7 @@ const PLACE_GLSL = (both: boolean, place: SeaPlace) => /* glsl */ `
       float h = bedAt(p); vec2 e = vec2(5.0, 0.0), rise = vec2(bedAt(p + e) - bedAt(p - e), bedAt(p + e.yx) - bedAt(p - e.yx)) / 10.0;
       near = clamp(-h / max(length(rise), 0.02), -20.0, 63.0);
       f.a = f.g * smoothstep(-2.5, -0.5, h);
+      far = mix(far, 4000.0, smoothstep(7400.0, 8160.0, max(abs(p.x), abs(p.y))));   // 粗い場の外は、どこも海として描く。陸は、地面の起伏が海面より手前に出て隠す
     }
     near = mix(near, max(near, far), smoothstep(52.0, 63.0, near));        // 細かい場は 64m で頭打ちなので、その先は粗い場で補う
     float shore = mix(far, near, core), coast = smoothstep(150.0, 30.0, far) * g.g;
@@ -264,11 +265,12 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: 
     float through = 0.0;
     if (at.seen > 0.01 && uSite > 0.5) {
       float deep = waterDepth(vP, v, mix(${(6.3 / place.murk).toFixed(1)}, 11.0, step(0.01, uClear)));
-      float loss = mix(${place.murk.toFixed(2)}, 0.035, uClear);
+      float loss = mix(${place.murk.toFixed(2)}, uMoving > 0.5 ? 0.0 : 0.035, uClear);
       through = exp(-loss * (deep + 0.3 * (1.0 - uClear))) * at.seen;
     }
     vec3 water = body * light * (1.0 - through);
-    float quiet = 1.0 - 0.85 * uClear * at.seen;                               // 海底を読む表示では、映り込みときらめきを控える
+    // 海底を読む表示では、映り込みときらめきを控える。地面が動く所では、海底の色が凡例とぴったり同じに見えるように、すっかり消す
+    float quiet = 1.0 - (uMoving > 0.5 ? 1.0 : 0.85) * uClear * at.seen;
     vec3 c = mix(water, sky, mirror * quiet) + uSunColor * vec3(1.04, 1.0, 0.90) * glint * quiet;
     float cover = 1.0 - through * (1.0 - mirror * quiet);
 
@@ -302,7 +304,7 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: 
     // 巻き込まれた気泡で、泡の周りの水が、明るい青緑に変わる
     float milk = max(max(foam * 0.7, roll.tail), 0.75 * wash * exp(-max(d, 0.0) / 15.0) * (0.4 + 0.9 * mid));
     c += vec3(0.040, 0.085, 0.068) * light * milk * (1.0 - through);
-    white2 *= 1.0 - 0.75 * uClear * at.seen;
+    white2 *= 1.0 - (uMoving > 0.5 ? 1.0 : 0.75) * uClear * at.seen;
     c = mix(c, foamL, white2); cover = mix(cover, 1.0, white2);
 
     // 遠くは、間の空気でかすむ
@@ -439,6 +441,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
       own.uDepthRect.value.set(...site.depthRect);
       own.uHalf.value = site.half ?? 820;
       own.uMoving.value = site.moving ? 1 : 0;
+      water.polygonOffset = !site.moving;                                   // 地面が動く所の水ぎわは、画素ごとに切り取って決める
       const { water: muddy, swells } = bakeSeaMaps(waterOf(site), place.swells.slice(0, rich ? 2 : 1));
       own.tWater.value = muddy;
       swells.forEach((texture, i) => { own[`tSwell${i}`].value = texture; });
