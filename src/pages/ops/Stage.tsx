@@ -139,7 +139,7 @@ export function ViewTools({ heading, plan, onPlan, onNorth, onZoom, onHome, cutt
       <button type="button" onClick={() => onZoom(0.7)} aria-label="拡大" title="拡大"><Icon name="plus" /></button>
       <button type="button" onClick={() => onZoom(1 / 0.7)} aria-label="縮小" title="縮小"><Icon name="minus" /></button>
       <button type="button" aria-pressed={plan} onClick={() => onPlan(!plan)} aria-label="真上から見る" title={plan ? "斜めから見る" : "真上から見る"}><Icon name={plan ? "cube" : "map"} /></button>
-      <button type="button" aria-pressed={cutting} onClick={onCut} aria-label="断面を引く" title="海の上を2か所押して、断面を見る"><Icon name="cut" /></button>
+      <button type="button" data-tour="cut" aria-pressed={cutting} onClick={onCut} aria-label="断面を引く" title="海の上を2か所押して、断面を見る"><Icon name="cut" /></button>
       <button type="button" onClick={onHome} aria-label="全体に戻す" title="全体に戻す"><Icon name="expand" /></button>
     </div>
   );

@@ -39,8 +39,9 @@ export const ui = (page: Page) => ({
   heading: () => page.getByRole("complementary", { name: "詳細" }).getByRole("heading", { level: 2 }).first(),
 });
 
-/** 3D の場面ができ、区画の名札が出るまで待つ */
+/** 3D の場面ができ、港のデータを読み終え、区画の名札が出るまで待つ */
 export async function waitForScene(page: Page) {
   await expect(page.locator(".view canvas")).toBeVisible();
-  await expect(page.locator(".zlabel").first()).toBeAttached({ timeout: 20_000 });
+  await expect(page.locator(".zlabel").first()).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
 }

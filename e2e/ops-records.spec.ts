@@ -23,9 +23,9 @@ const form = (page: Page) => {
 
 test.describe("立場ごとに作る", () => {
   const cases = [
-    { role: "漁港の管理者", zone: "東側の通り道", action: "しゅんせつ要望を作る", heading: "しゅんせつ要望", title: "東側の通り道の掘り下げ", valueLabel: "概算費用（万円）" },
-    { role: "データ収集", zone: "西岸壁の前", action: "再測深を頼む", heading: "再測深依頼", title: "西岸壁の前を測り直したい", valueLabel: "期限（日以内）" },
-    { role: "漁業者", zone: "沖の漁場", action: "操業メモを残す", heading: "操業メモ", title: "沖の漁場のメモ", valueLabel: "水深（m）" },
+    { role: "漁港の管理者", zone: "中の航路", action: "しゅんせつ要望を作る", heading: "しゅんせつ要望", title: "中の航路のしゅんせつ", valueLabel: "概算費用（万円）" },
+    { role: "データ収集", zone: "東の岸壁の前", action: "再測深を頼む", heading: "再測深依頼", title: "東の岸壁の前を測り直したい", valueLabel: "期限（日以内）" },
+    { role: "漁業者", zone: "港の南の漁場", action: "操業メモを残す", heading: "操業メモ", title: "港の南の漁場のメモ", valueLabel: "水深（m）" },
   ] as const;
   for (const c of cases) {
     test(`${c.role}：${c.action} → 保存 → 一覧と区画に出る`, async ({ page }) => {
@@ -60,7 +60,7 @@ test.describe("立場ごとに作る", () => {
 
 test("⌘/Ctrl+Enterで保存でき、Enterだけでは保存しない", async ({ page }) => {
   const u = ui(page), f = form(page);
-  await u.item(/東側の通り道/).click();
+  await u.item(/中の航路/).click();
   await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
   await f.title.press("Enter");
   await page.waitForTimeout(400);
@@ -71,7 +71,7 @@ test("⌘/Ctrl+Enterで保存でき、Enterだけでは保存しない", async (
 
 test("入力が不正なら保存せず、欄ごとに理由を出す", async ({ page }) => {
   const u = ui(page), f = form(page);
-  await u.item(/東側の通り道/).click();
+  await u.item(/中の航路/).click();
   await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
   await f.title.fill("   ");
   await f.value.fill("-3");
@@ -91,25 +91,25 @@ test("入力が不正なら保存せず、欄ごとに理由を出す", async ({
 test("既存の記録を開いて更新すると版が上がり、一覧も変わる", async ({ page }) => {
   const u = ui(page), f = form(page);
   await u.tab("記録").click();
-  await u.item(/西岸壁の前を測り直したい/).click();
+  await u.item(/東の岸壁の前を測り直したい/).click();
   await expect(u.heading()).toHaveText("再測深依頼");
   await expect(f.sub).toContainText("版 1");
-  await f.title.fill("西岸壁の前を急いで測りたい");
-  await f.zone.selectOption({ label: "船だまり" });
+  await f.title.fill("東の岸壁の前を急いで測りたい");
+  await f.zone.selectOption({ label: "荷さばき所の前" });
   await f.value.fill("14");
   await f.status.selectOption({ label: "提出済み" });
   await f.memo.fill("台風のあと");
   await f.save.click();
   await expect(f.sub).toContainText("版 2");
-  const item = u.item(/西岸壁の前を急いで測りたい/);
+  const item = u.item(/東の岸壁の前を急いで測りたい/);
   await expect(item).toContainText("提出済み");
-  await expect(item).toContainText("船だまり");
+  await expect(item).toContainText("荷さばき所の前");
 });
 
 test("別の端末で先に更新されていたら、最新を読み込んで知らせ、保存し直せる", async ({ page }) => {
   const u = ui(page), f = form(page);
   await u.tab("記録").click();
-  await u.item(/東側の通り道の浅瀬/).click();
+  await u.item(/中の航路の浅い所/).click();
   await u.detail.getByText("モックAPIの動き").click();
   await u.detail.getByRole("button", { name: "別の端末で更新されたことにする" }).click();
   await f.status.selectOption({ label: "完了" });
@@ -126,14 +126,14 @@ test("別の端末で先に更新されていたら、最新を読み込んで�
 test("削除は2回押しで、一覧と全体のまとめから消える", async ({ page }) => {
   const u = ui(page), f = form(page);
   await u.tab("記録").click();
-  await u.item(/南西の駆け上がり/).click();
+  await u.item(/東寄りで反応あり/).click();
   await f.remove.click();
   await expect(f.remove).toHaveText(/もう一度押すと削除/);
   await expect(u.tab("記録")).toContainText("3");
   await f.remove.click();
   await expect(u.heading()).toHaveText("港の全体");
   await expect(u.tab("記録")).toContainText("2");
-  await expect(u.item(/南西の駆け上がり/)).toHaveCount(0);
+  await expect(u.item(/東寄りで反応あり/)).toHaveCount(0);
 });
 
 test("すべて消すと「記録はまだありません」", async ({ page }) => {
@@ -150,12 +150,12 @@ test("すべて消すと「記録はまだありません」", async ({ page }) 
 
 test("作成・更新・削除は再読み込みしても残る", async ({ page }) => {
   const u = ui(page), f = form(page);
-  await u.item(/東側の通り道/).click();
+  await u.item(/中の航路/).click();
   await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
   await f.title.fill("残るはずの要望");
   await f.save.click();
   await expect(f.sub).toContainText("版 1");
-  await u.item(/西岸壁の前を測り直したい/).click();
+  await u.item(/東の岸壁の前を測り直したい/).click();
   await f.remove.click();
   await f.remove.click();
   await expect(u.tab("記録")).toContainText("3");
@@ -163,13 +163,13 @@ test("作成・更新・削除は再読み込みしても残る", async ({ page 
   await page.reload();
   await u.tab("記録").click();
   await expect(u.item(/残るはずの要望/)).toBeVisible();
-  await expect(u.item(/西岸壁の前を測り直したい/)).toHaveCount(0);
+  await expect(u.item(/東の岸壁の前を測り直したい/)).toHaveCount(0);
 });
 
 test("モックAPIの呼び出しが記録される", async ({ page }) => {
   const u = ui(page), f = form(page);
   await u.tab("記録").click();
-  await u.item(/東側の通り道の浅瀬/).click();
+  await u.item(/中の航路の浅い所/).click();
   await f.save.click();
   await expect(f.sub).toContainText("版 2");
   await u.detail.getByText("モックAPIの動き").click();

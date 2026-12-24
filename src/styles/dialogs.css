@@ -1,5 +1,6 @@
 /* 前に出る板：はじめての案内・使い方・お知らせ・出典・ツアー */
-dialog { color: var(--fg); background: var(--surface); border: 1px solid var(--line); padding: 0; box-shadow: var(--shadow-pop); }
+/* 押す操作を下の3Dへ通す入れ物（見出し・3Dの上）の中に置かれても、窓は必ず押せるようにする */
+dialog { pointer-events: auto; color: var(--fg); background: var(--surface); border: 1px solid var(--line); padding: 0; box-shadow: var(--shadow-pop); }
 dialog::backdrop { background: var(--scrim); }
 
 /* 中央の板 */

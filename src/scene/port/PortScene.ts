@@ -134,11 +134,15 @@ export class PortScene {
   private lastDraw = -Infinity;
   private lastInput = -Infinity;
   private dirty = true;
+  /** low の段で、止まった画面を細かく描き終えたか */
+  private sharp = false;
   private slow = 0;
   private down = { x: 0, y: 0 };
   private hover: PointerEvent | null = null;
   private disposed = false;
   private ready = false;
+  /** 街・建物・木などの部品も読み終えたか */
+  private furnished = false;
   private readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
   set onSelectZone(fn: (id: string) => void) { this.overlays.onSelectZone = fn; }
@@ -148,7 +152,8 @@ export class PortScene {
   /** WebGL が使えない環境では、ここで例外になる。呼ぶ側（hook）で受けて代わりの表示にする */
   constructor(private canvas: HTMLCanvasElement, private data: SiteData, private field: SeaField, opts: PortOptions, home: View, labelHost?: HTMLElement) {
     this.opts = opts;
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    // 輪郭は仕上げの HDR のバッファでならす（quality.ts の samples）。画面の側でもならすと二重になり、GPU の無い環境では描く時間が約2倍になる
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.tier = tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
     this.ratio = this.tier === "low" ? 1 : Math.min(this.tier === "high" ? 2 : 1.5, window.devicePixelRatio);
@@ -263,6 +268,8 @@ export class PortScene {
     if (this.disposed) return;
     void this.applyBase();
     if (lost.length) this.onNotice(`${lost.join("・")}を読み込めませんでした。水深と区画はそのまま使えます。`);
+    this.furnished = true;
+    this.dirty = true;
     this.onFurnished();
   }
   /** 地図の下地のときに、写真の色の代わりに単色で見せる */
@@ -382,6 +389,11 @@ export class PortScene {
 
   /** 区画を重ねる。並びは急ぐ順で渡す（名札が重なるとき、前の区画を残す） */
   setZones(views: ZoneView[], selected: string | null) {
+    // 中身が同じなら何もしない。名札を作り直すと、次に描くまで消えてしまう
+    if (selected === this.selectedZone && views.length === this.zoneViews.length && views.every((v, i) => {
+      const o = this.zoneViews[i];
+      return o.id === v.id && o.name === v.name && o.polygon === v.polygon && o.need === v.need && o.status === v.status;
+    })) return;
     const same = views.length === this.zoneViews.length && views.every((v) => this.zoneViews.some((o) => o.id === v.id && o.polygon === v.polygon));
     this.zoneViews = views;
     this.selectedZone = selected;
@@ -536,9 +548,10 @@ export class PortScene {
   private handleLost = (e: Event) => { e.preventDefault(); }; // 復帰を許す
   private handleRestored = () => { this.applyWeather(); this.engine.refreshShadow(); this.dirty = true; };
 
-  private applyHover() {
+  /** 指している所の印と値を更新する。変えたら true */
+  private applyHover(): boolean {
     const e = this.hover;
-    if (!e) return;
+    if (!e) return false;
     this.hover = null;
     const p = this.pick(e), zone = p && this.opts.zones ? this.zoneAt(p.x, p.z) : null;
     const under = p?.sample.kind === "measured" && this.eased.clarity > 0.5;
@@ -546,6 +559,7 @@ export class PortScene {
     this.bed?.set({ focus: zone ? this.order.indexOf(zone.id) + 1 : -1 });
     this.canvas.style.cursor = zone ? "pointer" : "";
     this.onHover(p);
+    return true;
   }
 
   // ---- 描く ----
@@ -565,18 +579,27 @@ export class PortScene {
 
   private frame(time?: number) {
     if (this.disposed || !this.w) return;
-    const now = performance.now(), still = this.reduce.matches;
+    const now = performance.now();
+    // GPU の無い環境では1枚を描くのに時間がかかり、波を動かし続けると画面の操作まで遅れるので、変わったときだけ描く
+    const low = this.tier === "low", still = low || this.reduce.matches;
     // 触っていない間は描く回数を減らす。波の動きには十分で、電池と発熱を抑えられる
-    const busy = this.dirty || this.track.playing || now - this.lastInput < 1200;
-    const gap = Math.max(this.minFrameMs, busy ? 0 : this.tier === "low" ? 400 : 30);
+    const busy = this.dirty || this.track.playing || (!low && now - this.lastInput < 1200);
+    // 部品を読み足している間は描く回数を絞り、GPU の無い環境で読み込みと操作が遅れないようにする
+    const filling = low && this.ready && !this.furnished && now - this.lastInput > 1200;
+    const gap = Math.max(this.minFrameMs, filling ? 1500 : busy ? 0 : 30);
     if (now - this.lastDraw < gap - 3) return;
     const since = now - this.lastDraw;
     this.lastDraw = now;
     this.timer.update(time);
     const dt = Math.min(0.1, this.timer.getDelta()); // タブを離れた直後などに大きく飛ばない
-    this.applyHover();
-    const easing = this.ease(dt), moved = this.rig.update(dt, now);
-    if (still && !busy && !easing && !moved) return; // 動きを減らす設定では、変わったときだけ描く
+    const pointed = this.applyHover(), easing = this.ease(dt), moved = this.rig.update(dt, now);
+    const changing = busy || pointed || easing || moved;
+    if (low) {
+      // 動いている間は粗く描いて操作に追いつき、止まったら1回だけ細かく描き直す
+      if (!changing && this.sharp) return;
+      this.sharp = !changing;
+      this.setRatio(changing ? 0.5 : 1);
+    } else if (still && !changing) return;
     if (!still) this.clock += dt;
     if (this.track.playing) {
       this.track.t = Math.min(1, this.track.t + dt / TRACK_SECONDS);
@@ -597,13 +620,17 @@ export class PortScene {
   }
 
   /** 描くのが追いつかない端末では、画素の細かさを少しずつ下げる。上げ直すと行き来するので、下げるだけ */
+  private setRatio(ratio: number) {
+    if (ratio === this.ratio) return;
+    this.ratio = ratio;
+    this.engine.setSize(this.w, this.h, ratio);
+  }
   private pace(ms: number) {
     if (this.tier === "low" || !this.ready || this.minFrameMs || ms > 400) return;
     this.slow = ms > 26 ? this.slow + 1 : Math.max(0, this.slow - 2);
     if (this.slow < 45 || this.ratio <= 0.8) return;
     this.slow = 0;
-    this.ratio = Math.max(0.8, this.ratio * 0.82);
-    this.resize();
+    this.setRatio(Math.max(0.8, this.ratio * 0.82));
   }
 
   /** 使い終わったら必ず呼ぶ。描画の繰り返し・イベント・GPU のメモリを片付ける */

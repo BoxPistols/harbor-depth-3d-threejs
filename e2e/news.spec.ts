@@ -2,7 +2,7 @@
 import { test, expect } from "./fixtures";
 
 test("初めて開くと未読1件、開くと一覧が出て、閉じると件数が消える", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?fps=1"); // 3Dは見ないので、描く回数を抑える
   const btn = page.getByRole("button", { name: /^お知らせ/ });
   await expect(btn).toHaveAccessibleName("お知らせ（新しい更新1件）");
   await btn.click();

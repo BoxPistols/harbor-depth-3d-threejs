@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { DATUM } from "../../site/field";
 import type { SiteMeta } from "../../site/types";
+import { NEED } from "../../site/zones";
 import { Icon } from "../../ui/Icon";
 
 const REAL: [string, string][] = [
@@ -11,7 +12,7 @@ const REAL: [string, string][] = [
 ];
 const PROVISIONAL: [string, string][] = [
   ["区画の分け方と名前", "地形と写真を見て、この試作のために決めたもの。港の正式な区分ではありません"],
-  ["必要水深", "航路5m・泊地4m・岸壁前3mと置いた値。区画の詳細で変えられます"],
+  ["必要水深", `航路${NEED.channel}m・泊地${NEED.basin}m・岸壁前${NEED.berth}mと置いた値。区画の詳細で変えられます`],
   ["堆積の速さと、何年後かの見込み", "海底の測量は1回分だけなので、速さは仮の値です"],
   ["協力漁船・航跡・記録・単価", "すべて架空です。記録はこのブラウザの中だけに保存されます"],
 ];
