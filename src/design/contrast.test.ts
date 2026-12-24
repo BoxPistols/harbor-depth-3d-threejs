@@ -50,8 +50,10 @@ describe.each(THEMES)("コントラスト（%s）", (t) => {
     /** 後ろの眺めが、明暗の幅を縮めたあとにどの明るさになるか */
     const behind = (v: number) => Math.min(1, Math.max(0, ((v - 0.5) * tone.contrast + 0.5) * tone.brightness));
     /** 眺め（0 が黒、1 が白）の上に、半透明の色を順に重ねた明るさ */
-    const over = (under: number, ...layers: string[]) => {
-      let ground = [0, 0, 0].map(() => behind(under));
+    const over = (under: number, ...layers: string[]) => stack(behind(under), layers);
+    const overBare = (under: number, ...layers: string[]) => stack(under, layers);
+    const stack = (from: number, layers: string[]) => {
+      let ground = [from, from, from];
       for (const c of layers) {
         const alpha = Number(/\/\s*([\d.]+)\)/.exec(c)![1]), { r, g, b } = toLinearRgb(c);
         ground = [r, g, b].map((v, i) => encode(v) * alpha + ground[i] * (1 - alpha));
@@ -76,8 +78,8 @@ describe.each(THEMES)("コントラスト（%s）", (t) => {
     const bad = grounds.flatMap(([name, layers, on]) => on.flatMap(([k, c]) => [0, 1].map((under) => [`${k}／${name}・${under ? "白" : "黒"}`, ratio(c, over(under, ...layers))] as const)))
       .filter(([, x]) => x < 4.5).map(([k, x]) => `${k} ${x.toFixed(2)}`);
     expect(bad).toEqual([]);
-    // 薄い板（glass-thin）の文字は fg だけ
-    expect(Math.min(...[0, 1].map((under) => ratio(B("fg", t), over(under, B("glass-thin", t)))))).toBeGreaterThan(4.5);
+    // 薄い板（glass-thin）は、後ろの明暗をならさずに重ねる。文字は fg だけ
+    expect(Math.min(...[0, 1].map((under) => ratio(B("fg", t), overBare(under, B("glass-thin", t)))))).toBeGreaterThan(4.5);
   });
 
   it("板は後ろの眺めが透け、幕は眺めを隠さない（100%隠す板を作らない）", () => {

@@ -5,7 +5,7 @@ dialog { pointer-events: auto; color: var(--fg); background: var(--glass); borde
 dialog::backdrop { background: var(--scrim); }
 
 /* 長い窓では中だけがスクロールする。題と閉じるボタンは、すりガラスの帯にして上に残す */
-.drawer-head, .modal-head, .dive-sites-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; background: var(--glass); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
+.drawer-head, .modal-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; background: var(--glass); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
 
 /* 中央の板 */
 .welcome, .modal { border-radius: var(--r-panel); max-height: min(86dvh, calc(100dvh - 32px)); overflow: auto; }
