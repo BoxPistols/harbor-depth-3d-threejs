@@ -4,6 +4,8 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
+import { WideButton, WideExit } from "../ui/wide/WideButton";
+import { useWide } from "../ui/wide/useWide";
 import { DiveScene, type DiveHud } from "../scene/dive/DiveScene";
 import { openSea } from "../scene/dive/seas";
 import { BONUS, SITES, diveHrefOf, siteFromHash, startAt, type DiveSite, type SeaId } from "../scene/dive/sites";
@@ -29,6 +31,7 @@ export function DivePage() {
   const [dive, setDive] = useState(() => ({ site: siteFromHash(window.location.hash) ?? SITES[0] as DiveSite }));
   const [picking, setPicking] = useState(() => !siteFromHash(window.location.hash));
   const [drifting, setDrifting] = useState(false);
+  const [wide, setWide] = useWide(!!failed);
   const { site } = dive, bonus = site.sea !== "harbor";
 
   useEffect(() => {
@@ -101,12 +104,13 @@ export function DivePage() {
   }
   const swimming = progress === null && !failed;
   return (
-    <div className="dive">
+    <div className={`dive${wide ? " is-wide" : ""}`}>
       <canvas ref={canvasRef} tabIndex={0} aria-label={`${bonus ? `${site.name}（架空の海）` : "水中の港"}の3D表示。ドラッグか矢印キーで見回し、W・A・S・Dで泳ぐ。Spaceで浮上、Shiftで潜降`} />
 
       <nav className="dive-top" aria-label="潜る画面の操作">
         <BackLink />
         <button type="button" className="btn glass-btn" onClick={() => setPicking(true)}><Icon name="pin" />ポイント<span className="dive-site">{site.name}</span></button>
+        {!failed && <WideButton className="btn glass-btn" onClick={() => setWide(true)} />}
       </nav>
 
       {swimming && hud && (
@@ -152,6 +156,7 @@ export function DivePage() {
           <button type="button" className="btn" onClick={() => setDive({ site })}>もう一度読み込む</button>
         </div>
       )}
+      {wide && <WideExit onClick={() => setWide(false)} />}
       {picking && <SiteDialog current={site} onChoose={choose} onClose={() => setPicking(false)} />}
     </div>
   );

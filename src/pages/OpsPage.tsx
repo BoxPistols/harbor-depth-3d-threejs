@@ -15,7 +15,7 @@ import { sampleProfile, type ProfilePoint } from "../site/field";
 import { edgeDistance } from "../site/polygon";
 import type { Pt } from "../site/types";
 import { VIEWS, viewOfTrack, viewOfZone } from "../site/views";
-import { OVERDIG, byUrgency, zoneAt, zoneAxis, zoneStats, type Zone } from "../site/zones";
+import { OVERDIG, STATUS_LABEL, byUrgency, zoneAt, zoneAxis, zoneStats, type Zone } from "../site/zones";
 import { AppHeader } from "../ui/AppHeader";
 import { Board } from "../ui/board/Board";
 import type { BoardSize } from "../ui/board/heights";
@@ -26,6 +26,9 @@ import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { Tour } from "../ui/help/Tour";
 import { Welcome } from "../ui/help/Welcome";
 import { useCoarse, useCompact } from "../ui/useCompact";
+import { Fold } from "../ui/wide/Fold";
+import { WideExit } from "../ui/wide/WideButton";
+import { useWide } from "../ui/wide/useWide";
 import type { useTheme } from "../ui/useTheme";
 import { Browser } from "./ops/Browser";
 import { BoatDetail, Overview, SectionDetail, ZoneDetail } from "./ops/Detail";
@@ -45,7 +48,7 @@ const HOME = VIEWS[0];
 const KIOSK_IDLE_MS = 30_000;
 
 /** 3Dの上に重ねる板。名札が、この下で切れないようにする。携帯の画面では、一覧と詳細は1枚の板の中でスクロールするので、板だけを見る */
-const PANELS = ".bar-group, .board:not(.is-sheet) > .board-in > :is(.browser, .detail), .board.is-sheet, .stage-top > *, .legend, .tools, .stage-read > *, .dock";
+const PANELS = ".bar-group, .board:not(.is-sheet) > .board-in > :is(.browser, .detail), .board.is-sheet, .fold, .stage-top > *, .legend, .tools, .stage-read > *, .dock";
 /** 携帯の画面で板をたたんだときに見せる高さ。名前と、いちばん大事な値までが入る */
 const PEEK = { list: 124, zone: 184, boat: 164, section: 112, record: 112, new: 112 } as const;
 
@@ -97,8 +100,15 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
 
   // 携帯の画面では、一覧と詳細を1枚の板にまとめ、3Dを見ながら操作できる高さで止める
   const compact = useCompact(), coarse = useCoarse(), [board, setBoard] = useState<BoardSize>("half");
-  // 記録を書くときは、たたんだままにしない。断面を引く間は、海を広く見せる
-  useEffect(() => { if (sel?.type === "new" || sel?.type === "record" || sel?.type === "section") setBoard((b) => (b === "peek" ? "half" : b)); }, [sel]);
+  // 広い画面では、左右の板を1枚ずつたためる。「広く見る」では、板と操作をまとめて隠す
+  const [fold, setFold] = useState({ left: false, right: false }), [wide, setWide] = useWide(!!failed || showcase, !!cutting);
+  // 記録を書くときと、引いた断面を見せるときは、板をたたんだままにしない。断面を引く間は、海を広く見せる
+  useEffect(() => {
+    if (sel?.type !== "new" && sel?.type !== "record" && sel?.type !== "section") return;
+    setBoard((b) => (b === "peek" ? "half" : b));
+    setFold((f) => (f.right ? { ...f, right: false } : f));
+    setWide(false);
+  }, [sel, setWide]);
   useEffect(() => { if (cutting) setBoard("peek"); }, [!!cutting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canvasRef = useRef<HTMLCanvasElement>(null), labelRef = useRef<HTMLDivElement>(null);
@@ -262,7 +272,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   // 漁業者は漁場の水深を見ることが多いので、はじめから水を透かして深さの色を出す
   const changeRole = (r: Role) => { setRole(r); setTab(ROLES.find((x) => x.id === r)!.tab); setSel(null); setDug(false); setLook(r === "fisher" ? "depth" : "real"); };
   const startTour = (r: Role) => {
-    setWelcome(false); setHelp(false);
+    setWelcome(false); setHelp(false); setFold({ left: false, right: false });
     changeRole(r); setYears(0); setPlan(false); setLayers(DEFAULT_LAYERS);
     setTourRole(r);
   };
@@ -273,9 +283,13 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const boardView = !sel ? "list" : sel.type === "new" ? `form-${sel.zoneId}` : sel.type === "record" && sel.notice && record ? `form-${record.zoneId}` : JSON.stringify(sel);
   const close = () => { if (sel?.type === "zone" || sel?.type === "boat") goHome(); else setSel(null); };
 
+  // 詳細をたたんでいる間も、何を選んでいるかと、その判定が分かるようにする
+  const foldNote = row ? { text: row.zone.name, status: row.stats.status, statusText: STATUS_LABEL[row.stats.status] }
+    : boat ? { text: boat.name } : undefined;
+
   return (
-    <div className={`app ops${showcase ? " is-showcase" : ""}`}>
-      <AppHeader page="ops" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)}>
+    <div className={`app ops${showcase ? " is-showcase" : ""}${wide ? " is-wide" : ""}${!compact && fold.left ? " fold-left" : ""}${!compact && fold.right ? " fold-right" : ""}`}>
+      <AppHeader page="ops" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)} onWide={failed ? undefined : () => setWide(true)}>
         <div className="seg roles" role="group" aria-label="使う人の立場" data-tour="roles">
           {ROLES.map((r) => (
             <button key={r.id} type="button" aria-pressed={role === r.id} onClick={() => changeRole(r.id)} title={r.label}><Icon name={r.icon} /><span>{r.label}</span></button>
@@ -328,6 +342,10 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
             )}
           </aside>
         </Board>
+        {!compact && !showcase && <>
+          <Fold side="left" name="一覧" folded={fold.left} onFold={(left) => setFold({ ...fold, left })} />
+          <Fold side="right" name="詳細" folded={fold.right} onFold={(right) => setFold({ ...fold, right })} note={foldNote} />
+        </>}
 
         <section className={`view${cutting ? " is-cutting" : ""}`} aria-label="3D表示" ref={viewRef}>
           {failed ? (
@@ -383,6 +401,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       {/* 能登の場面では、福田漁港の縮尺と「地形と水深は実測」の断りを出さない */}
       {on?.uplift && !failed ? <StatusBar items={[]} note="研究・検証用の暫定モデル。防災の判断には使わない" /> : <StatusStrip meta={site?.data.meta ?? null} hover={hover} scale={scale} zoneNameAt={zoneNameAt} years={year} exag={layers.exag} onSources={() => setSources(true)} />}
 
+      {wide && <WideExit onClick={() => setWide(false)} />}
       {welcome && <Welcome onStart={startTour} onSkip={() => setWelcome(false)} />}
       {help && <HelpDrawer page="ops" onClose={() => setHelp(false)} onTour={startTour} />}
       {sources && <SourcesDialog meta={site?.data.meta ?? null} onClose={() => setSources(false)} />}

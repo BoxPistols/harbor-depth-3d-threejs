@@ -1,5 +1,5 @@
 /* 技術ガイドと地震の隆起：左に3D、右に説明の板 */
-.layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
+.layout { --right: 380px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--right); min-height: 0; }
 .panel { overflow: auto; padding: 18px; display: flex; flex-direction: column; gap: 18px; border-left: 1px solid var(--line); background: var(--surface); scrollbar-width: thin; scrollbar-color: var(--veil-strong) transparent; }
 .card { display: flex; flex-direction: column; gap: 12px; }
 .card + .card { padding-top: 18px; border-top: 1px solid var(--line); }
@@ -80,4 +80,4 @@
 .sources, .card > .points { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .sources a { color: var(--accent); }
 
-@media (max-width: 1180px) { .layout { grid-template-columns: minmax(0, 1fr) 340px; } }
+@media (max-width: 1180px) { .layout { --right: 340px; } }

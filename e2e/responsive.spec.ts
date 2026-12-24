@@ -424,3 +424,18 @@ test.describe("更新の知らせ", () => {
     await expect(page.getByRole("dialog", { name: "お知らせ" })).toBeVisible();
   });
 });
+
+test("広く見る：板と操作が隠れて、3Dだけになる。戻ると、板は元の高さのまま", async ({ page }) => {
+  const u = ui(page);
+  await page.goto("/");
+  await waitForScene(page);
+  const top = await viewAbove(page);
+  await page.getByRole("button", { name: "広く見る" }).tap();
+  for (const hidden of [u.header, board(page), page.locator(".tools"), page.locator(".dock")]) await expect(hidden).toBeHidden();
+  await expectNoScroll(page);
+  const back = page.getByRole("button", { name: "表示を戻す" });
+  expect((await back.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await back.tap();
+  await expect(u.browser).toBeVisible();
+  expect(await viewAbove(page)).toBe(top);
+});

@@ -11,6 +11,9 @@ import type { BoardSize } from "../ui/board/heights";
 import { useCoarse, useCompact } from "../ui/useCompact";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import type { useTheme } from "../ui/useTheme";
+import { Fold } from "../ui/wide/Fold";
+import { WideExit } from "../ui/wide/WideButton";
+import { useWide } from "../ui/wide/useWide";
 import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, nowText, parseSoundingsCsv, photoText, sectionOf, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
 import { momentMagnitude } from "../domain/uplift/okada";
 import { StatusBar } from "../ui/StatusBar";
@@ -42,6 +45,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [failed, setFailed] = useState(false);
   const [help, setHelp] = useState(false);
   const [board, setBoard] = useState<BoardSize>("half");
+  const [folded, setFolded] = useState(false), [wide, setWide] = useWide(failed || loadError);
 
   const [t, setT] = useState(1);
   const [playing, setPlaying] = useState(false);
@@ -110,7 +114,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     const watch = new ResizeObserver(tell);
     for (const el of [view, notes, view.parentElement?.querySelector(".board")]) if (el) watch.observe(el);
     return () => watch.disconnect();
-  }, [data, ready, compact, board]);
+  }, [data, ready, compact, board, wide]);
   useEffect(() => { sceneRef.current?.setSection(sec.a, sec.b); }, [sec, rise, exag, upExag, terrain]);
 
   // 再生：地震前から地震後まで PLAY_SECONDS 秒で動かす
@@ -147,8 +151,8 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const now = nowText(t, slip), tLabel = t === 0 || (t === 1 && slip === 1) ? now : `${Math.round(t * 100)}%`, spot = hover ?? picked;
 
   return (
-    <div className="app">
-      <AppHeader page="noto" choice={choice} setChoice={setChoice} onHelp={() => setHelp(true)}>
+    <div className={`app${wide ? " is-wide" : ""}${!compact && folded ? " fold-right" : ""}`}>
+      <AppHeader page="noto" choice={choice} setChoice={setChoice} onHelp={() => setHelp(true)} onWide={failed || loadError ? undefined : () => setWide(true)}>
         <p className="lead">2024年 能登半島地震の隆起を、地震前後の写真と地形で再現</p>
       </AppHeader>
 
@@ -289,6 +293,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           </section>
         </aside>
         </Board>
+        {!compact && <Fold side="right" name="操作と数値" folded={folded} onFold={setFolded} />}
       </main>
       <StatusBar
         items={[
@@ -300,6 +305,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
         ]}
         note="研究・検証用の暫定モデル。防災の判断には使わない"
       />
+      {wide && <WideExit onClick={() => setWide(false)} />}
       {help && <HelpDrawer page="noto" onClose={() => setHelp(false)} />}
     </div>
   );

@@ -1,0 +1,56 @@
+/* 3Dを広く見せる仕組み：板を1枚ずつたたむつまみ（.fold）と、板と操作をまとめて隠す「広く見る」（.is-wide）。
+   携帯の画面の決まり（compact.css）より後に読む */
+
+/* ---- 板のつまみ。開いているときは板の縁に、たたむと画面の端に立つ細い見出しになる ---- */
+.fold { position: absolute; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; color: var(--muted); }
+.fold:not(.is-folded) { top: 30%; width: 24px; height: 56px; }
+.fold.is-left:not(.is-folded) { left: calc(var(--gap) + var(--left) - 1px); border-left: 0; border-radius: 0 var(--r-ctl) var(--r-ctl) 0; }
+.fold.is-right:not(.is-folded) { right: calc(var(--gap) + var(--right) - 1px); border-right: 0; border-radius: var(--r-ctl) 0 0 var(--r-ctl); }
+.fold.is-folded { flex-direction: column; justify-content: flex-start; gap: 8px; width: 40px; padding: 12px 0 14px; top: calc(var(--gap) * 2 + var(--head)); }
+.fold.is-folded.is-left { left: var(--gap); }
+.fold.is-folded.is-right { right: var(--gap); }
+/* 1文字ずつ下へ折り返して縦に並べる。writing-mode の縦書きは、縦の寸法を持たない書体だと文字が重なる */
+.fold-text { flex: none; width: 1em; font-size: 13px; line-height: 1.25; text-align: center; word-break: break-all; line-break: anywhere; }
+.fold-text b { display: block; margin-top: 10px; font-weight: 600; color: var(--fg); }
+.fold-text .s-danger { color: var(--danger); }
+.fold-text .s-caution { color: var(--caution); }
+.ops.fold-left { --left: 40px; }
+.ops.fold-right { --right: 40px; }
+.fold-left .browser, .fold-right :is(.detail, .panel) { display: none; }
+
+/* 技術ガイドと地震の隆起は、板が3Dの横にあるので、たたむと3Dの枠そのものが広がる */
+.fold-right .layout, .is-wide .layout { grid-template-columns: minmax(0, 1fr); }
+.layout .fold.is-right:not(.is-folded) { right: calc(var(--right) - 1px); }
+.layout .fold.is-folded { top: 56px; right: 12px; }
+
+/* ---- 広く見る ---- */
+.wide-exit { position: absolute; z-index: 6; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.wide-exit kbd { margin: 0; padding: 1px 6px; border-radius: 5px; background: var(--veil-strong); font-size: 12px; font-weight: 400; opacity: 1; }
+.app:has(> .wide-exit) { position: relative; }
+.is-wide :is(.bar, .board, .browser, .detail, .panel, .fold, .stepper, .compass, .stage-row, .tools, .dock, .stage-read, .stage .legend), .is-wide .glass.hint { display: none; }
+.app.is-wide { --side: 0px; --head: 0px; --board: 0px !important; } /* 板の高さは、板が画面の要素に直に書いているので、ここで上書きする */
+.is-wide .stage { inset: var(--gap) 0 var(--foot); }
+.is-wide .layout { --top: 12px; }
+/* 何の写真か、計算の姿か、何倍に強調しているかの断りは、広く見ている間も残す。右上の「表示を戻す」はよける */
+.is-wide .layout :is(.guide-top, .noto-notes) { right: 172px; max-width: none; }
+.is-wide .guide-top .exag { margin-left: 0; }
+
+.dive.is-wide :is(.dive-top, .compass, .dive-keys, .dive-drift, .dive-gauges > div:not(.wide)) { display: none; }
+.dive.is-wide .dive-gauges { top: 12px; min-width: 0; padding: 8px 14px; }
+.dive .wide-exit { background: var(--glass-thin); }
+
+@media (max-width: 900px), (max-height: 520px) {
+  .wide-exit { top: 8px; right: 8px; }
+  .is-wide .layout :is(.guide-top, .noto-notes) { right: 148px; }
+  .bar .wide-btn { min-width: 44px; min-height: 40px; }
+}
+@media (max-width: 1360px) { .bar .wide-btn .lbl { display: none; } }
+@media (max-width: 900px) { .dive .wide-btn .lbl { display: none; } }
+
+/* 指で押したあとに、色が残らないようにする */
+@media (hover: hover) { .fold:hover, .wide-exit:hover { color: var(--accent); } }
+
+/* 板をたたむ・開くときは、3Dの操作と、写している所の真ん中を、一緒に滑らせる */
+@media (prefers-reduced-motion: no-preference) {
+  .ops .stage { transition: left 240ms cubic-bezier(0.2, 0, 0, 1), right 240ms cubic-bezier(0.2, 0, 0, 1); }
+}

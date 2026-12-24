@@ -9,15 +9,18 @@ import { NewsDrawer } from "./news/NewsDrawer";
 import { UpdateNotice } from "./news/UpdateNotice";
 import { useNewVersion } from "./news/newVersion";
 import { useNews } from "./news/useNews";
+import { WideButton } from "./wide/WideButton";
 
 export type Page = "ops" | "guide" | "noto";
 const PAGE_NAME: Record<Page, string> = { ops: "業務の画面", guide: "技術ガイド", noto: "地震の隆起" };
 
-export function AppHeader({ page, choice, setChoice, onHelp, children }: {
+export function AppHeader({ page, choice, setChoice, onHelp, onWide, children }: {
   page: Page;
   choice: ThemeChoice;
   setChoice: (c: ThemeChoice) => void;
   onHelp: () => void;
+  /** 広く見る。3Dを出せないときは渡さない */
+  onWide?: () => void;
   children?: ReactNode;
 }) {
   const news = useNews();
@@ -58,6 +61,7 @@ export function AppHeader({ page, choice, setChoice, onHelp, children }: {
       </div>
       <div className="bar-group">
         {compact ? <>
+          {onWide && <WideButton onClick={onWide} />}
           {bell}
           {/* 携帯の画面では、3Dを広く見せるため、画面の切り替え・立場・使い方・テーマを1つにまとめる */}
           <Popover icon="menu" label="メニュー" button="btn menu-btn" panel="bar-menu" tour="menu">
@@ -70,6 +74,7 @@ export function AppHeader({ page, choice, setChoice, onHelp, children }: {
           </Popover>
         </> : <>
           {children}
+          {onWide && <WideButton onClick={onWide} />}
           {bell}
           <button type="button" className="btn help-btn" onClick={onHelp} data-tour="help" aria-label="使い方" title="使い方"><Icon name="info" /><span className="lbl">使い方</span></button>
           {themes}

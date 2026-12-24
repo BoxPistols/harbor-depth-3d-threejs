@@ -24,13 +24,16 @@ import { CHAPTERS, CUT, SWITCHES, idleOf, toOptions, type Show } from "../ui/gui
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { useCoarse, useCompact } from "../ui/useCompact";
 import type { useTheme } from "../ui/useTheme";
+import { Fold } from "../ui/wide/Fold";
+import { WideExit } from "../ui/wide/WideButton";
+import { useWide } from "../ui/wide/useWide";
 import { SourcesDialog } from "./ops/SourcesDialog";
 import { Legend } from "./ops/Stage";
 
 type Ends = { a: Pt | null; b: Pt | null };
 const NONE: Ends = { a: null, b: null };
 /** 3Dの上に重ねる札と板 */
-const COVERS = ".bar-group, .stepper, .guide-top > *, .readout, .compass, .board.is-sheet";
+const COVERS = ".bar-group, .stepper, .guide-top > *, .readout, .compass, .board.is-sheet, .fold, .wide-exit";
 const TIER_NAME = { high: "高", medium: "中", low: "低" } as const;
 const COLORS: [SeabedColor, string][] = [["real", "実際の見た目"], ["depth", "水深"], ["need", "必要水深との差"]];
 
@@ -61,6 +64,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const judged = useMemo(() => (site ? zones.map((zone) => ({ zone, stats: zoneStats(site.field, zone, shown.years) })).sort(byUrgency) : []), [site, zones, shown.years]);
 
   const compact = useCompact();
+  const [folded, setFolded] = useState(false), [wide, setWide] = useWide(!!failed || state.status === "error");
   const cutRef = useRef<HTMLDivElement>(null), picked = useRef(false);
   const stepperRef = useRef<HTMLElement>(null), layoutRef = useRef<HTMLElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), labelRef = useRef<HTMLDivElement>(null);
   const { ref: sceneRef, ready, progress, still } = usePortScene(canvasRef, labelRef, failed ? null : site, toOptions(shown, theme.dark), chapter.view, {
@@ -101,7 +105,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     const watch = new ResizeObserver(tell);
     for (const el of [view, top, sheet]) watch.observe(el);
     return () => watch.disconnect();
-  }, [ready, compact, shown, sceneRef]);
+  }, [ready, compact, shown, folded, wide, sceneRef]);
 
   const open = (i: number) => { setStep(i); setShow(CHAPTERS[i].show); setOn(true); };
   useEffect(() => { if (reading) sceneRef.current?.go(chapter.view, 1800); }, [reading, chapter, sceneRef]);
@@ -154,8 +158,8 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     </div>
   );
   return (
-    <div className="app">
-      <AppHeader page="guide" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)}>
+    <div className={`app${wide ? " is-wide" : ""}${!compact && folded ? " fold-right" : ""}`}>
+      <AppHeader page="guide" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)} onWide={failed || state.status === "error" ? undefined : () => setWide(true)}>
         <div className="seg" role="group" aria-label="見かた">
           <button type="button" aria-pressed={reading} onClick={() => { setMode("guide"); open(step); }}><Icon name="book" /><span>章ごとに読む</span></button>
           <button type="button" aria-pressed={!reading} onClick={() => { setShow(shown); setMode("free"); }}><Icon name="hand" /><span>自由に触る</span></button>
@@ -276,6 +280,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           <p className="status" role="status">{notice}</p>
         </aside>
         </Board>
+        {!compact && <Fold side="right" name="説明" folded={folded} onFold={setFolded} note={reading ? { text: chapter.short } : undefined} />}
       </main>
       <StatusBar
         items={[
@@ -287,6 +292,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
         note="地形と水深は実測、区画・漁船・記録は仮"
         onSources={() => setSources(true)}
       />
+      {wide && <WideExit onClick={() => setWide(false)} />}
       {help && <HelpDrawer page="guide" onClose={() => setHelp(false)} />}
       {sources && <SourcesDialog meta={site?.data.meta ?? null} onClose={() => setSources(false)} />}
     </div>
