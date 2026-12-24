@@ -5,8 +5,14 @@ import { skyGlsl, HASH_GLSL, type Sky } from "./sky";
 import { makePass, type Drawer, type Uniforms } from "./passes";
 import type { Detail } from "./quality";
 import { bakeSeaMaps, SWELLS, WARP_GLSL, waveSpeed, type WaterAt } from "./swell";
-import type { SeaLook, SeaSite, Weather } from "./types";
+import type { SeaLook, SeaPlace, SeaSite, Weather } from "./types";
 import { DOWNWIND, waveGlsl, waveLiftGlsl, type Waves } from "./waves";
+
+/** 福田の沖（遠州灘）。砂を含んで濁った緑の海 */
+const ENSHU: SeaPlace = {
+  downwind: DOWNWIND, swells: SWELLS, murk: 2.1,
+  offshore: [0.020, 0.066, 0.071], deep: [0.010, 0.038, 0.054], coast: [0.060, 0.088, 0.059], sand: [0.160, 0.182, 0.126],
+};
 
 // 泡の模様。r：泡の残りやすさ（大きなむらと、ちぎれた網の目）、g：細かい気泡、b：大きなむら。端がつながる
 const FOAM = /* glsl */ `
@@ -60,25 +66,37 @@ function fanGrid(rings: number, sectors: number) {
   return grid;
 }
 
-const plain = SWELLS.map(({ dir, period }) => { const l = waveSpeed(400, period) * period; return [dir[0] / l, dir[1] / l] as const; });
-const vec2 = ([x, y]: readonly [number, number]) => `vec2(${x.toFixed(7)}, ${y.toFixed(7)})`;
+const vec2 = ([x, y]: readonly [number, number], k = 1) => `vec2(${(x * k).toFixed(7)}, ${(y * k).toFixed(7)})`;
+const vec3 = (c: readonly [number, number, number]) => `vec3(${c.map((v) => v.toFixed(3)).join(", ")})`;
+/** 沖の平らなうねりの、1m あたりの進み（周期を1とした数） */
+const plain = ({ dir, period }: SeaPlace["swells"][number]) => vec2(dir, 1 / (waveSpeed(400, period) * period));
 
 // 場所の様子（港の形の場）と、屈折しながら岸へ寄るうねり。頂点と画素の両方で使う
-const PLACE_GLSL = (both: boolean) => /* glsl */ `
+const PLACE_GLSL = (both: boolean, place: SeaPlace) => /* glsl */ `
   uniform highp sampler2D tField, tFar, tSwell0, tSwell1, tFoam;
+  uniform highp sampler2D tDepth; uniform vec4 uDepthRect; uniform float uRise, uMoving, uHalf;
   uniform float uSite, uTall; uniform vec2 uTurn, uCount;
   ${WARP_GLSL}
   // 岸までの距離（m）・外海への開き・測った範囲・砕波
   struct Place { float shore, open, seen, surf; };
+  // 海底の高さ（m）
+  float bedOf(vec2 uv) { vec2 b = textureLod(tDepth, uv, 0.0).rg; return b.r + b.g * uRise; }
+  float bedAt(vec2 p) { return bedOf((p - uDepthRect.xy) / uDepthRect.zw); }
   Place placeAt(vec2 p) {
     if (uSite < 0.5) return Place(4000.0, 1.0, 0.0, 0.0);
-    vec4 f = textureLod(tField, p / 1640.0 + 0.5, 0.0); vec2 g = textureLod(tFar, p / 16384.0 + 0.5, 0.0).rg;
-    float near = (f.r * 255.0 - 128.0) * 0.5, far = (g.r * 255.0 - 128.0) * 8.0, core = 1.0 - smoothstep(776.0, 818.0, max(abs(p.x), abs(p.y)));
+    vec4 f = textureLod(tField, p / (2.0 * uHalf) + 0.5, 0.0); vec2 g = textureLod(tFar, p / 16384.0 + 0.5, 0.0).rg;
+    float near = (f.r * 255.0 - 128.0) * 0.5, far = (g.r * 255.0 - 128.0) * 8.0, core = 1.0 - smoothstep(uHalf - 44.0, uHalf - 2.0, max(abs(p.x), abs(p.y)));
+    if (uMoving > 0.5) {
+      // 地面が動く所：深さを底の傾きで割ると、水ぎわまでのおよその距離になる。波は 2.5m より浅い所で砕ける
+      float h = bedAt(p); vec2 e = vec2(5.0, 0.0), rise = vec2(bedAt(p + e) - bedAt(p - e), bedAt(p + e.yx) - bedAt(p - e.yx)) / 10.0;
+      near = clamp(-h / max(length(rise), 0.02), -20.0, 63.0);
+      f.a = f.g * smoothstep(-2.5, -0.5, h);
+    }
     near = mix(near, max(near, far), smoothstep(52.0, 63.0, near));        // 細かい場は 64m で頭打ちなので、その先は粗い場で補う
     float shore = mix(far, near, core), coast = smoothstep(150.0, 30.0, far) * g.g;
     return Place(shore, mix(g.g, f.g, core), f.b * core, mix(coast, f.a, core));
   }
-  float wallAt(vec2 p) { return (textureLod(tField, p / 1640.0 + 0.5, 0.0).r * 255.0 - 128.0) * 0.5; }
+  float wallAt(vec2 p) { return (textureLod(tField, p / (2.0 * uHalf) + 0.5, 0.0).r * 255.0 - 128.0) * 0.5; }
   // うねりの1組。lift：高さ（m）、slope：傾き、behind：山から後ろへ何周期分か（0〜1）、mark：山ごとに違う、砕け方を決める模様の位置
   struct Train { float lift; vec2 slope; float behind; vec2 mark; };
   Train train(vec2 p, vec2 dir, vec4 map, float turn, float count, float tall, float shallow, float size, float wobble) {
@@ -88,7 +106,7 @@ const PLACE_GLSL = (both: boolean) => /* glsl */ `
     float m = 0.7 * shallow, high = tall * (0.35 + 1.3 * rough) * fade;
     return Train(high * (cos(a) + 0.5 * m * cos(2.0 * a - 0.9)), high * map.yz * -(sin(a) + m * sin(2.0 * a - 0.9)), 1.0 - fract(at), vec2(along / 230.0 + id * 0.31, id * 0.617));
   }
-  const vec2 PLAIN0 = ${vec2(plain[0])}, PLAIN1 = ${vec2(plain[1])};
+  const vec2 PLAIN0 = ${plain(place.swells[0])}, PLAIN1 = ${plain(place.swells[1])};
   vec4 swellMap0(vec2 p) { return uSite > 0.5 ? textureLod(tSwell0, warpUv(p), 0.0) : vec4(0.0, PLAIN0 * 6.28318531, 0.0); }
   ${both ? "vec4 swellMap1(vec2 p) { return uSite > 0.5 ? textureLod(tSwell1, warpUv(p), 0.0) : vec4(0.0, PLAIN1 * 6.28318531, 0.0); }" : ""}
   // 山の並びが定規で引いた線に見えないように、場所ごとに少し早めたり遅らせたりする量（周期を1とした数）
@@ -97,11 +115,11 @@ const PLACE_GLSL = (both: boolean) => /* glsl */ `
   float shallowOf(vec4 map) { return clamp(length(map.yz) / (length(PLAIN0) * 6.28318531) - 1.0, 0.0, 1.0); }
 `;
 
-const vertexShader = (rich: boolean, detail: Detail) => /* glsl */ `
+const vertexShader = (rich: boolean, detail: Detail, place: SeaPlace) => /* glsl */ `
   precision highp sampler2D;
   uniform vec4 uGrid; uniform vec2 uFan; uniform vec3 uChop;
   out vec3 vW; out vec2 vP; out float vLift;                               // 動いた後の位置、動く前の位置、高さ
-  ${rich ? waveLiftGlsl(detail.waves) + PLACE_GLSL(true) : ""}
+  ${rich ? waveLiftGlsl(detail.waves) + PLACE_GLSL(true, place) : ""}
   void main() {
     float s = mix(uGrid.y, uGrid.z, position.x), r = uGrid.x * sinh(s), a = uFan.x + uFan.y * position.y;
     vP = cameraPosition.xz + r * vec2(cos(a), sin(a));
@@ -118,11 +136,11 @@ const vertexShader = (rich: boolean, detail: Detail) => /* glsl */ `
     gl_Position.z = min(gl_Position.z, gl_Position.w * 0.999999);           // 水平線の近くが、カメラの見える限りより遠くても、切り取られないようにする
   }`;
 
-const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* glsl */ `
+const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: SeaPlace) => /* glsl */ `
   precision highp sampler2D; precision highp sampler2DShadow;
   #define TAU 6.28318531
-  ${skyGlsl(rich)}${waveGlsl(detail.waves)}${PLACE_GLSL(rich)}
-  uniform sampler2D tDepth, tWater; uniform vec4 uDepthRect; uniform float uClear, uExag, uTime, uFoam; uniform vec3 uChop;
+  ${skyGlsl(rich)}${waveGlsl(detail.waves)}${PLACE_GLSL(rich, place)}
+  uniform sampler2D tWater; uniform float uClear, uExag, uTime, uFoam; uniform vec3 uChop;
   ${detail.shadow ? "uniform sampler2DShadow tShade; uniform mat4 uShadeMatrix; uniform float uShadeTexel;" : ""}
   in vec3 vW; in vec2 vP; in float vLift; out vec4 o;
 
@@ -147,11 +165,11 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
   // 視線の先で、描いてある（縦に強調された）海底に当たるまでの、本当の水の深さ（m）
   float waterDepth(vec2 p, vec3 v, float most) {
     vec2 run = -v.xz / max(v.y, 0.08) * uExag / uDepthRect.zw, uv = (p - uDepthRect.xy) / uDepthRect.zw;
-    float before = 0.0, d = 0.0, over = -textureLod(tDepth, uv, 0.0).r;      // over は、そこの深さが d をどれだけ上回るか
+    float before = 0.0, d = 0.0, over = -bedOf(uv);      // over は、そこの深さが d をどれだけ上回るか
     if (over <= 0.0) return 0.0;
     for (int i = 1; i <= ${rich ? 12 : 5}; i++) {
       d = most * float(i) / ${rich ? "12.0" : "5.0"};
-      float next = -textureLod(tDepth, uv + run * d, 0.0).r - d;
+      float next = -bedOf(uv + run * d) - d;
       if (next <= 0.0) return mix(before, d, over / (over - next));
       before = d; over = next;
     }
@@ -170,7 +188,8 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
   void main() {
     Place at = placeAt(vP);
     vec4 muddy = uSite > 0.5 ? textureLod(tWater, warpUv(vP), 0.0) : vec4(0.0, 9.0, 0.0, 0.0);
-    at.surf = muddy.b;
+    if (uMoving < 0.5) at.surf = muddy.b;
+    else if (bedAt(vP) > 0.0 && max(abs(vP.x), abs(vP.y)) < uHalf) discard;   // 地面の網が粗くても、水ぎわは画素ごとに決める
     if (at.shore < -10.0) discard;                                           // 陸の奥。陸の面に隠れるので、計算を省く
     vec3 toEye = cameraPosition - vW; float dist = length(toEye); vec3 v = toEye / dist;
     vec2 dx = dFdx(vP), dy = dFdy(vP); float foot = max(length(dx), length(dy));
@@ -178,7 +197,7 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
 
     // 大きなむら。水の濁り・風の強弱・波の高さを、場所ごとに少しずつ変える
     float wide = texture(tFoam, vP / 2310.0 + 0.21).b, mid = texture(tFoam, vP * mat2(0.8, 0.6, -0.6, 0.8) / 640.0).b;
-    float gust = 0.62 + 0.76 * texture(tFoam, (vP - uTime * ${vec2([DOWNWIND[0] * 3, DOWNWIND[1] * 3])}) * vec2(1.0, 0.8) / 870.0 + 0.4).b;
+    float gust = 0.62 + 0.76 * texture(tFoam, (vP - uTime * ${vec2(place.downwind, 3)}) * vec2(1.0, 0.8) / 870.0 + 0.4).b;
 
     // うねり
     vec4 m0 = swellMap0(vP); float shallow = shallowOf(m0), edge = smoothstep(0.0, 10.0, at.shore), tall = uTall * calm * edge * (1.0 + 0.2 * shallow);
@@ -229,11 +248,11 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
 
     // 水の色（光をはね返す割合）。沖の青緑 → 岸に近い緑 → 砂を巻き上げた黄緑。港の中は暗い緑で、川から来る水は灰色がかる
     float drift = muddy.g * 1000.0 * (0.62 + 0.9 * wide) * (0.8 + 0.5 * mid), sand = max(at.surf * (0.6 + 0.6 * mid), muddy.a * (1.3 + 0.8 * mid));
-    vec3 offshore = mix(vec3(0.020, 0.066, 0.071), vec3(0.010, 0.038, 0.054), smoothstep(900.0, 4200.0, drift));
-    vec3 body = mix(offshore, vec3(0.060, 0.088, 0.059), smoothstep(800.0, 100.0, drift));
-    body = mix(body, vec3(0.160, 0.182, 0.126), clamp(sand, 0.0, 1.0));
+    vec3 offshore = mix(${vec3(place.offshore)}, ${vec3(place.deep)}, smoothstep(900.0, 4200.0, drift));
+    vec3 body = mix(offshore, ${vec3(place.coast)}, smoothstep(800.0, 100.0, drift));
+    body = mix(body, ${vec3(place.sand)}, clamp(sand, 0.0, 1.0));
     vec3 inner = mix(vec3(0.038, 0.062, 0.041), vec3(0.074, 0.104, 0.072), muddy.r * (0.8 + 0.3 * mid));
-    float shoal = at.seen * smoothstep(-7.5, -1.0, textureLod(tDepth, (vP - uDepthRect.xy) / uDepthRect.zw, 0.0).r) * (0.75 + 0.5 * mid);
+    float shoal = at.seen * smoothstep(-7.5, -1.0, bedAt(vP)) * (0.75 + 0.5 * mid);
     inner = mix(inner, vec3(0.076, 0.088, 0.057), shoal * (1.0 - 0.5 * muddy.r));                      // 浅い所は、底の泥が混じって茶色がかる
     body = mix(inner, body * (0.80 + 0.28 * wide + 0.18 * mid) * mix(vec3(1.0), vec3(1.10, 1.0, 0.86), (mid - 0.5) * 0.8), smoothstep(0.02, 0.4, calm));
 
@@ -244,8 +263,8 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
     // 水の透け。測った範囲だけ、海底までの本当の深さから、残る光を求める
     float through = 0.0;
     if (at.seen > 0.01 && uSite > 0.5) {
-      float deep = waterDepth(vP, v, mix(3.0, 11.0, step(0.01, uClear)));
-      float loss = mix(2.1, 0.035, uClear);
+      float deep = waterDepth(vP, v, mix(${(6.3 / place.murk).toFixed(1)}, 11.0, step(0.01, uClear)));
+      float loss = mix(${place.murk.toFixed(2)}, 0.035, uClear);
       through = exp(-loss * (deep + 0.3 * (1.0 - uClear))) * at.seen;
     }
     vec3 water = body * light * (1.0 - through);
@@ -258,7 +277,7 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number) => /* g
     Roll roll = rollOf(t0, m0.yz, at.surf, rag);
     ${rich ? "Roll other = rollOf(t1, m1.yz, at.surf * 0.85, rag); if (other.tail > roll.tail) roll = other;" : ""}
     // 砕けたあとに漂う薄い泡。ゆっくり岸へ流れる
-    float foam = at.surf * at.surf * 0.62 * smoothstep(0.42, 0.8, texture(tFoam, (vP - uTime * ${vec2([DOWNWIND[0] * 0.35, DOWNWIND[1] * 0.35])}) / 210.0 + 0.6).b);
+    float foam = at.surf * at.surf * 0.62 * smoothstep(0.42, 0.8, texture(tFoam, (vP - uTime * ${vec2(place.downwind, 0.35)}) / 210.0 + 0.6).b);
     // 水ぎわ：波が寄せるたびに広がる白い縁。外海に向いた岸ほど太い。陸の側（shore が負）の、低い斜路の上などには描かない
     float d = at.shore + rag * mix(0.6, 5.0, calm), surge = 0.5 + 0.5 * cos((t0.behind + at.shore * 0.012) * TAU);
     float wash = smoothstep(0.02, 0.4, calm) * smoothstep(-6.0, -1.0, at.shore), reach = exp(-max(d, 0.0) / 7.0);
@@ -317,12 +336,12 @@ function reader(texture: THREE.DataTexture, [x0, z0, w, d]: readonly [number, nu
 }
 
 /** 港の形の画像から、うねりを解くのに要る「場所の様子」を読む */
-export function waterOf({ field, far, depth, depthRect }: SeaSite): WaterAt {
-  const near: [number, number, number, number] = [-820, -820, 1640, 1640], wide: [number, number, number, number] = [-8192, -8192, 16384, 16384];
+export function waterOf({ field, far, depth, depthRect, half = 820 }: SeaSite): WaterAt {
+  const near: [number, number, number, number] = [-half, -half, half * 2, half * 2], wide: [number, number, number, number] = [-8192, -8192, 16384, 16384];
   const shore = reader(field, near), open = reader(field, near, 1), surf = reader(field, near, 3), shoreFar = reader(far, wide), openFar = reader(far, wide, 1), bed = reader(depth, depthRect);
   const [x0, z0, w, d] = depthRect;
   return (x, z) => {
-    const inside = Math.abs(x) < 818 && Math.abs(z) < 818, land = inside ? shore(x, z) < 128 : shoreFar(x, z) < 128;
+    const inside = Math.abs(x) < half - 2 && Math.abs(z) < half - 2, land = inside ? shore(x, z) < 128 : shoreFar(x, z) < 128;
     const measured = x > x0 && x < x0 + w && z > z0 && z < z0 + d;
     const opened = (inside ? open(x, z) : openFar(x, z)) / 255, coast = (shoreFar(x, z) - 128) * 8;
     return {
@@ -343,7 +362,7 @@ export interface Sea {
   dispose(): void;
 }
 
-export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Detail, sky: Sky, waves: Waves, sun: THREE.DirectionalLight): Sea {
+export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Detail, sky: Sky, waves: Waves, sun: THREE.DirectionalLight, place = ENSHU): Sea {
   const rich = detail.waves > 0;
   const foam = new THREE.WebGLRenderTarget(detail.foam, detail.foam, {
     depthBuffer: false, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter,
@@ -354,6 +373,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
   const own: Uniforms = {
     tFoam: { value: foam.texture }, tField: { value: empty }, tFar: { value: empty }, tDepth: { value: empty }, tSwell0: { value: empty }, tSwell1: { value: empty }, tWater: { value: empty },
     uDepthRect: { value: new THREE.Vector4(0, 0, 1, 1) }, uSite: { value: 0 }, uClear: { value: 0 }, uExag: { value: 1 }, uFoam: { value: 1 },
+    uRise: { value: 0 }, uMoving: { value: 0 }, uHalf: { value: 820 },
     uGrid: { value: new THREE.Vector4(1, 0, 1, 0) }, uFan: { value: new THREE.Vector2(0, Math.PI * 2) }, uChop: { value: new THREE.Vector3(1.25, 1.4, 1.3) },
     uTall: { value: 0.22 }, uTurn: { value: new THREE.Vector2() }, uCount: { value: new THREE.Vector2() },
     tShade: { value: null }, uShadeMatrix: { value: sun.shadow.matrix }, uShadeTexel: { value: 1 / Math.max(detail.shadow, 1) },
@@ -363,7 +383,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
     glslVersion: THREE.GLSL3, transparent: true, premultipliedAlpha: true, depthWrite: true,
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,      // 高さがほとんど同じ砂浜では、陸の面を手前に残す
     uniforms: { ...sky.uniforms, tCloud: (sky.backdrop.material as THREE.ShaderMaterial).uniforms.tCloud, ...waves.uniforms, ...own },
-    vertexShader: vertexShader(rich, detail), fragmentShader: fragmentShader(rich, detail, sky.width),
+    vertexShader: vertexShader(rich, detail, place), fragmentShader: fragmentShader(rich, detail, sky.width, place),
   });
   const object = new THREE.Mesh(grid, water);
   object.name = "sea";
@@ -417,20 +437,23 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
         texture.needsUpdate = true;
       }
       own.uDepthRect.value.set(...site.depthRect);
-      const { water: muddy, swells } = bakeSeaMaps(waterOf(site), rich ? 2 : 1);
+      own.uHalf.value = site.half ?? 820;
+      own.uMoving.value = site.moving ? 1 : 0;
+      const { water: muddy, swells } = bakeSeaMaps(waterOf(site), place.swells.slice(0, rich ? 2 : 1));
       own.tWater.value = muddy;
       swells.forEach((texture, i) => { own[`tSwell${i}`].value = texture; });
       baked = [muddy, ...swells];
     },
-    setLook({ visible, clarity, exag }) {
+    setLook({ visible, clarity, exag, rise }) {
       if (visible !== undefined) object.visible = visible;
       if (clarity !== undefined) own.uClear.value = THREE.MathUtils.clamp(clarity, 0, 1);
       if (exag !== undefined) own.uExag.value = Math.max(exag, 0.1);
+      if (rise !== undefined) own.uRise.value = rise;
     },
     update({ wind }, time, dt, camera) {
       if (!object.visible) return;
       waves.update(wind, time, dt);
-      SWELLS.forEach(({ period }, i) => {                                  // 1周期の中の位置と、何番目の山か。長い時間がたっても細かさを失わないように、分けて渡す
+      place.swells.forEach(({ period }, i) => {                                  // 1周期の中の位置と、何番目の山か。長い時間がたっても細かさを失わないように、分けて渡す
         own.uTurn.value.setComponent(i, (time / period) % 1);
         own.uCount.value.setComponent(i, Math.floor(time / period) % 4096);
       });

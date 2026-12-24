@@ -18,6 +18,22 @@ export interface Weather {
   wind: number;
 }
 
+type Rgb = readonly [number, number, number];
+/** 海の土地柄：風とうねりの向き、水の色と濁り */
+export interface SeaPlace {
+  /** 風下の向き（x＝東、z＝南。長さ1） */
+  downwind: readonly [number, number];
+  /** うねりの、進む向き（長さ1）と山が来る間隔（秒）。2組を重ねる */
+  swells: readonly [{ dir: readonly [number, number]; period: number }, { dir: readonly [number, number]; period: number }];
+  /** 濁り。水 1m あたりに失われる光の強さ */
+  murk: number;
+  /** 水がはね返す光の割合（リニアの RGB）。岸の沖・はるか沖・岸の近く・砂を巻き上げた所 */
+  offshore: Rgb;
+  deep: Rgb;
+  coast: Rgb;
+  sand: Rgb;
+}
+
 /** 海が港の形を知るための入力。どれも省ける（省けば外海として描く） */
 export interface SeaSite {
   /** sea.bin。RGBA8・2m 格子・±820m。岸までの距離・外海への開き・測った範囲・砕波（v は北から南へ増える） */
@@ -28,6 +44,13 @@ export interface SeaSite {
   depth: THREE.DataTexture;
   /** depth が覆う範囲：x0・z0・幅・奥行（m） */
   depthRect: [number, number, number, number];
+  /** field が覆う範囲の半分（m）。省けば 820 */
+  half?: number;
+  /**
+   * 地面が動く場所か。depth の2つ目の成分（動く量、m）に setSea の rise を掛けて、高さに足す。
+   * 岸までの距離と波の砕ける所は、field の代わりに、その時の深さと傾きから求める
+   */
+  moving?: boolean;
 }
 
 /** 海の見せ方 */
@@ -37,6 +60,8 @@ export interface SeaLook {
   clarity: number;
   /** 海底の縦の強調（描いてある海底の高さ ÷ 本当の高さ） */
   exag: number;
+  /** 地面が動いた割合（SeaSite の moving のときだけ使う） */
+  rise: number;
 }
 
 /** ほかの材質からも使える値。どれも setWeather と update が書き換える */

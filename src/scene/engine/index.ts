@@ -6,13 +6,13 @@ import { createPost } from "./post";
 import { DETAIL } from "./quality";
 import { createSea } from "./sea";
 import { createSky } from "./sky";
-import type { Engine, SeaLook, Tier, Weather } from "./types";
+import type { Engine, SeaLook, SeaPlace, Tier, Weather } from "./types";
 import { createWaves } from "./waves";
 
 export { detectTier, tierFrom } from "./quality";
 export { paintFor, toneInverse, toneMap, TONE_GLSL } from "./tone";
 export { SKY_GLSL } from "./air";
-export type { Engine, EngineUniforms, SeaLook, SeaSite, Tier, Weather } from "./types";
+export type { Engine, EngineUniforms, SeaLook, SeaPlace, SeaSite, Tier, Weather } from "./types";
 
 /** 昼（ライトの画面）。空中写真の影と同じ向きの太陽 */
 export const DAY: Weather = { sun: 50, azimuth: 142, cover: 0.22, haze: 0.3, wind: 5 };
@@ -24,7 +24,8 @@ const CORE = { half: 822, low: -2, high: 40 };
 /** 地面と海がはね返す割合の平均（空の環境マップの下半分と同じ値） */
 const GROUND = new THREE.Color(0.115, 0.12, 0.09);
 
-export function createEngine(gl: THREE.WebGLRenderer, tier: Tier): Engine {
+/** place は海の土地柄。省けば福田の沖（遠州灘） */
+export function createEngine(gl: THREE.WebGLRenderer, tier: Tier, place?: SeaPlace): Engine {
   const detail = DETAIL[tier], drawer = createDrawer(gl);
   const before = { toneMapping: gl.toneMapping, exposure: gl.toneMappingExposure, enabled: gl.shadowMap.enabled, type: gl.shadowMap.type, auto: gl.shadowMap.autoUpdate };
   // low だけは画面へ直接描くので、材質の側で画面の明るさへ変える。ほかの段は、仕上げで1回だけ変える
@@ -34,7 +35,7 @@ export function createEngine(gl: THREE.WebGLRenderer, tier: Tier): Engine {
   gl.shadowMap.type = THREE.PCFShadowMap;
   gl.shadowMap.autoUpdate = false;                                       // 影は、日差しの向きか物の形が変わったときだけ描き直す
 
-  const sky = createSky(gl, drawer, detail), waves = createWaves(gl, drawer, detail.waves);
+  const sky = createSky(gl, drawer, detail), waves = createWaves(gl, drawer, detail.waves, place?.downwind);
   const sun = new THREE.DirectionalLight(), ambient = new THREE.HemisphereLight();
   sun.name = "sun";
   sun.castShadow = detail.shadow > 0;
@@ -42,7 +43,7 @@ export function createEngine(gl: THREE.WebGLRenderer, tier: Tier): Engine {
   sun.shadow.normalBias = tier === "high" ? 0.35 : 0.7;
   sun.shadow.camera.up.set(0, 0, -1);                                    // 影の画像の縦を南北にそろえ、四角い芯の範囲を無駄なく覆う
   ambient.visible = detail.sky === 0;
-  const sea = createSea(gl, drawer, detail, sky, waves, sun), post = detail.samples ? createPost(gl, drawer, detail) : null;
+  const sea = createSea(gl, drawer, detail, sky, waves, sun, place), post = detail.samples ? createPost(gl, drawer, detail) : null;
 
   const size = new THREE.Vector2(), corner = new THREE.Vector3();
   let weather: Weather = { ...DAY }, set = false;
