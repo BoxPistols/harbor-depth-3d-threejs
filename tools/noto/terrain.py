@@ -5,6 +5,7 @@
    漁港の防波堤と岸壁も、こちらを使う（1 の 5m の升では、斜めの防波堤が階段の形になるため）
 3. 今も海の下の所          推定。地震後の海岸線からの距離と、砂浜の平衡断面（水深 = 0.1 × 距離^(2/3)。Dean 1977）
 """
+import json
 import sys
 import cv2
 from scipy.ndimage import distance_transform_edt, label, minimum_filter
@@ -26,6 +27,23 @@ BLOCKS = [
     ((136.73145, 37.27891), (136.73118, 37.27812)),
     ((136.73104, 37.27783), (136.73088, 37.27708)),
     ((136.73073, 37.27683), (136.73034, 37.27608)),
+]
+# 漁港の防波堤と突堤の輪郭（1m の標高タイルから読んだ、角の場面の座標。x が東、z が南。m）。高さの違う所ごとに、凸の形に分ける
+WALLS = [
+    [(226.5, -640), (232, -640), (226, -553), (220.5, -553)],                                # 西の岸壁の胸壁
+    [(232, -640), (236.5, -638), (232.5, -552), (226, -553)],                                # 西の岸壁の通路
+    [(220.5, -553), (223.5, -553), (247, -498), (240, -492)],                                # 防波堤の根元の胸壁
+    [(247, -498), (254, -488), (247, -482.5), (240, -492)],
+    [(223.5, -553), (228, -553), (253.5, -497), (247, -498)],
+    [(228, -553), (233, -552), (258.5, -498), (253.5, -497)],
+    [(247, -482.5), (257.5, -488), (272, -461.5), (289, -424), (279.5, -418.5), (276, -417)],
+    [(279.5, -418.5), (289, -424), (297.5, -406), (287, -401)],
+    [(276, -417), (279.5, -418.5), (287, -401), (283, -399.5)],
+    [(283, -399.5), (299.5, -406.5), (331.5, -337), (314.5, -330.5)],
+    [(314.5, -330.5), (331.5, -337), (342.5, -311.5), (327, -303.5)],                        # 防波堤の先端
+    [(259, -495.5), (323, -495), (323, -489), (259, -490)],                                  # 西の突堤
+    [(370, -498.5), (471, -499.5), (471, -494), (370, -492)],                                # 東の突堤
+    [(417, -497.6), (471, -497), (471, -494.8), (417, -495.4)],                              # 東の突堤の胸壁
 ]
 
 
@@ -72,6 +90,22 @@ def survey(image, origin, lon, lat):
     return total / np.maximum(seen, 1), seen / 9
 
 
+def walls(image, origin):
+    """防波堤と突堤の輪郭と、地震前の天端の高さ（m）。高さは、輪郭の中の標高の中央値から、断層モデルの隆起を引く"""
+    out = []
+    for corners in WALLS:
+        x0, z0 = np.floor(np.min(corners, 0)).astype(int)
+        x, z = np.meshgrid(x0 + np.arange(110) + 0.5, z0 + np.arange(110) + 0.5)
+        inside = np.zeros(x.shape, np.uint8)
+        cv2.fillPoly(inside, [np.round((np.array(corners) - (x0, z0)) * 16).astype(np.int32)], 1, shift=4)
+        lon, lat = (WEST + EAST) / 2 + x / KX, (SOUTH + NORTH) / 2 - z / KY
+        height = (sample(image, origin, lon, lat, 17, 0) - model_uplift(lon, lat))[inside > 0]
+        out.append({"at": corners, "top": round(float(np.nanmedian(height)), 2)})
+        print(f"防波堤 {corners[0]}: 地震前の天端 {out[-1]['top']}m")
+    with open(os.path.join(OUT, "walls.json"), "w") as f:
+        json.dump(out, f, separators=(",", ":"))
+
+
 def core():
     lon, lat = grid()
     x, z = (lon - (WEST + EAST) / 2) * KX, ((SOUTH + NORTH) / 2 - lat) * KY
@@ -102,6 +136,7 @@ def core():
     emerged = (height <= 0) & (height + up > 0)
     print(f"海から陸になった面積 {emerged.sum() * STEP * HEIGHT / (ROWS - 1) / 1e4:.1f}ha、うち推定の升 {(emerged & (kind == GUESS)).sum() * STEP ** 2 / 1e4:.2f}ha")
     np.savez_compressed(os.path.join(CACHE, "core.npz"), height=height, kind=kind, up=up, after=after)
+    walls(dem1, at1)
     write_grid("bed.bin", height, 0.05)
     write_grid("kind.bin", kind.astype(np.float32), 1)
     return height
