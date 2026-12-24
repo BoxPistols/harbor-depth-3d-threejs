@@ -29,6 +29,8 @@ import { Legend } from "./ops/Stage";
 
 type Ends = { a: Pt | null; b: Pt | null };
 const NONE: Ends = { a: null, b: null };
+/** 3Dの上に重ねる札と板 */
+const COVERS = ".bar-group, .stepper, .guide-top > *, .readout, .compass, .board.is-sheet";
 const TIER_NAME = { high: "高", medium: "中", low: "低" } as const;
 const COLORS: [SeabedColor, string][] = [["real", "実際の見た目"], ["depth", "水深"], ["need", "必要水深との差"]];
 const SWITCHES: [key: "bed" | "mesh" | "contours" | "photo" | "sky" | "shadows" | "waves" | "murk" | "finish" | "zones" | "labels" | "light", label: string][] = [
@@ -85,20 +87,22 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   // low の段でも比べられる章か。低の段を自分で選んだときは、断りを出さない
   const limit = tier === "low" && !shown.light ? chapter.low : undefined;
 
-  // 携帯の画面では、説明の板と3Dの上の札に隠れていない所の真ん中に、見せたい所が来るようにする
+  // 携帯の画面では、説明の板と3Dの上の札に隠れていない所の真ん中に、見せたい所が来るようにする。区画の名札は、札の下で切れないようにする
   const compact = useCompact();
   useEffect(() => {
     const q = (s: string) => layoutRef.current?.querySelector(s), [view, top, read, sheet] = [q(".view"), q(".guide-top"), q(".readout"), q(".board")];
     if (!view || !top || !read || !sheet) return;
     const tell = () => {
       const v = view.getBoundingClientRect(), t = top.getBoundingClientRect(), r = read.getBoundingClientRect();
+      const covers = [...(layoutRef.current?.closest(".app")?.querySelectorAll(COVERS) ?? [])].map((el) => el.getBoundingClientRect()).filter((c) => c.width);
+      sceneRef.current?.setCovers(covers.map((c) => [c.left - v.left, c.top - v.top, c.right - v.left, c.bottom - v.top]));
       sceneRef.current?.setInsets(compact ? { left: t.left - v.left, right: 0, top: t.bottom - v.top, bottom: v.bottom - r.top } : { left: 0, right: 0, top: 0, bottom: 0 });
     };
     tell();
     const watch = new ResizeObserver(tell);
     for (const el of [view, top, sheet]) watch.observe(el);
     return () => watch.disconnect();
-  }, [ready, compact, sceneRef]);
+  }, [ready, compact, shown, sceneRef]);
 
   const open = (i: number) => { setStep(i); setShow(CHAPTERS[i].show); setOn(true); };
   useEffect(() => { if (reading) sceneRef.current?.go(chapter.view, 1800); }, [reading, chapter, sceneRef]);
