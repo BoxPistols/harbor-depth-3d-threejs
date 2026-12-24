@@ -3,7 +3,7 @@
 // Three.jsに依存しない純粋な計算なので、テストで確かめられる
 import { pointOnDrift } from "../drift";
 import { mix, noise3, smooth } from "../noise";
-import type { Ground, Vec3 } from "../terrain";
+import { around, onGround, type Confine, type Ground, type Vec3 } from "../terrain";
 
 /** 海底を作る範囲（原点からの距離、m）。見通せる距離だけ、泳げる範囲より広い */
 export const SPAN = 88;
@@ -77,8 +77,10 @@ export function heightAt({ n, step, y }: HeightGrid, x: number, z: number, value
   return mix(mix(at(ix, iz), at(ix + 1, iz), gx - ix), mix(at(ix, iz + 1), at(ix + 1, iz + 1), gx - ix), gz - iz);
 }
 
-/** 泳ぐ人と魚の当たり判定。gridは、サンゴの頂も含めた高さ */
+/** 魚の当たり判定。gridは、サンゴの頂も含めた高さ */
 export const reefGround = (grid: HeightGrid): Ground => ({
   floorAt: (x, z) => heightAt(grid, x, z),
   inside: (x, z, margin) => Math.max(Math.abs(x), z, -z - NORTH + LIMIT) <= LIMIT - margin,
 });
+/** 泳ぐ人の当たり判定。立ったサンゴの横にも、近づきすぎない */
+export const reefRoom = (g: Ground): Confine => onGround(around(g, 0.5));

@@ -112,9 +112,9 @@ function dome(f: Form, seed: number, rows: number, cols: number, radius: number,
 }
 
 /** 塊サンゴ：大小のこぶが重なった、なだらかな山 */
-const massive: Grow = (f, seed, level) => dome(f, seed, [26, 10, 5][level], [46, 18, 9][level], 1, 0.78, 0.2, 0.2);
+const massive: Grow = (f, seed, level) => dome(f, seed, [36, 10, 5][level], [64, 18, 9][level], 1, 0.78, 0.2, 0.2);
 /** 脳サンゴ：まるい半球。溝の模様は画像で付ける */
-const brain: Grow = (f, seed, level) => dome(f, seed, [14, 7, 4][level], [26, 12, 8][level], 1, 0.75, 0.1, 0.03);
+const brain: Grow = (f, seed, level) => dome(f, seed, [18, 7, 4][level], [36, 12, 8][level], 1, 0.75, 0.1, 0.03);
 
 /** テーブルサンゴ：短い柄の上に、平らに広がる。上には短い枝がびっしり立つ */
 const table: Grow = (f, seed, level) => {

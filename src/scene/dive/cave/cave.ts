@@ -38,7 +38,7 @@ function volume(values: Float32Array, [w, h, d]: readonly number[], format: THRE
 }
 
 /** 暗い所を持ち上げる割合。口の外の何百分の1の明るさしかない奥でも、暗さに慣れた目には岩の形が見える */
-const LIFT = 0.62;
+const LIFT = 0.52;
 function lifted(light: Float32Array): Float32Array {
   const out = light.slice();
   for (let i = 0; i < out.length; i += 4) {
@@ -138,7 +138,7 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
     confine: offRock(swimDistance),
     floorBelow: ({ x, y, z }) => caveFloorBelow(x, y, z),
     placeAt: ({ x, z }) => `青の洞窟（架空の海）・${inCave(x, z) ? "洞窟の中" : "外の岩壁"}`,
-    exposureAt: (p) => 1 / (0.24 + 0.9 * Math.min(1, brightness(p)) ** 0.5),
+    exposureAt: (p) => 1 / (0.2 + 0.9 * Math.min(1, brightness(p)) ** 0.5),
     reset(diver) { for (const f of fish) f.reset(diver); },
     update(dt, diver) { for (const f of fish) f.update(dt, diver); },
     prepare(gl, diver) {

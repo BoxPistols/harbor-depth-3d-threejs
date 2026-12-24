@@ -10,14 +10,14 @@ import { Fish, hovering, roaming } from "../school";
 import type { Sea } from "../sea";
 import { ANTHIAS, BUTTERFLY, CHROMIS, CLOWN, FUSILIER, IDOL, PARROT } from "../species";
 import { SUNMAP_GLSL, SunMap } from "../sunmap";
-import { onGround, type Vec3 } from "../terrain";
+import type { Vec3 } from "../terrain";
 import { runWorker } from "../work";
 import { Corals, type CoralRange } from "./corals";
 import { Cruiser } from "./cruiser";
 import type { GrowAsk, Grown } from "./grow.worker";
 import { manta } from "./manta";
 import { HABIT, type Colony, type Kind } from "./plant";
-import { DRIFT, MANTA_PATH, TURTLE_PATH, heightAt, reefGround, toChannel } from "./shape";
+import { DRIFT, MANTA_PATH, TURTLE_PATH, heightAt, reefGround, reefRoom, toChannel } from "./shape";
 import { turtle } from "./turtle";
 
 const WATER = { kd: new THREE.Vector3(0.062, 0.036, 0.03), c: new THREE.Vector3(0.1, 0.06, 0.05), tint: threeColor(COLOR.waterReef) };
@@ -134,7 +134,7 @@ export async function openReef(tier: Tier, onProgress: (v: number) => void, sign
   const shade = new THREE.Vector3(Infinity, -7, Infinity);
   return {
     optics, objects, glow: 0.12, drift: DRIFT,
-    confine: onGround(ground),
+    confine: reefRoom(ground),
     floorBelow: ({ x, z }) => heightAt(canopy, x, z),
     placeAt: ({ x, z }) => `南国の海（架空の海）・${z < -30 ? "崖の縁" : heightAt(canopy, x, z, canopy.sand) > 0.5 ? "砂地" : "サンゴ礁"}`,
     // lowは、仕上げのにじみが無い分だけ明るくする

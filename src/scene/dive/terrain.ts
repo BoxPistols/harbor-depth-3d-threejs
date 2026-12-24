@@ -46,6 +46,12 @@ export const onGround = (g: Ground): Confine => (from, to) => {
   return { ...to, x, y, z, vx, vy, vz };
 };
 
+/** 真下だけでなく、まわりrの高さも見る。立った岩やサンゴの横に、近づきすぎない */
+export const around = (g: Ground, r: number): Ground => ({
+  ...g,
+  floorAt: (x, z) => Math.max(g.floorAt(x, z), g.floorAt(x - r, z), g.floorAt(x + r, z), g.floorAt(x, z - r), g.floorAt(x, z + r)),
+});
+
 /** 岩の表面から離れる向き（長さ1）。距離がいちばん早く増える向き */
 export function awayFromRock(d: Distance, x: number, y: number, z: number, e = 0.15): Vec3 {
   const gx = d(x + e, y, z) - d(x - e, y, z), gy = d(x, y + e, z) - d(x, y - e, z), gz = d(x, y, z + e) - d(x, y, z - e);

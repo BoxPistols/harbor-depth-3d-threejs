@@ -9,12 +9,12 @@ import { nearestOnDrift, pointOnDrift, stepDrift } from "./drift";
 import { makeHover, stepHover } from "./hover";
 import { randoms } from "./noise";
 import { HABIT, plantReef, withCanopy } from "./reef/plant";
-import { DRIFT as REEF_DRIFT, MANTA_PATH, SPAN, TURTLE_PATH, heightAt, reefGround, sampleBed } from "./reef/shape";
+import { DRIFT as REEF_DRIFT, MANTA_PATH, SPAN, TURTLE_PATH, heightAt, reefGround, reefRoom, sampleBed } from "./reef/shape";
 import { BONUS, startAt } from "./sites";
-import { CLEARANCE, SURFACE_CAP, canEnter, offRock, onGround, type Confine } from "./terrain";
+import { CLEARANCE, SURFACE_CAP, canEnter, offRock, type Confine } from "./terrain";
 
 const caveSea = offRock(swimDistance);
-const bed = sampleBed(1), colonies = plantReef(bed, 1), canopy = withCanopy(bed, colonies), reef = reefGround(canopy), reefSea = onGround(reef);
+const bed = sampleBed(1), colonies = plantReef(bed, 1), canopy = withCanopy(bed, colonies), reef = reefGround(canopy), reefSea = reefRoom(reef);
 const startOf = (id: string) => startAt(BONUS.find((s) => s.id === id)!);
 
 /** でたらめな入力で泳ぎ回り、1コマごとに確かめる */
