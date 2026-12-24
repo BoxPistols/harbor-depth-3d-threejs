@@ -17,7 +17,8 @@ on:
   issue_comment:
     types: [created]
 
-# レビューする回だけを同じ組にまとめ、古い回を止める。レビューしない回（ほかのラベルの付与、TRIGGER=openでのpush）は
+# レビューする回だけを同じ組にまとめ、古い回を止める。レビューしない回（ほかのラベルの付与、TRIGGER=openでのpush、
+# リポジトリに書き込めない人の@claude-reviewのコメント）は
 # 実行ごとの組に入れる。同じ組にすると、飛ばされるだけの回が動いているレビューを取り消してしまう
 concurrency:
   group: >-
@@ -26,7 +27,8 @@ concurrency:
           github.event.action == 'opened' || github.event.action == 'reopened' || github.event.action == 'ready_for_review'
           || (github.event.action == 'synchronize' && vars.CLAUDE_REVIEW_TRIGGER == 'push')
           || (github.event.action == 'labeled' && github.event.label.name == 'claude-review')))
-        || (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude-review')))
+        || (github.event_name == 'issue_comment' && github.event.issue.pull_request && contains(github.event.comment.body, '@claude-review')
+          && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
       && 'review' || github.run_id
     }}
   cancel-in-progress: true
