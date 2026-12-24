@@ -23,6 +23,8 @@
   -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 .ops .update-notice { left: calc(50% + (var(--left) - var(--right)) / 2); }
+/* 開いたメニューや「重ねる情報」の上にかぶさって、押せなくしないように、閉じるまで引っ込める */
+.app:has(.sheet) .update-notice { visibility: hidden; }
 .update-kind { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent); }
 .update-title { margin-top: 4px; font-size: 15px; font-weight: 700; line-height: 1.5; text-wrap: balance; word-break: auto-phrase; }
 .update-text { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--muted); }

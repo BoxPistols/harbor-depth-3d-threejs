@@ -415,6 +415,11 @@ test.describe("更新の知らせ", () => {
     const n = (await notice.boundingBox())!, d = (await page.locator(".dock").boundingBox())!, t = (await page.locator(".tools").boundingBox())!;
     expect(n.y + n.height).toBeLessThanOrEqual(d.y);
     expect(n.x + n.width).toBeLessThanOrEqual(t.x);
+    // メニューを開いている間は引っ込み、メニューの中を押せる
+    await page.getByRole("button", { name: "メニュー" }).click();
+    await expect(notice).toBeHidden();
+    await page.getByRole("button", { name: "使い方" }).click();
+    await page.getByRole("dialog", { name: "使い方" }).getByRole("button", { name: "閉じる" }).click();
     await notice.getByRole("button", { name: "更新の内容を見る" }).click();
     await expect(page.getByRole("dialog", { name: "お知らせ" })).toBeVisible();
   });
