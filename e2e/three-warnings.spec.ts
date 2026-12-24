@@ -26,7 +26,8 @@ test("技術ガイドで描き方を足していっても Three.js の警告が�
   const warnings = collectThreeWarnings(page);
   await page.goto("/#/guide");
   const card = page.locator("aside.panel .card.guide");
-  await waitForScene(page);
+  await expect(page.locator(".view canvas")).toBeVisible();
+  await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
   // 粘土の海底 → 色 → 空と海 → 写真 → 波 → 霞まで進める
   for (const title of ["高さを強調する", "水深を色にする", "空と日差しを計算する", "影を落とす", "写真を貼る", "波を作る", "水を濁らせる", "霞と仕上げを加える"]) {
     await card.getByRole("button", { name: "次へ" }).click();

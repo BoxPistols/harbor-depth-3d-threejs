@@ -134,7 +134,7 @@ const geometry = new THREE.PlaneGeometry(W, D, nx, nz)…
       "計算した空は、海面や建物への映り込みにも使う",
     ],
     where: "「実際の見た目」の空と、画面全体の明るさ。",
-    tryIt: "見出しの右端で表示をダークにすると、太陽の高さが6度の夕方に変わります。",
+    tryIt: "表示をダークにすると太陽の高さが6度の夕方に、ライトにすると50度の昼に変わります。",
     file: "src/scene/engine/atmosphere.ts",
     code: `const RAYLEIGH = [5.802e-3, 13.558e-3, 33.1e-3];          // 空気の分子が散らす割合（1km あたり、赤・緑・青）
 …
@@ -164,7 +164,7 @@ gl.shadowMap.autoUpdate = false;                                       // 影は
 refreshShadow() { gl.shadowMap.needsUpdate = true; },`,
     show: SHADED, compare: { off: "影なし", on: "影あり", without: { shadows: false } },
     low: { text: "この環境は、GPUを使わない軽い描き方に切り替わっていて、影を描きません。GPUのある端末で開くと見比べられます。", usable: false },
-    view: { position: [330, 42, -182], target: [404, 17, -251] },
+    view: { position: [322, 40, -176], target: [434, 0, -255] },
   },
   {
     id: "photo", title: "写真を貼る",
@@ -319,7 +319,7 @@ this.setRatio(Math.max(0.8, this.ratio * 0.82));`,
       "画面を離れるときは、GPUに置いた形と画像をすべて片付ける",
     ],
     where: "業務の画面の全体。",
-    tryIt: "名札を消しても3Dは変わりません。名札は、3Dの上に重ねたHTMLです。",
+    tryIt: "区画の名札を押すと、その区画へ寄ります。名札を消しても、下の3Dは変わりません。",
     file: "src/react/usePortScene.ts",
     code: `return () => { scene.dispose(); ref.current = null; setReady(false); setProgress(0); };
 …

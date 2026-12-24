@@ -11,6 +11,7 @@ import { SPACING, type SeabedColor } from "../scene/port/seabed";
 import { BOATS } from "../site/boats";
 import type { ProfilePoint } from "../site/field";
 import type { Pt } from "../site/types";
+import { viewOfZone } from "../site/views";
 import { byUrgency, zoneStats } from "../site/zones";
 import { AppHeader } from "../ui/AppHeader";
 import { Compass } from "../ui/Compass";
@@ -60,7 +61,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [zones] = useNeeds();
   const judged = useMemo(() => (site ? zones.map((zone) => ({ zone, stats: zoneStats(site.field, zone, shown.years) })).sort(byUrgency) : []), [site, zones, shown.years]);
 
-  const layoutRef = useRef<HTMLElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), labelRef = useRef<HTMLDivElement>(null);
+  const stepperRef = useRef<HTMLElement>(null), layoutRef = useRef<HTMLElement>(null), canvasRef = useRef<HTMLCanvasElement>(null), labelRef = useRef<HTMLDivElement>(null);
   const { ref: sceneRef, ready, progress } = usePortScene(canvasRef, labelRef, failed ? null : site, toOptions(shown, theme.dark), chapter.view, {
     onHover: hover.set,
     onHeading: heading.set,
@@ -72,6 +73,10 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
         if (!cur.a || cur.b) return { a: at, b: null };
         return Math.hypot(at[0] - cur.a[0], at[1] - cur.a[1]) < 5 ? cur : { a: cur.a, b: at }; // 同じ所を2度押したときは、終点にしない
       });
+    },
+    onSelectZone: (id) => {
+      const zone = zones.find((z) => z.id === id);
+      if (zone) sceneRef.current?.frameTo((lens) => viewOfZone(zone, lens));
     },
     onNotice: setNotice,
     onError: (e, why) => { console.warn("3Dを表示できません", e); setFailed(why); },
@@ -97,6 +102,8 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   const open = (i: number) => { setStep(i); setShow(CHAPTERS[i].show); setOn(true); };
   useEffect(() => { if (reading) sceneRef.current?.go(chapter.view, 1800); }, [reading, chapter, sceneRef]);
+  // 章の並びは横に長いので、いまの章が見える所まで送る
+  useEffect(() => { stepperRef.current?.querySelector("[aria-current]")?.scrollIntoView({ inline: "center", block: "nearest" }); }, [reading, step]);
   useEffect(() => { setEnds(shown.cut ? { a: CUT[0], b: CUT[1] } : NONE); }, [shown.cut, chapter]);
   useEffect(() => {
     if (!ready) return;
@@ -105,6 +112,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   useEffect(() => { if (ready) sceneRef.current?.setTracks(BOATS, null); }, [ready, sceneRef]);
   useEffect(() => { setProfile(sceneRef.current?.setSection(ends.a, ends.b) ?? []); }, [ends, ready, shown.years, sceneRef]);
 
+  useEffect(() => setMeasuring(false), [ready]); // 測っている間に3Dを作り直したら、その計測は終わらない
   const measure = async () => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -133,7 +141,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
       </AppHeader>
 
       {reading && (
-        <nav className="stepper" aria-label="ガイドの段階">
+        <nav className="stepper" aria-label="ガイドの段階" ref={stepperRef}>
           {CHAPTERS.map((c, i) => (
             <button key={c.id} type="button" aria-current={i === step ? "step" : undefined} className={i < step ? "done" : undefined} onClick={() => open(i)}>
               <span className="num">{i + 1}</span><span className="lbl">{c.title}</span>

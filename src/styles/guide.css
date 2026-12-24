@@ -16,4 +16,4 @@
 .guide details .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 720px) { .guide-top .exag { margin-left: 0; } }
-:where(.layout ~ .statusbar) .statusnote { margin-left: auto; }
+:where(.layout ~ .statusbar) button.statusnote { margin-left: auto; }

@@ -90,6 +90,10 @@ describe("章に書いた数", () => {
     expect(textOf("zones")).toContain(`航路${NEED.channel}m・泊地${NEED.basin}m・岸壁前${NEED.berth}m`);
   });
 
+  it("視点は海面の高さを見る。操作のたびに注視点が海面へ戻る作りなので、ずれると着いたあとに視点が沈む", () => {
+    for (const c of CHAPTERS) expect(c.view.target[1], c.id).toBe(0);
+  });
+
   it("断面の章の2点は、測った海の上にある", async () => {
     const field = createField(await loadFukude(), ZONES);
     for (const [x, z] of CUT) expect(sampleAt(field, x, z).kind).toBe("measured");

@@ -1,10 +1,15 @@
 // 技術ガイド：章ごとに読む・見比べる・自由に触る・断面・計測
-import { test, expect, waitForScene } from "./fixtures";
+import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 const CHAPTERS = ["水深を格子にする", "高さを強調する", "水深を色にする", "空と日差しを計算する", "影を落とす", "写真を貼る", "波を作る", "水を濁らせる", "霞と仕上げを加える", "水深と断面を読む", "区画を重ねる", "計算を3Dから分ける", "端末に合わせる", "ReactとThree.jsの分担"];
 const panel = (page: Page) => page.locator("aside.panel");
 const stepper = (page: Page) => page.getByRole("navigation", { name: "ガイドの段階" });
+/** 3Dの用意ができるまで待つ。初めの章は区画の名札を出さないので、読み込みの表示が消えるのを見る */
+async function waitForPort(page: Page) {
+  await expect(page.locator(".view canvas")).toBeVisible();
+  await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
+}
 const compare = (page: Page) => page.getByRole("group", { name: "見比べる" });
 
 // 3D をソフトウェアで描くため、章の切り替えや表示の変更に時間がかかる
@@ -45,7 +50,7 @@ test("全14章を「次へ」で読み進め、最後に業務の画面へ進め
 
 test("見比べる：その章の描き方だけを抜いて、戻せる", async ({ page }) => {
   await page.goto("/?fps=2#/guide");
-  await waitForScene(page);
+  await waitForPort(page);
   await stepper(page).getByRole("button", { name: /高さを強調する/ }).click();
   const exag = page.locator(".exag"), [off, on] = [compare(page).getByRole("button", { name: "実寸" }), compare(page).getByRole("button", { name: "5倍" })];
   await expect(exag).toHaveText("海底の高さは5倍に強調して表示");
@@ -83,7 +88,7 @@ test("段階の番号から好きな章へ飛び、「前へ」で戻れる", as
 
 test("自由に触る：表示を1つずつ切り替え、カメラを戻せる", async ({ page }) => {
   await page.goto("/?fps=2#/guide");
-  await waitForScene(page);
+  await waitForPort(page);
   await page.getByRole("group", { name: "見かた" }).getByRole("button", { name: "自由に触る" }).click();
   await expect(stepper(page)).toHaveCount(0);
   const p = panel(page);
@@ -106,7 +111,7 @@ test("自由に触る：表示を1つずつ切り替え、カメラを戻せる"
 
 test("自由に触る：海の上を2か所押すと断面が出て、消せる", async ({ page }) => {
   await page.goto("/#/guide");
-  await waitForScene(page);
+  await waitForPort(page);
   await page.getByRole("button", { name: "自由に触る" }).click();
   const p = panel(page);
   await expect(p.getByText("海の上を2か所押すと、その間の断面を表示")).toBeVisible();
@@ -122,7 +127,7 @@ test("自由に触る：海の上を2か所押すと断面が出て、消せる"
 test("計測：描く重さを測って記録し、表をコピーし、消せる", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/#/guide");
-  await waitForScene(page);
+  await waitForPort(page);
   await page.getByRole("button", { name: "自由に触る" }).click();
   const p = panel(page), measure = p.getByRole("button", { name: "この条件で測る" });
   for (const n of [1, 2]) {
