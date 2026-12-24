@@ -3,7 +3,7 @@
 // 値は「開けた浅い海での明るさ」を1とする。水で減る分（色の変化）は、描くときに光の来た道の長さから掛ける
 import type { Vec3 } from "../terrain";
 import { lookup, type DistanceGrid } from "./grid";
-import { PORTALS, inCave } from "./shape";
+import { CRACK, PORTALS, inCave, openSky } from "./shape";
 
 interface LightField {
   nx: number; ny: number; nz: number;
@@ -49,6 +49,12 @@ const portalPoints = PORTALS.flatMap(({ x, y, z, rx, ry }) => {
     return { x: x + Math.cos(a) * r * rx, y: y + Math.sin(a) * r * ry, z, area };
   });
 });
+/** 天井の割れ目から光が入る、海面の上の点。割れ目の岩の厚みで隠れる分は、明るさを下げて見込む */
+const CRACK_LIGHT = 0.8;
+const crackPoints = Array.from({ length: 10 }, (_, i) => {
+  const r = Math.sqrt((i + 0.5) / 10), a = i * 2.399963, z = Math.sin(a) * r * CRACK.rz;
+  return { x: CRACK.x + Math.cos(a) * r * CRACK.rx + 0.5 * z, z: CRACK.z + z, area: (Math.PI * CRACK.rx * CRACK.rz) / 10 };
+});
 /** 口からこれだけ奥へ離れた点では、口の点へ向けて光線を伸ばす（m）。口が小さく見えて、均等な向きでは取りこぼすため */
 const PORTAL_NEAR = 3;
 
@@ -86,6 +92,11 @@ export function bakeLight(g: DistanceGrid, sunDown: Vec3, step: number, rays: nu
           const L = radiance(g, before, sunDown, q.x, q.y, q.z, dx / r, dy / r, dz / r);
           add((L * q.area * dz) / r / (4 * Math.PI * r * r), dx / r, dy / r, dz / r);
         }
+        for (const q of crackPoints) {
+          const dx = q.x - px, dy = -0.05 - py, dz = q.z - pz, r = Math.max(1, Math.hypot(dx, dy, dz));
+          if (dy / r < WINDOW_Y || march(g, px, py, pz, dx / r, dy / r, dz / r, r) >= 0) continue;
+          add((SKY * CRACK_LIGHT * q.area * dy) / r / (4 * Math.PI * r * r), dx / r, dy / r, dz / r);
+        }
         f.values[o * 4] = bx; f.values[o * 4 + 1] = by; f.values[o * 4 + 2] = bz; f.values[o * 4 + 3] = a;
       }
     }
@@ -103,12 +114,10 @@ function radiance(g: DistanceGrid, field: LightField | null, sun: Vec3, x: numbe
       const hx = x + dx * t, hy = y + dy * t, hz = z + dz * t;
       // 上を向いた面だけに、海面から届く日差しが当たる
       const e = 0.4, ny = lookup(g, hx, hy + e, hz) - lookup(g, hx, hy - e, hz) > e ? 1 : 0;
-      const albedo = ny && hz > 0 ? SAND : ROCK;
+      const albedo = ny && hz > 0 ? SAND : ROCK, up = hy / sun.y;
       let light = field ? sampleField(field, hx - dx * 0.8, hy - dy * 0.8, hz - dz * 0.8) : 0;
-      if (ny && hz > 0) {
-        const up = hy / sun.y;
-        if (!inCave(hx - sun.x * up, hz - sun.z * up) && march(g, hx, hy + 0.3, hz, -sun.x, -sun.y, -sun.z, up) < 0) light += (SUN * -sun.y) / Math.PI;
-      }
+      // 割れ目を抜けた日差しは、岩の厚みで一部がさえぎられる
+      if (ny && openSky(hx - sun.x * up, hz - sun.z * up) && march(g, hx, hy + 0.3, hz, -sun.x, -sun.y, -sun.z, up) < 0) light += (SUN * -sun.y * (inCave(hx, hz) && hz < 0 ? CRACK_LIGHT : 1)) / Math.PI;
       return gain * albedo * light;
     }
     if (toSurface > 60) return gain * openWater(dy);

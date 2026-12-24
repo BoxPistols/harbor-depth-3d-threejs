@@ -1,5 +1,6 @@
 // 水の中の日陰。日差しの進む向きから見て、いちばん手前の物までの奥行きを画像に描いておき、
-// 水の中のどの点についても、日が当たっているか、岩やサンゴの陰かを調べられるようにする
+// 水の中のどの点についても、日が当たっているか、岩やサンゴの陰かを調べられるようにする。
+// 画像は「この奥行きより手前に物があるか」を画素の間で補間して返す（影の比較の機能）ので、影の縁に段が出ない
 import * as THREE from "three";
 
 export class SunMap {
@@ -10,7 +11,10 @@ export class SunMap {
 
   /** sizeは画像の一辺、halfは写す範囲の半分の幅（m） */
   constructor(size: number, private half: number, private sun: THREE.Vector3) {
-    this.target = new THREE.WebGLRenderTarget(size, size, { depthTexture: new THREE.DepthTexture(size, size), generateMipmaps: false });
+    const depth = new THREE.DepthTexture(size, size);
+    depth.compareFunction = THREE.LessEqualCompare;
+    depth.minFilter = depth.magFilter = THREE.LinearFilter;
+    this.target = new THREE.WebGLRenderTarget(size, size, { depthTexture: depth, generateMipmaps: false });
     this.camera = new THREE.OrthographicCamera(-half, half, half, -half, 1, half * 4);
     this.uniforms = { uSunMap: { value: this.target.depthTexture! }, uSunMatrix: { value: new THREE.Matrix4() } };
   }
@@ -42,23 +46,25 @@ export class SunMap {
   }
 }
 
-/** 日の当たる割合（0〜1）。sunOpenは1点だけ、sunSoftは少し広く調べて、影の縁をぼかす */
+/**
+ * 日の当たる割合（0〜1）。sunOpenは1点だけ、sunSoftは少し広く調べて、影の縁をぼかす。
+ * spreadはぼかす広さ（画像の画素の数）。点の間隔が1画素ほどなら、補間がつながって、なめらかな縁になる
+ */
 export const SUNMAP_GLSL = /* glsl */ `
-uniform sampler2D uSunMap;
+uniform highp sampler2DShadow uSunMap;
 uniform mat4 uSunMatrix;
-float sunTap(vec2 q, float z) { return step(z, texture2D(uSunMap, q).r); }
 float sunOpen(vec3 p) {
   vec3 q = (uSunMatrix * vec4(p, 1.0)).xyz;
   if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return 1.0;
-  return sunTap(q.xy, q.z - 0.0008);
+  return texture(uSunMap, vec3(q.xy, q.z - 0.0008));
 }
-float sunSoft(vec3 p, vec3 n, float radius) {
+float sunSoft(vec3 p, vec3 n, float spread) {
   vec3 q = (uSunMatrix * vec4(p + n * 0.15, 1.0)).xyz;
   if (any(lessThan(q, vec3(0.0))) || any(greaterThan(q, vec3(1.0)))) return 1.0;
-  float sum = 0.0;
+  float sum = 0.0, reach = spread / float(textureSize(uSunMap, 0).x);
   for (int i = 0; i < SUN_TAPS; i++) {
-    float r = sqrt((float(i) + 0.5) / float(SUN_TAPS)) * radius, a = float(i) * 2.399963;
-    sum += sunTap(q.xy + vec2(cos(a), sin(a)) * r, q.z - 0.0008);
+    float r = sqrt((float(i) + 0.5) / float(SUN_TAPS)) * reach, a = float(i) * 2.399963;
+    sum += texture(uSunMap, vec3(q.xy + vec2(cos(a), sin(a)) * r, q.z - 0.0008));
   }
   return sum / float(SUN_TAPS);
 }

@@ -13,8 +13,8 @@ export interface Sea {
   floorBelow(p: Vec3): number;
   /** 今いる場所の呼び名（計器に出す） */
   placeAt(p: Vec3): string;
-  /** 目が慣れたときの、画面の明るさ */
-  exposureAt(p: Vec3): number;
+  /** 目が慣れたときの、画面の明るさ。見ている向きで変わる海もある */
+  exposureAt(diver: DiverState): number;
   /** 強い光のにじみ（0〜1） */
   readonly glow: number;
   /** 「流れに乗る」で進む、輪になった道（m）。無ければ出さない */

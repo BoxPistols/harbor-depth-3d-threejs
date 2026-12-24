@@ -1,6 +1,6 @@
 // 距離の格子から、岩の表面の網を作る（サーフェスネット法）。
 // 表面が通る格子の区画ごとに点を1つ置き、隣り合う区画の点を四角形でつなぐ
-import { awayFromRock, type Distance } from "../terrain";
+import { awayFromRock, type Distance, type Vec3 } from "../terrain";
 import type { DistanceGrid } from "./grid";
 
 interface RockMesh {
@@ -40,10 +40,25 @@ export function surfaceNets(g: DistanceGrid, dist: Distance): RockMesh {
     if (here !== d[o + row] < 0) quad(cell[o], cell[o - slab], cell[o - slab - 1], cell[o - 1], !here);
     if (here !== d[o + slab] < 0) quad(cell[o], cell[o - 1], cell[o - 1 - row], cell[o - row], !here);
   }
-  const position = Float32Array.from(pos), normal = new Float32Array(pos.length);
-  for (let i = 0; i < pos.length; i += 3) {
-    const n = awayFromRock(dist, pos[i], pos[i + 1], pos[i + 2], step * 0.45);
-    normal[i] = n.x; normal[i + 1] = n.y; normal[i + 2] = n.z;
+  return trimmed(pos, index, (p) => awayFromRock(dist, p[0], p[1], p[2], step * 0.45));
+}
+
+/** 頂点がこの数より少ないかたまりは、本体から離れて浮いた岩のかけらとみなして捨てる */
+const CRUMB = 200;
+
+/** つながっている頂点をかたまりに分け、小さいかけらを捨てて、残りの頂点に法線を付ける */
+function trimmed(pos: number[], index: number[], normalAt: (p: number[]) => Vec3): RockMesh {
+  const n = pos.length / 3, group = Int32Array.from({ length: n }, (_, i) => i), size = new Int32Array(n), to = new Int32Array(n).fill(-1);
+  const root = (i: number) => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
+  for (let i = 0; i < index.length; i += 3) { group[root(index[i])] = root(index[i + 1]); group[root(index[i + 1])] = root(index[i + 2]); }
+  for (let i = 0; i < n; i++) size[root(i)]++;
+  const position: number[] = [], normal: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (size[root(i)] < CRUMB) continue;
+    to[i] = position.length / 3;
+    const p = pos.slice(i * 3, i * 3 + 3), v = normalAt(p);
+    position.push(...p);
+    normal.push(v.x, v.y, v.z);
   }
-  return { position, normal, index: Uint32Array.from(index) };
+  return { position: Float32Array.from(position), normal: Float32Array.from(normal), index: Uint32Array.from(index.filter((i) => to[i] >= 0), (i) => to[i]) };
 }

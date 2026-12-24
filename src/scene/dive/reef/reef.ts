@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { dive as COLOR } from "../../../design/tokens";
 import { threeColor } from "../../../design/three";
 import type { Tier } from "../../engine/types";
-import { TRIPLANAR, WHITE_SAND, mazeDetail, polypDetail, rockDetail } from "../details";
+import { REEF_ROCK, TRIPLANAR, WHITE_SAND, mazeDetail, polypDetail, rockDetail } from "../details";
 import type { Haunt } from "../hover";
 import { OPEN_SEA, OUTPUT, colorUniform as c, diveMaterial, makeDiveUniforms, refractDown, type Lighting, type Optics } from "../optics";
 import { Fish, hovering, roaming } from "../school";
@@ -36,7 +36,7 @@ const DETAILS: Record<Tier, GrowAsk & { range: CoralRange; sun: number; taps: nu
 /** 開けた海の光に、サンゴや岩の陰を足す */
 const REEF_LIGHT: Lighting = {
   point: `${SUNMAP_GLSL}\n${OPEN_SEA.point}`,
-  ray: `float sunSoft(vec3 p, vec3 n) { return sunSoft(p, n, 0.0012); }\n${OPEN_SEA.ray}`,
+  ray: `float sunSoft(vec3 p, vec3 n) { return sunSoft(p, n, SUN_TAPS > 1 ? 1.8 : 0.0); }\n${OPEN_SEA.ray}`,
 };
 
 const BED_VERTEX = /* glsl */ `
@@ -53,31 +53,22 @@ void main() {
 
 const BED_FRAGMENT = /* glsl */ `
 ${TRIPLANAR}
+${REEF_ROCK}
 ${WHITE_SAND}
-uniform sampler2D uRockMap, uPolypMap;
-uniform vec3 uRock, uAlgaeCoralline, uAlgaeBrown, uTurtle;
+uniform vec3 uTurtle;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec2 vSurface;
 void main() {
-  vec3 n = normalize(vNormal), coarse, fine, dots;
-  vec2 a = triplanar(uRockMap, vWorld / 2.9, n, coarse), b = triplanar(uRockMap, vWorld / 0.7, n, fine), d = triplanar(uPolypMap, vWorld / 0.35, n, dots);
+  vec3 n = normalize(vNormal), rn, fine;
+  vec2 grain;
   float near = 1.0 - smoothstep(3.0, 14.0, length(vWorld - cameraPosition));
-  // 岩：死んだサンゴの土台に、短い藻と石灰藻、薄く広がるサンゴが、まだらに付く
-  vec3 unused;
-  vec2 wide = triplanar(uRockMap, vWorld / 5.3 + 0.4, n, unused);
-  vec3 crust = mix(mix(vec3(0.38, 0.25, 0.29), vec3(0.42, 0.37, 0.16), smoothstep(0.42, 0.47, wide.y)), vec3(0.48, 0.32, 0.18), smoothstep(0.55, 0.6, wide.y));
-  vec3 rock = uRock * (0.45 + 0.9 * a.x) * (0.7 + 0.6 * b.x);
-  rock = mix(rock, uAlgaeBrown, smoothstep(0.4, 0.62, b.y) * 0.55);
-  rock = mix(rock, uAlgaeCoralline, smoothstep(0.5, 0.66, a.y) * 0.75);
-  float grown = smoothstep(0.5, 0.56, wide.x * 0.55 + a.y * 0.55);
-  rock = mix(rock, crust * (0.55 + 0.7 * d.x), grown * 0.85);
-  vec3 rn = bumped(n, mix(coarse * 1.6 + fine * 1.1 * near, coarse + dots * near, grown), 1.6);
+  vec3 rock = reefRock(vWorld, n, n, near, 1.0, rn, fine, grain);
   // 砂。岩のきわには、サンゴのかけらが混じる
-  vec3 sn = normalize(n + fine * 0.2 * near), sand = whiteSand(vWorld.xz, b.x, sn);
-  float rubble = smoothstep(0.98, 0.7, vSurface.y) * smoothstep(0.42, 0.62, b.x + 0.25 * b.y);
-  sand = mix(sand, vec3(0.44, 0.38, 0.3) * (0.5 + 0.8 * b.x), rubble * 0.8);
-  float s = smoothstep(0.35, 0.65, vSurface.y + (a.x - 0.5) * 0.5);
+  vec3 sn = normalize(n + fine * 0.2 * near), sand = whiteSand(vWorld.xz, grain.y, sn);
+  float rubble = smoothstep(0.98, 0.7, vSurface.y) * smoothstep(0.52, 0.72, grain.y);
+  sand = mix(sand, vec3(0.44, 0.38, 0.3) * (0.5 + 0.8 * grain.y), rubble * 0.8);
+  float s = smoothstep(0.35, 0.65, vSurface.y + (grain.x - 0.5) * 0.5);
   n = normalize(mix(rn, normalize(sn + fine * rubble), s));
   vec3 col = mix(rock, sand, s) * diveLight(vWorld, n, vSurface.x);
   // ウミガメの影。離れるほどぼける

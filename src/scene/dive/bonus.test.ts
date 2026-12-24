@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { caveDistance, caveFloorBelow, inCave, sandAt, swimDistance, DRIFT as CAVE_DRIFT, OUTSIDE } from "./cave/shape";
+import { CRACK, caveDistance, caveFloorBelow, inCave, openSky, sandAt, swimDistance, DRIFT as CAVE_DRIFT, OUTSIDE } from "./cave/shape";
 import { sampleDistance } from "./cave/grid";
 import { bakeLight } from "./cave/light";
 import { surfaceNets } from "./cave/mesh";
@@ -28,6 +28,20 @@ function wander(s: DiverState, confine: Confine, seed: number, seconds: number, 
   }
 }
 
+/** 三角形でつながった面のかたまりごとの、頂点の数 */
+function pieces(index: ArrayLike<number>, vertices: number): number[] {
+  const near: number[][] = Array.from({ length: vertices }, () => []), seen = new Uint8Array(vertices), sizes: number[] = [];
+  for (let i = 0; i < index.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { near[index[i + a]].push(index[i + b]); near[index[i + b]].push(index[i + a]); }
+  for (let from = 0; from < vertices; from++) {
+    if (seen[from]) continue;
+    const queue = [from];
+    seen[from] = 1;
+    for (let i = 0; i < queue.length; i++) for (const v of near[queue[i]]) if (!seen[v]) { seen[v] = 1; queue.push(v); }
+    sizes.push(queue.length);
+  }
+  return sizes;
+}
+
 describe("青の洞窟", () => {
   it("潜り始めは洞窟の中の水の中で、岩から離れている", () => {
     const s = startOf("blue-cave");
@@ -42,6 +56,20 @@ describe("青の洞窟", () => {
       expect(s.y).toBeLessThanOrEqual(SURFACE_CAP);
     });
   });
+  it("底に当たっても引っかからず、面に沿って進む", () => {
+    // 斜め下へ泳いで底に着き、そのまま前へ泳ぎ続ける
+    let s = { ...startOf("blue-cave"), yaw: Math.PI, pitch: -0.7 };
+    for (let i = 0; i < 30 * 5; i++) s = stepDiver(s, { forward: 1, strafe: 0, rise: 0 }, 1 / 30, caveSea);
+    const landed = s;
+    for (let i = 0; i < 30 * 8; i++) s = stepDiver(s, { forward: 1, strafe: 0, rise: 0 }, 1 / 30, caveSea);
+    expect(caveDistance(landed.x, landed.y, landed.z)).toBeLessThan(CLEARANCE + 0.3);
+    expect(Math.hypot(s.x - landed.x, s.z - landed.z)).toBeGreaterThan(3);
+  });
+  it("天井の割れ目は空へ抜けていて、その下の水にだけ真上の空が見える", () => {
+    for (let y = -1; y < 12; y += 0.5) expect(caveDistance(CRACK.x, y, CRACK.z), `高さ${y}m`).toBeGreaterThan(0);
+    expect(openSky(CRACK.x, CRACK.z)).toBe(true);
+    expect(openSky(4, -14)).toBe(false);
+  });
   it("大きい口から、外の海へ泳いで出られる", () => {
     let s = { ...startOf("blue-cave"), yaw: Math.PI * 0.965, pitch: -0.06 };
     for (let i = 0; i < 30 * 14; i++) s = stepDiver(s, { forward: 1, strafe: 0, rise: 0 }, 1 / 30, caveSea);
@@ -54,6 +82,7 @@ describe("青の洞窟", () => {
     let off = 0;
     for (let i = 0; i < mesh.position.length; i += 3) if (Math.abs(caveDistance(mesh.position[i], mesh.position[i + 1], mesh.position[i + 2])) > 0.8) off++;
     expect(off / (mesh.position.length / 3)).toBeLessThan(0.05);
+    expect(pieces(mesh.index, mesh.position.length / 3).filter((n) => n < 200)).toEqual([]);
     const light = bakeLight(grid, { x: 0.2, y: -0.86, z: -0.47 }, 3, 24, () => {});
     const at = (x: number, y: number, z: number) => light.values[((Math.round((z - box.z0) / 3) * light.ny + Math.round((y - box.y0) / 3)) * light.nx + Math.round((x - box.x0) / 3)) * 4 + 3];
     expect(at(2, -5, 24)).toBeGreaterThan(at(3, -5, 11));
