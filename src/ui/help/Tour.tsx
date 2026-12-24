@@ -2,7 +2,8 @@
 // 対象は data-tour 属性で探す。各段階の前に before() で画面の状態をそろえる（区画を選ぶなど）
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../Icon";
-import { useCompact } from "../useCompact";
+import { atSide } from "../board/heights";
+import { useCoarse, useCompact } from "../useCompact";
 
 export interface TourStep {
   target: string;
@@ -19,7 +20,7 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
   const [i, setI] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const compact = useCompact();
+  const compact = useCompact(), coarse = useCoarse();
   const step = steps[i];
 
   // 段階が変わったときだけ、画面の状態をそろえる（stepsは呼ぶ側の描画ごとに作り直されるので、番号で見る）
@@ -38,8 +39,9 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
         const r0 = el.getBoundingClientRect();
         if (r0.bottom > window.innerHeight || r0.top < 0) el.scrollIntoView({ block: r0.height > window.innerHeight * 0.4 ? "start" : "center" });
       }
-      if (el) {
-        const r = el.getBoundingClientRect();
+      const r = el?.getBoundingClientRect();
+      // 画面が狭くて隠れている部品は、大きさが0になる。照らさずに、説明だけを出す
+      if (r?.width && r.height) {
         setRect((cur) => (cur && cur.top === r.top && cur.left === r.left && cur.width === r.width && cur.height === r.height ? cur : { top: r.top, left: r.left, width: r.width, height: r.height }));
       } else setRect(null);
       raf = requestAnimationFrame(tick);
@@ -61,14 +63,15 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
   }, [onClose, steps.length]);
 
   // 説明の札は、対象の右・左・下・上のうち、画面に収まる側に置く
-  const vw = window.innerWidth, vh = window.innerHeight, w = Math.min(CARD_W, vw - 16, compact && vw > vh ? vw * 0.42 - 20 : CARD_W); // 横に倒したときは、左の板の幅に収める
+  const vw = window.innerWidth, vh = window.innerHeight, side = compact && atSide({ width: vw, height: vh });
+  const w = side ? Math.min(320, vw * 0.42) - 20 : Math.min(CARD_W, vw - 16); // 横に倒したときは、左の板の幅（compact.css の --side）に収める
   let pos: React.CSSProperties = { left: vw / 2 - w / 2, top: vh / 2 - 100 };
-  if (rect && compact && vh > vw) {
+  if (rect && compact && !side) {
     // 縦の携帯：対象が上の半分なら下に、下の半分なら上に寄せて、3Dと対象の両方を残す
     pos = rect.top + Math.min(rect.height, vh - rect.top) / 2 < vh / 2 ? { left: vw / 2 - w / 2, bottom: 12 } : { left: vw / 2 - w / 2, top: 60 };
   } else if (rect) {
     const right = rect.left + rect.width + PAD + 12, left = rect.left - PAD - 12 - w;
-    const top = Math.min(Math.max(12, rect.top), Math.max(12, vh - 260));
+    const top = side ? 12 : Math.min(Math.max(12, rect.top), Math.max(12, vh - 260));
     if (right + w < vw - 12) pos = { left: right, top };
     else if (left > 12) pos = { left, top };
     else if (rect.top + rect.height + 220 < vh) pos = { left: Math.min(Math.max(12, rect.left), vw - w - 12), top: rect.top + rect.height + PAD + 12 };
@@ -77,7 +80,7 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
 
   return (
     <div className="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title">
-      <div className="tour-shade" onClick={onClose} />
+      <div className={`tour-shade${rect ? "" : " is-plain"}`} onClick={onClose} />
       {rect && (
         <div className="tour-spot" style={{ top: rect.top - PAD, left: rect.left - PAD, width: rect.width + PAD * 2, height: rect.height + PAD * 2 }} />
       )}
@@ -89,13 +92,13 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
         <h2 id="tour-title">{step.title}</h2>
         <p>{step.body}</p>
         <div className="tour-dots" aria-hidden="true">{steps.map((_, k) => <i key={k} className={k === i ? "on" : k < i ? "done" : ""} />)}</div>
+        {!coarse && <p className="tour-keys">← → で移動・Escで終了</p>}
         <div className="tour-nav">
           <button type="button" className="btn" onClick={() => setI(i - 1)} disabled={i === 0}>戻る</button>
           {i < steps.length - 1
             ? <button type="button" className="btn primary" onClick={() => setI(i + 1)}>次へ<Icon name="arrow" size={14} /></button>
             : <button type="button" className="btn primary" onClick={onClose}>自分で触ってみる</button>}
         </div>
-        {!compact && <p className="tour-keys">← → で移動・Escで終了</p>}
       </div>
     </div>
   );

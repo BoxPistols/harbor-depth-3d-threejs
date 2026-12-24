@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardHeights, nextSize, settle } from "./heights";
+import { atSide, boardHeights, nextSize, settle } from "./heights";
 
 const PHONES = [[360, 640], [375, 667], [390, 844], [412, 915], [820, 1180]] as const;
 
@@ -17,6 +17,14 @@ describe("一覧と詳細の板の高さ", () => {
     expect(h).toEqual({ peek: 120, half: 346, large: 346 });
     expect(nextSize("peek", h)).toBe("half");
     expect(nextSize("half", h)).toBe("peek");
+  });
+
+  it.each([[320, 256], [480, 320], [320, 400], [375, 420]])("とても小さい画面（%d×%d）でも、板は下に置き、広げれば半分より大きくなる", (width, height) => {
+    expect(atSide({ width, height })).toBe(false);
+    const h = boardHeights({ width, height }, 170);
+    expect(h.peek).toBeLessThan(h.half);
+    expect(h.large).toBeGreaterThanOrEqual(h.half + 40);
+    expect(height - h.large - 28).toBeGreaterThanOrEqual(60); // 見出しは隠さない
   });
 
   it("ゆっくり離すと近い高さに、払うとその先の高さに止まる", () => {

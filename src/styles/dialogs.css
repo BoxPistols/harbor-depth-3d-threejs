@@ -4,6 +4,9 @@
 dialog { pointer-events: auto; color: var(--fg); background: var(--glass); border: 1px solid var(--glass-line); padding: 0; box-shadow: var(--shadow-pop); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--veil-strong) transparent; }
 dialog::backdrop { background: var(--scrim); }
 
+/* 長い窓では中だけがスクロールする。題と閉じるボタンは、すりガラスの帯にして上に残す */
+.drawer-head, .modal-head, .dive-sites-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; background: var(--glass); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
+
 /* 中央の板 */
 .welcome, .modal { border-radius: var(--r-panel); max-height: min(86dvh, calc(100dvh - 32px)); overflow: auto; }
 .welcome { width: min(840px, calc(100vw - 32px)); padding: 28px 32px 22px; }
@@ -32,20 +35,18 @@ dialog::backdrop { background: var(--scrim); }
 
 .modal { width: min(680px, calc(100vw - 32px)); }
 .modal-in { padding: 22px 26px 26px; display: flex; flex-direction: column; gap: 14px; font-size: 13px; line-height: 1.75; }
-.modal-head { display: flex; justify-content: space-between; align-items: center; margin-right: -8px; }
+.modal-head { margin: -22px -26px 0; padding: 14px 18px 8px 26px; }
 .modal h2 { font-size: 18px; }
 .modal h3 { font-size: 14px; }
 .modal dl { display: grid; gap: 8px; margin-top: 8px; }
 .modal dt { font-weight: 600; }
 .srcs { display: grid; gap: 10px; }
-.srcs dt { font-weight: 600; }
-.srcs dd { color: var(--muted); }
 .srcs a { color: var(--accent); }
 
 /* 右から開く引き出し。ほかの板と同じように、まわりを空けて浮かべる */
 .drawer { margin: 12px 12px 12px auto; height: calc(100dvh - 24px); max-height: none; width: min(460px, 100vw - 24px); overflow: auto; border-radius: var(--r-panel); }
 .drawer-in { padding: 18px 24px 40px; display: flex; flex-direction: column; gap: 4px; }
-.drawer-head { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; margin: -18px -24px 0; padding: 14px 16px 10px 24px; z-index: 1; background: var(--glass); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
+.drawer-head { margin: -18px -24px 0; padding: 14px 16px 10px 24px; }
 .drawer h2 { display: flex; gap: 8px; align-items: center; font-size: 18px; }
 .drawer h2 svg { color: var(--accent); }
 .drawer section { padding: 16px 0; border-top: 1px solid var(--line); }
@@ -74,8 +75,9 @@ dialog::backdrop { background: var(--scrim); }
 /* ツアー：対象だけを照らし、横に説明の札を出す */
 .tour { position: fixed; inset: 0; z-index: 50; }
 .tour-shade { position: absolute; inset: 0; }
+.tour-shade.is-plain { background: var(--scrim); } /* 照らす対象が無いときは、幕だけを掛ける */
 .tour-spot { position: fixed; border-radius: var(--r-panel); pointer-events: none; box-shadow: 0 0 0 2px var(--accent), 0 0 0 9999px var(--scrim); }
-.tour-card { position: fixed; padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 8px; background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
+.tour-card { position: fixed; max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--veil-strong) transparent; padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 8px; background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--r-panel); box-shadow: var(--shadow-pop); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
 .tour-card:focus { outline: none; }
 .tour-head { display: flex; justify-content: space-between; align-items: center; margin-right: -8px; }
 .tour-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -85,6 +87,7 @@ dialog::backdrop { background: var(--scrim); }
 .tour-dots i { width: 16px; height: 3px; border-radius: 2px; background: var(--veil-strong); }
 .tour-dots i.done { background: var(--muted); }
 .tour-dots i.on { background: var(--accent); }
-.tour-nav { display: flex; justify-content: space-between; margin-top: 4px; }
+/* 低い画面で説明がスクロールしても、「次へ」はいつも押せる */
+.tour-nav { position: sticky; bottom: -16px; display: flex; flex: none; justify-content: space-between; margin: 0 -18px -16px; padding: 8px 18px 16px; background: var(--glass); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
 .tour-card .tour-keys { font-size: 12px; color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) { .tour-spot { transition: top 200ms, left 200ms, width 200ms, height 200ms; } }

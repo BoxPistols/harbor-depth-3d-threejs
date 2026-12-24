@@ -11,6 +11,8 @@ export interface TourTools {
   look: (l: "real" | "depth" | "need") => void;
   /** 携帯の画面か。一覧と詳細が1枚の板になり、見出しの中身が「メニュー」に入る */
   compact: boolean;
+  /** 指で操作する端末か */
+  touch: boolean;
   /** 携帯の画面での、板の高さ */
   board: (s: BoardSize) => void;
   /** いちばん急ぐ区画と、データがいちばん古い区画 */
@@ -20,6 +22,8 @@ export interface TourTools {
 
 /** 対象が、一覧と詳細の板の中にあるもの */
 const ON_BOARD = ["browser", "detail", "estimate", "actions", "flow"];
+/** 対象が、3Dか、その上の操作であるもの */
+const ON_VIEW = ["view", "looks", "when", "cut"];
 
 export function tourSteps(role: Role, tools: TourTools): TourStep[] {
   const { compact, board, setSel } = tools, steps = stepsOf(role, tools);
@@ -32,13 +36,15 @@ export function tourSteps(role: Role, tools: TourTools): TourStep[] {
       if (s.target === "flow") setSel(null);
       else if (s.target === "estimate" || s.target === "actions") steps.slice(0, i).filter((d) => d.target === "detail").at(-1)?.before?.();
       s.before?.();
+      // 3Dの上の操作は、小さい画面では板を開いたままだと隠れるので、板をたたんでから照らす
       if (ON_BOARD.includes(s.target)) board("half");
+      else if (ON_VIEW.includes(s.target)) board("peek");
     },
   }));
 }
 
-function stepsOf(role: Role, { setTab, setSel, home, look, compact, urgent, stalest }: TourTools): TourStep[] {
-  const move = compact ? "1本指で回し、2本指で寄せたり、ずらしたりできます。" : "ドラッグで回し、ホイールで寄ります。";
+function stepsOf(role: Role, { setTab, setSel, home, look, compact, touch, urgent, stalest }: TourTools): TourStep[] {
+  const move = touch ? "1本指で回し、2本指で寄せたり、ずらしたりできます。" : "ドラッグで回し、ホイールで寄ります。";
   const dive: TourStep = { target: "dive-tab", title: "潜る画面", body: `${compact ? "「メニュー」" : "上"}の「潜る」から、この港の海底を、泳ぐ人の目の高さで見られます。業務とは別の遊びの画面です。区画の詳細の「ここから潜る」からも入れます。` };
   const flow: TourStep = { target: "flow", title: "業務の流れ", body: "いま、どの段階にいるかを示します。線を押すと、その段階の画面に移れます。" };
   const view: TourStep = { target: "view", title: "実際の港の3D", body: `福田漁港の地形と水深を、公開されている測量から作っています。${move}区画の名札か、その場所を押すと選べます。${compact ? "一覧の板は、上の端を引くと高さが変わります。" : ""}` };
@@ -65,7 +71,7 @@ function stepsOf(role: Role, { setTab, setSel, home, look, compact, urgent, stal
   ];
   return [
     { target: "browser", title: "区画と漁場", body: "船の通る区画と、港の南の漁場が並びます。漁業者の立場では、水を透かして、深さの色で見せます。", before: () => { setTab("zones"); home(); look("depth"); } },
-    { ...view, body: `${move}海の上を${compact ? "押すと、時期のつまみの上に" : "指すと、左下に"}、その地点の水深と緯度・経度が出ます。` },
+    { ...view, body: `${move}海の上を${touch ? "押す" : "指す"}と、${compact ? "時期のつまみの上" : "左下"}に、その地点の水深と緯度・経度が出ます。` },
     { target: "detail", title: "漁場の断面", body: "「港の南の漁場」を選びました。漁場を横切る断面で、急に深くなる所などを確かめられます。", before: () => setSel({ type: "zone", id: "z-ground" }) },
     { target: "cut", title: "断面を引く", body: "このボタンを押してから海の上を2か所押すと、その間の断面が出ます。" },
     { target: "actions", title: "操業メモを残す", body: "気づいたことを、区画にひも付けてメモに残せます。記録の一覧から、あとで見返せます。" },

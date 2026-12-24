@@ -4,9 +4,14 @@ import { useSyncExternalStore } from "react";
 
 export const COMPACT = "(max-width: 900px), (max-height: 520px)";
 
-const subscribe = (tell: () => void) => {
-  const mq = window.matchMedia(COMPACT);
-  mq.addEventListener("change", tell);
-  return () => mq.removeEventListener("change", tell);
+const media = (query: string) => {
+  const subscribe = (tell: () => void) => {
+    const mq = window.matchMedia(query);
+    mq.addEventListener("change", tell);
+    return () => mq.removeEventListener("change", tell);
+  };
+  return () => useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
 };
-export const useCompact = () => useSyncExternalStore(subscribe, () => window.matchMedia(COMPACT).matches);
+export const useCompact = media(COMPACT);
+/** 指で操作する端末か。画面を拡大して狭くなったパソコンでは、携帯の形になっても、操作はマウスとキーボードのまま */
+export const useCoarse = media("(pointer: coarse)");

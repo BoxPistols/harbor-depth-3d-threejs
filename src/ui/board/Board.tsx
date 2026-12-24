@@ -1,7 +1,7 @@
 // 一覧と詳細の入れ物。広い画面では何もせず、中の板がそれぞれの場所に浮く。
 // 携帯の画面では、3Dの上に重ねる半透明の1枚の板になる。上の端を引くか押すと高さが変わり、中身だけがスクロールする。
 // 板の高さは画面全体の変数 --board に入れ、3Dの上の操作（.stage）はその上に収まる
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "../Icon";
 import { useCompact } from "../useCompact";
 import { SIZES, boardHeights, nextSize, settle, type BoardSize } from "./heights";
@@ -10,7 +10,7 @@ const NAME: Record<BoardSize, string> = { peek: "たたんだ状態", half: "半
 /** これより小さい動きは、引いたのではなく押したものとして扱う（画素） */
 const SLOP = 6;
 
-export function Board({ size, onSize, view = "list", peek = 120, onBack, children }: {
+export function Board({ size, onSize, view = "list", peek = 128, onBack, children }: {
   size: BoardSize; onSize: (s: BoardSize) => void;
   /** いま見せている中身。"list" は一覧。変わると先頭から見せ、一覧に戻ると前に見ていた所に戻す */
   view?: string;
@@ -42,16 +42,51 @@ export function Board({ size, onSize, view = "list", peek = 120, onBack, childre
     return () => { app.style.removeProperty("--board"); };
   }, [compact, heights, size]);
 
-  // 中身が変わったら先頭から。一覧だけは、戻ったときに続きから見られるようにする
-  const listTop = useRef(0);
-  useLayoutEffect(() => { if (inner.current) inner.current.scrollTop = view === "list" ? listTop.current : 0; }, [view]);
+  // どこまで読んだか。中身が変わったら先頭から見せ、一覧に戻ったときと、たたんだ板を開いたときは、続きから見せる。
+  // たたんでいる間は、名前と大事な値が見えるように、いつも先頭を出す
+  const tops = useRef({ list: 0, detail: 0 }), was = useRef({ view, size }), part = view === "list" ? "list" : "detail";
+  useLayoutEffect(() => {
+    const el = inner.current, before = was.current;
+    was.current = { view, size };
+    if (!el) return;
+    if (before.view === view && size === "peek" && before.size !== "peek") tops.current[part] = el.scrollTop;
+    if (before.view !== view) tops.current.detail = 0;
+    el.scrollTop = size === "peek" ? 0 : tops.current[part];
+    // キーボードで選んでいる部品は、必ず見える所に置く
+    const at = document.activeElement;
+    if (size !== "peek" && at && el.contains(at) && at.matches(":focus-visible")) at.scrollIntoView({ block: "nearest" });
+  }, [view, size, part]);
+
+  // 板の中で選んで中身が入れ替わると、押した部品が消える。読み上げとキーボードが画面の先頭へ戻らないように、新しい中身の見出しへ移す。
+  // 一覧へ戻ったときは、開いた行へ戻す。3Dの名札から選んだときは、動かさない
+  const within = useRef(false), opener = useRef<HTMLElement | null>(null), shown = useRef(view);
+  useEffect(() => {
+    if (!compact) return;
+    const note = (e: Event) => { within.current = !!box.current?.contains(e.target as Node); };
+    document.addEventListener("pointerdown", note, true);
+    document.addEventListener("focusin", note, true);
+    return () => { document.removeEventListener("pointerdown", note, true); document.removeEventListener("focusin", note, true); };
+  }, [compact]);
+  useLayoutEffect(() => {
+    const changed = shown.current !== view;
+    shown.current = view;
+    if (!changed || !compact || !within.current) return;
+    const row = view === "list" && opener.current?.isConnected ? opener.current : null;
+    const to = row ?? (view === "list" ? grip.current?.querySelector<HTMLElement>(".grip-bar") : inner.current?.querySelector<HTMLElement>(".detail h2"));
+    if (!to) return;
+    if (to.tagName === "H2") to.tabIndex = -1;
+    to.focus({ preventScroll: true });
+  }, [view, compact]);
 
   // ---- 上の端を引いて高さを変える。たたんであるときは、中身のどこを引いてもよい ----
   const drag = useRef<{ id: number; from: number; h: number; y: number; at: number; speed: number; moved: boolean } | null>(null);
   const dragged = useRef(false);
   const app = () => box.current!.closest<HTMLElement>(".app")!;
   const down = (e: PointerEvent) => {
+    drag.current = null;
     if (!compact || !e.isPrimary || e.button !== 0 || (size !== "peek" && !grip.current?.contains(e.target as Node))) return;
+    // マウスは、板の外へ出ると知らせが届かなくなるので、押した部品に結び付けておく（指は、はじめから結び付いている）
+    if (e.pointerType === "mouse") (e.target as Element).setPointerCapture(e.pointerId);
     drag.current = { id: e.pointerId, from: e.clientY, h: heights[size], y: e.clientY, at: e.timeStamp, speed: 0, moved: false };
   };
   const move = (e: PointerEvent) => {
@@ -84,7 +119,8 @@ export function Board({ size, onSize, view = "list", peek = 120, onBack, childre
   };
   const swallow = (e: MouseEvent) => {
     // 一覧から何かを選ぶ直前の位置。スクロールの知らせは描画の後に届くので、間に合わないことがある
-    if (view === "list" && inner.current) listTop.current = inner.current.scrollTop;
+    if (size !== "peek" && inner.current) tops.current[part] = inner.current.scrollTop;
+    if (view === "list") opener.current = (e.target as Element).closest<HTMLElement>(".board-in button");
     if (dragged.current) { e.preventDefault(); e.stopPropagation(); }
   };
   // たたんであるときは、文字の所を押しても開く
@@ -114,7 +150,7 @@ export function Board({ size, onSize, view = "list", peek = 120, onBack, childre
           <button type="button" className="grip-bar" onClick={() => onSize(to)} onKeyDown={keys} aria-label={`板の高さを変える（いまは${NAME[size]}。押すと${NAME[to]}）`}><i /></button>
         </div>
       )}
-      <div className="board-in" key="in" ref={inner} onScroll={(e) => { if (view === "list" && e.target === inner.current) listTop.current = inner.current.scrollTop; }}>{children}</div>
+      <div className="board-in" key="in" ref={inner} onScroll={(e) => { if (size !== "peek" && e.target === inner.current) tops.current[part] = inner.current.scrollTop; }}>{children}</div>
     </div>
   );
 }

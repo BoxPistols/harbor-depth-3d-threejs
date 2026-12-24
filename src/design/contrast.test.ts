@@ -46,12 +46,17 @@ describe.each(THEMES)("コントラスト（%s）", (t) => {
     // 半透明の重なりは、ガンマのかかった値どうしで混ざる。CSS のフィルターも同じ値に掛かる
     const encode = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
     const decode = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-    const alpha = Number(/\/\s*([\d.]+)\)/.exec(B("glass", t))![1]);
-    const { r, g, b } = toLinearRgb(B("glass", t)), tone = GLASS_TONE[t];
+    const tone = GLASS_TONE[t];
     /** 後ろの眺めが、明暗の幅を縮めたあとにどの明るさになるか */
     const behind = (v: number) => Math.min(1, Math.max(0, ((v - 0.5) * tone.contrast + 0.5) * tone.brightness));
-    const over = (under: number) => {
-      const [R, G, Bl] = [r, g, b].map((v) => decode(encode(v) * alpha + behind(under) * (1 - alpha)));
+    /** 眺め（0 が黒、1 が白）の上に、半透明の色を順に重ねた明るさ */
+    const over = (under: number, ...layers: string[]) => {
+      let ground = [0, 0, 0].map(() => behind(under));
+      for (const c of layers) {
+        const alpha = Number(/\/\s*([\d.]+)\)/.exec(c)![1]), { r, g, b } = toLinearRgb(c);
+        ground = [r, g, b].map((v, i) => encode(v) * alpha + ground[i] * (1 - alpha));
+      }
+      const [R, G, Bl] = ground.map(decode);
       return 0.2126 * R + 0.7152 * G + 0.0722 * Bl;
     };
     const ratio = (text: string, ground: number) => {
@@ -62,7 +67,13 @@ describe.each(THEMES)("コントラスト（%s）", (t) => {
       ...(["fg", "muted", "accent", "dive-entry"] as const).map((k): [string, string] => [k, B(k, t)]),
       ...Object.entries(semantic).map(([k, v]): [string, string] => [k, v.fg[t]]),
     ];
-    const bad = texts.flatMap(([k, c]) => [0, 1].map((under) => [`${k}／${under ? "白" : "黒"}`, ratio(c, over(under))] as const))
+    // 板の中の淡い地（指している行・窓の中の札）と、用語の「？」の地の上でも同じ
+    const glass = B("glass", t), grounds: [string, string[], [string, string][]][] = [
+      ["板", [glass], texts],
+      ["淡い地", [glass, B("veil", t)], texts.filter(([k]) => ["fg", "muted", "accent", "danger", "caution"].includes(k))],
+      ["濃いめの地", [glass, B("veil-strong", t)], texts.filter(([k]) => k === "fg")],
+    ];
+    const bad = grounds.flatMap(([name, layers, on]) => on.flatMap(([k, c]) => [0, 1].map((under) => [`${k}／${name}・${under ? "白" : "黒"}`, ratio(c, over(under, ...layers))] as const)))
       .filter(([, x]) => x < 4.5).map(([k, x]) => `${k} ${x.toFixed(2)}`);
     expect(bad).toEqual([]);
   });

@@ -1,7 +1,7 @@
 // はじめて開いたときの案内。何の画面かを1行で伝え、立場を選ぶとその立場のツアーが始まる
 import { useEffect, useRef } from "react";
 import { Icon, type IconName } from "../Icon";
-import { useCompact } from "../useCompact";
+import { useCoarse, useCompact } from "../useCompact";
 
 export type RoleId = "admin" | "collect" | "fisher";
 
@@ -12,7 +12,7 @@ const CHOICES: { id: RoleId; icon: IconName; label: string; goal: string; steps:
 ];
 
 export function Welcome({ onStart, onSkip }: { onStart: (r: RoleId) => void; onSkip: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null), compact = useCompact();
+  const ref = useRef<HTMLDialogElement>(null), compact = useCompact(), coarse = useCoarse();
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -30,8 +30,8 @@ export function Welcome({ onStart, onSkip }: { onStart: (r: RoleId) => void; onS
 
       <div className="w-layout" aria-label="画面の見かた">
         {compact ? <>
-          <div className="w-col main"><Icon name="layers" /><b>後ろ：実際の港の3D</b><span>1本指で回し、2本指で寄せる</span></div>
-          <div className="w-col"><Icon name="zone" /><b>下の板：一覧と詳細</b><span>選ぶと3Dが寄る。上の端を引くと高さが変わる</span></div>
+          <div className="w-col main"><Icon name="layers" /><b>後ろ：実際の港の3D</b><span>{coarse ? "1本指で回し、2本指で寄せる" : "ドラッグで回し、ホイールで寄せる"}</span></div>
+          <div className="w-col"><Icon name="zone" /><b>手前の板：一覧と詳細</b><span>選ぶと3Dが寄る。上の端を引くと高さが変わる</span></div>
         </> : <>
           <div className="w-col"><Icon name="zone" /><b>左：一覧</b><span>区画・漁船・記録から選ぶ</span></div>
           <div className="w-col main"><Icon name="layers" /><b>中央：実際の港の3D</b><span>選んだものへ寄り、水を透かして海底も見られる</span></div>

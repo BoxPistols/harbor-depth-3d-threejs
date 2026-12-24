@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { tourSteps, type TourTools } from "./tours";
 
 const nothing = () => {};
-const TOOLS: TourTools = { setTab: nothing, setSel: nothing, home: nothing, look: nothing, compact: false, board: nothing, urgent: { id: "a", name: "甲" }, stalest: { id: "b", name: "乙", days: 40 } };
+const TOOLS: TourTools = { setTab: nothing, setSel: nothing, home: nothing, look: nothing, compact: false, touch: false, board: nothing, urgent: { id: "a", name: "甲" }, stalest: { id: "b", name: "乙", days: 40 } };
 const source = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx")).map((f) => readFileSync(`src/${f}`, "utf8")).join("\n");
 
 describe("立場ごとの案内", () => {

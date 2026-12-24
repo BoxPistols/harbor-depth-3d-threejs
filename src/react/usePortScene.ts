@@ -7,8 +7,8 @@ import type { Site } from "./useSite";
 
 export interface PortCallbacks {
   onPick?: (p: PickResult | null) => void;
-  onHover?: (p: PickResult | null) => void;
-  onSelectZone?: (id: string) => void;
+  onHover?: (p: PickResult | null, moved: boolean) => void;
+  onSelectZone?: (id: string) => boolean | void;
   onTrack?: (s: TrackState) => void;
   /** 画面の奥の方角（度。北が 0、時計回り） */
   onHeading?: (deg: number) => void;
@@ -56,7 +56,7 @@ export function usePortScene(
     scene.onError = (e) => to().onError?.(e, "data");
     scene.onNotice = (m) => to().onNotice?.(m);
     scene.onPick = (p) => to().onPick?.(p);
-    scene.onHover = (p) => to().onHover?.(p);
+    scene.onHover = (p, moved) => to().onHover?.(p, moved);
     scene.onTrack = (s) => to().onTrack?.(s);
     scene.onPing = (d, short, pan) => to().onPing?.(d, short, pan);
     scene.onSelectZone = (id) => to().onSelectZone?.(id);

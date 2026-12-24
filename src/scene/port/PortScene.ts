@@ -83,7 +83,8 @@ export class PortScene {
   onProgress: (k: number) => void = () => {};
   onError: (e: unknown) => void = () => {};
   onPick: (p: PickResult | null) => void = () => {};
-  onHover: (p: PickResult | null) => void = () => {};
+  /** 指した所の値。moved が false のときは、同じ所の値が時期の切り替えで変わった */
+  onHover: (p: PickResult | null, moved: boolean) => void = () => {};
   onTrack: (s: TrackState) => void = () => {};
   /** 航跡の再生中、先頭の船の魚群探知機が底を測るたびに。水深（m）・必要水深より浅いか・画面の中の左右の位置（−1〜1） */
   onPing: (depth: number, short: boolean, pan: number) => void = () => {};
@@ -139,13 +140,18 @@ export class PortScene {
   private slow = 0;
   private down = { x: 0, y: 0 };
   private hover: PointerEvent | null = null;
+  /** 指で押した所。離したあとも値と印を残し、時期や強調が変わったら合わせ直す */
+  private touched: PickResult | null = null;
+  /** 指で押した名札。離したら pointer を null にする */
+  private pressed: { zone: string; pointer: number | null; at: number } | null = null;
   private disposed = false;
   private ready = false;
   /** 街・建物・木などの部品も読み終えたか */
   private furnished = false;
   private readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  set onSelectZone(fn: (id: string) => void) { this.overlays.onSelectZone = fn; }
+  /** 区画の名札を押したとき。false を返したら、名札の下の地点を押したものとして扱う */
+  onSelectZone: (id: string) => boolean | void = () => {};
   set onHeading(fn: (deg: number) => void) { this.rig.onHeading = fn; }
   set onScale(fn: (metersPerPixel: number) => void) { this.rig.onScale = fn; }
 
@@ -160,6 +166,8 @@ export class PortScene {
     this.engine = createEngine(this.gl, this.tier);
     this.rig = new CameraRig(canvas, home);
     this.overlays = new PortOverlays((x, z) => heightAt(field, x, z, this.goal.years));
+    this.overlays.onPressZone = (id, ev) => this.pressLabel(id, ev);
+    this.overlays.onSelectZone = (id, ev) => this.clickLabel(id, ev);
     this.overlays.setDark(opts.dark);
     this.overlays.setVisible({ zones: opts.zones, tracks: opts.tracks, places: opts.places });
     this.goal = { mode: MODE[opts.color], exag: opts.exag, years: opts.years, clarity: opts.color === "real" ? 0 : 1, contours: opts.contours ? 1 : 0 };
@@ -359,6 +367,7 @@ export class PortScene {
     if (next.color !== prev.color || next.years !== prev.years) this.applyZoneViews();
     this.overlays.setVisible({ zones: next.zones, tracks: next.tracks, places: next.places });
     if (next.base !== prev.base || (next.base === "map" && next.dark !== prev.dark)) void this.applyBase();
+    if (this.touched && next.years !== prev.years) { this.touched.sample = sampleAt(this.field, this.touched.x, this.touched.z, next.years); this.onHover({ ...this.touched }, false); }
     if (next.soundings !== prev.soundings || (next.soundings && (next.dark !== prev.dark || next.years !== prev.years))) this.applySoundings();
     this.dirty = true;
   }
@@ -374,7 +383,7 @@ export class PortScene {
   /** 板に隠れていない所に収まる視点を make に作らせて、そこへ移る */
   frameTo(make: (lens: Lens) => View, ms?: number) {
     // 縦に強調した海底が画面の下へはみ出さないよう、いちばん深い所の見かけの高さも渡す
-    this.rig.go(make({ ...this.rig.lens, floor: this.opts.color === "real" ? 0 : -5 * this.goal.exag }), ms, true);
+    this.rig.frame((lens) => make({ ...lens, floor: this.opts.color === "real" ? 0 : -5 * this.goal.exag }), ms);
     this.dirty = true;
   }
   /** 北を上にする */
@@ -427,7 +436,8 @@ export class PortScene {
   /** 断面図で指している点に、印を出す。null で消す */
   setProbe(p: Pt | null) {
     const y = p ? (this.eased.clarity > 0.5 ? heightAt(this.field, p[0], p[1], this.goal.years) * this.eased.exag + 0.4 : 1) : 0;
-    this.overlays.setPointer(p && { x: p[0], y, z: p[1] });
+    if (p) this.overlays.setPointer({ x: p[0], y, z: p[1] });
+    else this.point(this.touched);
     this.dirty = true;
   }
 
@@ -508,6 +518,7 @@ export class PortScene {
     this.bed?.set({ mode, exag, years, contours, digs: this.digs });
     this.engine.setSea({ clarity, exag });
     this.overlays.setExag(exag);
+    if (this.touched) this.point(this.touched);
     this.engine.setGrade((1 - clarity) * (1 - this.mapOn.value) * (this.opts.dark ? 0.65 : 1));
   }
 
@@ -537,20 +548,34 @@ export class PortScene {
   /** 地点のある区画 */
   zoneAt(x: number, z: number) { return this.zoneViews.find((v) => inside(v.polygon, x, z)) ?? null; }
 
+  /** 指が名札の上から始まっても、下の3Dを回す・寄せるができるように、押した知らせを3Dへ渡す。動かさずに離したら、名札を押したことにする（handleUp） */
+  private pressLabel(zone: string, e: PointerEvent) {
+    if (e.pointerType !== "touch") return;
+    this.pressed = { zone, pointer: e.pointerId, at: performance.now() };
+    this.canvas.dispatchEvent(new PointerEvent("pointerdown", e));
+  }
+  /** 名札のクリック。指で押したときは handleUp で選び終えているので、続けて届くクリックは使わない */
+  private clickLabel(zone: string, e: MouseEvent) {
+    if (e.detail && this.pressed?.pointer === null && performance.now() - this.pressed.at < 600) return;
+    this.onSelectZone(zone);
+  }
+
   private touchInput() { this.lastInput = performance.now(); this.dirty = true; }
   // 2本目の指が触れたら、寄せる・引くの操作なので、離しても地点の指定にしない
   private handleDown = (e: PointerEvent) => { this.down = e.isPrimary ? { x: e.clientX, y: e.clientY } : { x: NaN, y: NaN }; this.rig.cancel(); this.touchInput(); };
   // ドラッグ（視点の操作）とクリックを分ける。動きが小さいときだけ地点の指定にする
   private handleUp = (e: PointerEvent) => {
-    const touch = e.pointerType === "touch";
+    const touch = e.pointerType === "touch", label = this.pressed?.pointer === e.pointerId ? this.pressed.zone : null;
+    if (label) this.pressed = { zone: label, pointer: null, at: performance.now() };
     if (!(Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) <= (touch ? 10 : 4)) || e.button !== 0) return;
+    if (label && this.onSelectZone(label) !== false) return;
     if (touch) this.hover = e; // 指では重ねるだけの操作ができないので、押した所の水深と位置を出す
     this.onPick(this.pick(e));
   };
   private handleMove = (e: PointerEvent) => { this.touchInput(); if (e.buttons === 0 && e.pointerType === "mouse") this.hover = e; };
   private handleLeave = (e: PointerEvent) => {
     if (e.pointerType === "touch") return; // 指は離すたびに外れるので、押した所の値を残す
-    this.hover = null; this.overlays.setPointer(null); this.bed?.set({ focus: -1 }); this.onHover(null); this.dirty = true;
+    this.hover = this.touched = null; this.overlays.setPointer(null); this.bed?.set({ focus: -1 }); this.onHover(null, true); this.dirty = true;
   };
   private handleWheel = () => { this.rig.cancel(); this.touchInput(); };
   private handleKey = (e: KeyboardEvent) => {
@@ -568,12 +593,17 @@ export class PortScene {
     if (!e) return false;
     this.hover = null;
     const p = this.pick(e), zone = p && this.opts.zones ? this.zoneAt(p.x, p.z) : null;
-    const under = p?.sample.kind === "measured" && this.eased.clarity > 0.5;
-    this.overlays.setPointer(p && p.sample.kind !== "land" ? { x: p.x, y: under ? heightAt(this.field, p.x, p.z, this.goal.years) * this.eased.exag + 0.4 : 1, z: p.z } : null);
+    this.touched = e.pointerType === "touch" ? p : null;
+    this.point(p);
     this.bed?.set({ focus: zone ? this.order.indexOf(zone.id) + 1 : -1 });
     this.canvas.style.cursor = zone ? "pointer" : "";
-    this.onHover(p);
+    this.onHover(p, true);
     return true;
+  }
+  /** 指した所の印。海底が見えているときは海底に、そうでなければ海面に置く */
+  private point(p: PickResult | null) {
+    const under = p?.sample.kind === "measured" && this.eased.clarity > 0.5;
+    this.overlays.setPointer(p && p.sample.kind !== "land" ? { x: p.x, y: under ? heightAt(this.field, p.x, p.z, this.goal.years) * this.eased.exag + 0.4 : 1, z: p.z } : null);
   }
 
   // ---- 描く ----

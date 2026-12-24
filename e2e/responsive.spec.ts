@@ -21,6 +21,28 @@ async function viewAbove(page: Page) {
   return b!.y;
 }
 
+/** 3Dの上に重なるもの（見出し・板・操作）のうち、その部品に掛かっているもの。画面の外へ出ているときも知らせる */
+const coveredBy = (page: Page, target: string) => page.locator(target).first().evaluate((el) => {
+  const r = el.getBoundingClientRect(), hit = [".bar-group", ".board", ".looks", ".legend", ".tools", ".dock"].filter((q) => {
+    const p = document.querySelector(q);
+    if (!p || p.contains(el)) return false;
+    const l = p.getBoundingClientRect();
+    return l.width > 0 && l.left < r.right && r.left < l.right && l.top < r.bottom && r.top < l.bottom;
+  });
+  if (!r.width || r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) hit.push("画面の外");
+  return hit;
+});
+
+/** 指でなぞる。mouse では、端末がスクロールとして受け取ってしまう不具合に気づけない */
+async function swipe(page: Page, x: number, from: number, to: number) {
+  const cdp = await page.context().newCDPSession(page), at = (y: number) => [{ x, y }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) });
+  for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(from + (to - from) * (i / 8)) });
+  await page.waitForTimeout(150); // 止めてから離す
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
 test("業務の画面：ページは動かさず、3Dを見たまま主な流れを進められる", async ({ page }) => {
   const u = ui(page);
   await page.goto("/");
@@ -33,8 +55,7 @@ test("業務の画面：ページは動かさず、3Dを見たまま主な流れ
   await expectNoScroll(page);
   expect(await viewAbove(page)).toBeGreaterThan(300);
   // 選んだ区画の名札は、板と3Dの操作に隠れない所にある
-  const label = page.locator(".zlabel.is-selected");
-  await expect.poll(async () => { const r = (await label.boundingBox())!, b = (await board(page).boundingBox())!; return r.y > 100 && r.y + r.height < b.y; }).toBe(true);
+  await expect.poll(() => coveredBy(page, ".zlabel.is-selected")).toEqual([]);
   await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
   await u.detail.getByRole("button", { name: /保存/ }).click();
   await expect(u.heading()).toHaveText("しゅんせつ要望");
@@ -73,6 +94,67 @@ test("業務の画面：板の高さは、押す・引く・矢印キーで変�
   await expect(board(page)).toHaveAttribute("data-size", "peek");
   await grip(page).press("ArrowUp");
   await expect(board(page)).toHaveAttribute("data-size", "half");
+  // 上の端のすぐ近くを、すばやく払っても付いてくる
+  const top = await viewAbove(page);
+  await page.mouse.move(x, top + 3);
+  await page.mouse.down();
+  await page.mouse.move(x, top - 160);
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await expect(board(page)).toHaveAttribute("data-size", "large");
+});
+
+test("業務の画面：名札の上から指でなぞっても3Dが回り、押せばその区画を選ぶ", async ({ page }) => {
+  await page.goto("/");
+  await waitForScene(page);
+  const label = page.locator(".zlabel:not(.is-dot)").first(), north = page.getByRole("button", { name: /^北を上にする/ });
+  const name = (await label.innerText()).split("\n")[0], before = await north.getAttribute("aria-label"), r = (await label.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page), at = (x: number) => [{ x, y: r.y + r.height / 2 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(r.x + r.width / 2) });
+  for (let i = 1; i <= 8; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(r.x + r.width / 2 + i * 12) }); await page.waitForTimeout(40); }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(north).not.toHaveAttribute("aria-label", before!);
+  await expect(ui(page).browser).toBeVisible(); // 回しただけで、選んではいない
+  await page.waitForTimeout(1200); // 回った勢いが止まるまで
+  const again = page.locator(".zlabel:not(.is-dot)", { hasText: name }).first(), q = (await again.boundingBox())!;
+  await page.touchscreen.tap(q.x + q.width / 2, q.y + q.height / 2);
+  await expect(ui(page).heading()).toHaveText(name);
+});
+
+test("業務の画面：板は指でも引ける。2本指は3Dを寄せるだけで、区画を選ばない", async ({ page }) => {
+  await page.goto("/");
+  await waitForScene(page);
+  const half = await viewAbove(page), x = page.viewportSize()!.width / 2;
+  await swipe(page, x, half + 20, half + 220);
+  await expect(board(page)).toHaveAttribute("data-size", "peek");
+  const peek = await viewAbove(page);
+  await swipe(page, x, peek + 80, peek + 80 - (peek - half)); // たたんであるときは、中身を引き上げても開く
+  await expect(board(page)).toHaveAttribute("data-size", "half");
+  await viewAbove(page);
+  const scale = page.locator(".stage-read .scalebar"), before = await scale.getAttribute("aria-label"), cdp = await page.context().newCDPSession(page);
+  const fingers = (gap: number) => [{ x: x - gap, y: 220, id: 1 }, { x: x + gap, y: 220, id: 2 }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(20) });
+  for (let i = 1; i <= 10; i++) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(20 + i * 11) }); await page.waitForTimeout(60); }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(scale).not.toHaveAttribute("aria-label", before!);
+  await expect(ui(page).browser).toBeVisible(); // 何も選んでいない
+});
+
+test("業務の画面：たたむと名前と大事な値が見え、開くと続きから読める", async ({ page }) => {
+  await page.goto("/?fps=2");
+  const u = ui(page), inner = page.locator(".board-in"), top = () => inner.evaluate((el) => Math.round(el.scrollTop));
+  await u.item(/中の航路/).click();
+  await expect(u.heading()).toBeFocused(); // 押した行は消えるので、読み上げの位置を見出しへ移す
+  await inner.evaluate((el) => { el.scrollTop = 260; });
+  await expect.poll(top).toBe(260);
+  await grip(page).press("ArrowDown");
+  await expect(board(page)).toHaveAttribute("data-size", "peek");
+  expect(await top()).toBe(0);
+  await expect(u.heading()).toBeInViewport({ ratio: 1 });
+  await grip(page).press("ArrowUp");
+  await expect.poll(top).toBe(260);
+  await page.getByRole("button", { name: "一覧", exact: true }).click();
+  await expect(u.item(/中の航路/)).toBeFocused();
 });
 
 test("業務の画面：一覧に戻ると、前に見ていた所から続けられる", async ({ page }) => {
@@ -83,6 +165,28 @@ test("業務の画面：一覧に戻ると、前に見ていた所から続け�
   expect(await inner.evaluate((el) => el.scrollTop)).toBe(0); // 詳細は先頭から
   await page.getByRole("button", { name: "一覧", exact: true }).click();
   await expect(u.item(/港の南の漁場/)).toBeInViewport();
+  // 一覧が途中までスクロールしていても、3Dの名札は点になったままにならない
+  await waitForScene(page);
+  await expect(page.locator(".zlabel:not(.is-dot)").first()).toBeVisible();
+});
+
+test("業務の画面：横に倒しても、選んだ区画が画面に収まる", async ({ page }) => {
+  await page.goto("/");
+  await waitForScene(page);
+  await ui(page).item(/中の航路/).click();
+  await expect.poll(() => coveredBy(page, ".zlabel.is-selected")).toEqual([]);
+  const tall = page.viewportSize()!, bar = page.locator(".stage-read .scalebar"), across = async () => {
+    // 縮尺の棒の長さ（m）と画素から、画面の見える幅が何mかを求める
+    const [m, px] = await bar.evaluate((el) => [parseFloat(el.textContent!) * (el.textContent!.includes("km") ? 1000 : 1), el.querySelector("i")!.getBoundingClientRect().width]);
+    return (m / px) * (await page.locator(".stage").boundingBox())!.width;
+  };
+  await page.waitForTimeout(1500); // 寄る動きが終わるまで
+  const before = await across();
+  await page.setViewportSize({ width: tall.height, height: tall.width });
+  await expect.poll(() => coveredBy(page, ".zlabel.is-selected")).toEqual([]);
+  await page.setViewportSize(tall);
+  await expect.poll(async () => Math.abs((await across()) / before - 1)).toBeLessThan(0.1);
+  await expect.poll(() => coveredBy(page, ".zlabel.is-selected")).toEqual([]);
 });
 
 test("業務の画面：海の上を押すと、その地点の水深と位置が3Dの上に出る", async ({ page }) => {
@@ -95,6 +199,22 @@ test("業務の画面：海の上を押すと、その地点の水深と位置�
     await expect(readout).toContainText(/水深|陸|測っていない/, { timeout: 2000 });
   }).toPass({ timeout: 20_000 });
   await expect(readout).toContainText("°");
+});
+
+test("業務の画面：時期を変えると、押した所の水深も、その時期の値に変わる", async ({ page }) => {
+  await page.goto("/");
+  await waitForScene(page);
+  await ui(page).item(/^港口 /).click(); // 砂がたまりやすい所
+  await page.waitForTimeout(1500);
+  const readout = page.locator(".stage-read .readout"), depth = async () => parseFloat((await readout.innerText()).replace(/^[^\d]*/, ""));
+  await expect(async () => {
+    const r = (await page.locator(".zlabel.is-selected").boundingBox())!;
+    await page.touchscreen.tap(r.x + r.width / 2, r.y + r.height + 24);
+    await expect(readout).toContainText(/水深/, { timeout: 2000 });
+  }).toPass({ timeout: 20_000 });
+  const now = await depth();
+  await page.getByRole("slider", { name: "何年後の海底を見るか" }).fill("5");
+  await expect.poll(depth).toBeLessThan(now);
 });
 
 test("業務の画面：画面の切り替え・立場・使い方・テーマは「メニュー」から使える", async ({ page }) => {
@@ -165,6 +285,13 @@ for (const role of ["漁港の管理者", "データ収集", "漁業者"]) {
 
 test.describe("横に倒したとき", () => {
   test.use({ viewport: { width: 844, height: 390 } });
+  test("前に出る板は、幅の6割までにとどめ、左に3Dを残す", async ({ page }) => {
+    await page.goto("/?fps=2");
+    await page.getByRole("button", { name: /出典/ }).click();
+    const box = (await page.getByRole("dialog", { name: "データの出典と、仮の値" }).boundingBox())!;
+    expect(box.width).toBeLessThanOrEqual(844 * 0.6);
+    expect(box.x).toBeGreaterThan(844 * 0.35);
+  });
   test("一覧と詳細は左に重なり、3Dは右に見えたまま操作できる", async ({ page }) => {
     await page.goto("/?fps=2");
     await waitForScene(page);
@@ -180,17 +307,45 @@ test.describe("横に倒したとき", () => {
   });
 });
 
-test("技術ガイド：横にはみ出さず、章を進められる", async ({ page }) => {
+// 住所の欄が出ているときの、小さい携帯の大きさ。操作が消えたり重なったりしない
+for (const [name, width, height] of [["縦の小さい携帯", 375, 553], ["横の携帯", 740, 300], ["横の小さい携帯", 667, 331], ["横のとても低い携帯", 800, 280]] as const) {
+  test.describe(`${name}（${width}×${height}）`, () => {
+    test.use({ viewport: { width, height } });
+    test("3Dの上の操作が、どれも見えて押せる。ツアーの札も収まる", async ({ page }) => {
+      await page.goto("/?fps=2");
+      await waitForScene(page);
+      await expectNoScroll(page);
+      const tools = page.getByRole("group", { name: "地図の操作" });
+      for (const b of ["断面を引く", "真上から見る", "全体に戻す", "拡大"]) await expect(tools.getByRole("button", { name: b })).toBeInViewport({ ratio: 1 });
+      expect(await coveredBy(page, ".tools")).toEqual([]);
+      await page.getByRole("button", { name: "メニュー" }).click();
+      await page.getByRole("button", { name: "使い方" }).click();
+      await page.getByRole("dialog", { name: "使い方" }).getByRole("button", { name: /漁業者/ }).click();
+      const card = page.locator(".tour-card"), next = card.getByRole("button", { name: /^(次へ|自分で触ってみる)$/ });
+      for (;;) {
+        const title = await card.getByRole("heading").innerText();
+        await expect(next, title).toBeInViewport({ ratio: 1 });
+        await expect(card, title).toBeInViewport({ ratio: 0.99 });
+        await expect.poll(() => page.locator(".tour-spot").boundingBox().then((r) => (r ? Math.min(r.width, r.height) : 0)), { message: title }).toBeGreaterThan(30);
+        if ((await next.innerText()).startsWith("自分")) break;
+        await next.click();
+        await expect(card.getByRole("heading")).not.toHaveText(title);
+      }
+    });
+  });
+}
+
+test("技術ガイド：ページは動かさず、章を進められる", async ({ page }) => {
   await page.goto("/#/guide");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await expectNoScroll(page);
   await page.locator("aside.panel").getByRole("button", { name: "次へ" }).click();
   await expect(page.locator(".card.guide h2")).toHaveText("高さを強調する");
 });
 
-test("地震の隆起：横にはみ出さず、地震前に戻せる", async ({ page }) => {
+test("地震の隆起：ページは動かさず、地震前に戻せる", async ({ page }) => {
   await page.goto("/#/noto");
   await expect(page.locator("aside.panel .stats dd").first()).toHaveText(/m$/);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await expectNoScroll(page);
   await page.getByRole("slider", { name: "地震前から地震後までの変化" }).fill("0");
   await expect(page.locator("aside.panel output").first()).toHaveText("地震前");
 });
@@ -225,10 +380,10 @@ for (const [size, viewport] of [["縦", undefined], ["横", { width: 844, height
   });
 }
 
-test("潜る画面：横にはみ出さず、スティックと浮上・潜降のボタンで操作できる", async ({ page }) => {
+test("潜る画面：ページは動かさず、スティックと浮上・潜降のボタンで操作できる", async ({ page }) => {
   await page.goto("/?fps=2#/dive");
   await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /港口/ }).click();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await expectNoScroll(page);
   // 指で操作する端末では、キーの説明の代わりに、スティックとボタンを出す
   await expect(page.locator(".dive-keys")).toBeHidden();
   await expect(page.getByRole("img", { name: /^スティック/ })).toBeVisible();
@@ -256,6 +411,10 @@ test.describe("更新の知らせ", () => {
     await page.goto("/?fps=1");
     const notice = page.getByRole("region", { name: "更新の知らせ" });
     await expect(notice).toBeInViewport({ ratio: 1 });
+    // 時期のつまみと、3Dの操作には重ねない
+    const n = (await notice.boundingBox())!, d = (await page.locator(".dock").boundingBox())!, t = (await page.locator(".tools").boundingBox())!;
+    expect(n.y + n.height).toBeLessThanOrEqual(d.y);
+    expect(n.x + n.width).toBeLessThanOrEqual(t.x);
     await notice.getByRole("button", { name: "更新の内容を見る" }).click();
     await expect(page.getByRole("dialog", { name: "お知らせ" })).toBeVisible();
   });

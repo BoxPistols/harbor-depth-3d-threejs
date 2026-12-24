@@ -131,7 +131,7 @@
 
 /* 3Dの中の名札：区画・地名・断面の端 */
 .zlabel {
-  pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 7px; white-space: nowrap; cursor: pointer;
+  pointer-events: auto; touch-action: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px 0 7px; white-space: nowrap; cursor: pointer;
   font: 600 12px/1 var(--sans); color: var(--fg); background: var(--glass); border: 0; border-radius: 7px; box-shadow: 0 1px 6px oklch(0 0 0 / 0.28);
 }
 /* 判定は、色だけでなく形でも分ける：下回るは三角、注意はひし形、問題なしは丸、漁場は四角 */

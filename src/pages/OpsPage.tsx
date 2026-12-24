@@ -25,7 +25,7 @@ import { ShowcaseUplift } from "../ui/ShowcaseUplift";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { Tour } from "../ui/help/Tour";
 import { Welcome } from "../ui/help/Welcome";
-import { useCompact } from "../ui/useCompact";
+import { useCoarse, useCompact } from "../ui/useCompact";
 import type { useTheme } from "../ui/useTheme";
 import { Browser } from "./ops/Browser";
 import { BoatDetail, Overview, SectionDetail, ZoneDetail } from "./ops/Detail";
@@ -42,10 +42,10 @@ const HOME = VIEWS[0];
 /** 展示会用の画面（#/showcase）で、操作が止まってから展示会モードに戻るまで（ミリ秒） */
 const KIOSK_IDLE_MS = 30_000;
 
-/** 3Dの上に重ねる板。名札が、この下で切れないようにする */
-const PANELS = ".bar-group, .browser, .detail, .board.is-sheet, .stage-top > *, .legend, .tools, .dock";
+/** 3Dの上に重ねる板。名札が、この下で切れないようにする。携帯の画面では、一覧と詳細は1枚の板の中でスクロールするので、板だけを見る */
+const PANELS = ".bar-group, .board:not(.is-sheet) > .board-in > :is(.browser, .detail), .board.is-sheet, .stage-top > *, .legend, .tools, .stage-read > *, .dock";
 /** 携帯の画面で板をたたんだときに見せる高さ。名前と、いちばん大事な値までが入る */
-const PEEK = { list: 116, zone: 176, boat: 156, section: 104, record: 104, new: 104 } as const;
+const PEEK = { list: 124, zone: 184, boat: 164, section: 112, record: 112, new: 112 } as const;
 
 /** 掘ったあとの断面。3D（seabed.ts）と同じ式で、縁から内側へ 1:2 の斜面を残して、必要水深＋余掘りまで下げる */
 const dredged = (points: ProfilePoint[], z: Zone): ProfilePoint[] => points.map((p) =>
@@ -94,7 +94,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const urgent = rowsNow[0]?.zone ?? null;
 
   // 携帯の画面では、一覧と詳細を1枚の板にまとめ、3Dを見ながら操作できる高さで止める
-  const compact = useCompact(), [board, setBoard] = useState<BoardSize>("half");
+  const compact = useCompact(), coarse = useCoarse(), [board, setBoard] = useState<BoardSize>("half");
   // 記録を書くときは、たたんだままにしない。断面を引く間は、海を広く見せる
   useEffect(() => { if (sel?.type === "new" || sel?.type === "record" || sel?.type === "section") setBoard((b) => (b === "peek" ? "half" : b)); }, [sel]);
   useEffect(() => { if (cutting) setBoard("peek"); }, [!!cutting]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -127,10 +127,10 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const cuttingRef = useRef(cutting);
   cuttingRef.current = cutting;
   const port = usePortScene(canvasRef, labelRef, failed ? null : site, options, HOME, {
-    onHover: (p) => {
+    onHover: (p, moved) => {
       hover.set(p);
       const a = cuttingRef.current?.a;
-      if (a && p) port.ref.current?.setSection(a, [p.x, p.z]);
+      if (a && p && moved) port.ref.current?.setSection(a, [p.x, p.z]);
     },
     onPick: (p) => {
       if (!p) return;
@@ -141,7 +141,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       setCutting(null);
       setSel({ type: "section", a: c.a, b: at });
     },
-    onSelectZone: (id) => { if (!cuttingRef.current) setSel({ type: "zone", id }); },
+    onSelectZone: (id) => { if (cuttingRef.current) return false; setSel({ type: "zone", id }); },
     onTrack: track.set, onHeading: heading.set, onScale: scale.set,
     onPing: (d, short, pan) => sound.ping(d, short, pan),
     onNotice: setNotice,
@@ -180,16 +180,18 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       const v = view.getBoundingClientRect(), s = stage.getBoundingClientRect();
       if (!v.width) return;
       // 携帯の画面では、3Dの上の操作の列が占める割合も大きいので、その間を空いている所とみなす
-      const [above, below] = [".stage-top", ".dock"].map((q) => (compact ? stage.querySelector(q)?.getBoundingClientRect() : undefined));
-      const top = above?.height ? above.bottom : s.top, bottom = below?.height ? below.top : s.bottom;
-      sceneRef.current?.setInsets(showcase ? { left: 0, right: 0, top: 0, bottom: 0 } : { left: s.left - v.left, right: v.right - s.right, top: top - v.top, bottom: v.bottom - bottom });
-      sceneRef.current?.setCovers(panels.map((el) => el.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - v.left, r.top - v.top, r.right - v.left, r.bottom - v.top]));
+      const [above, below, tools] = [".stage-top", ".dock", ".tools"].map((q) => (compact ? stage.querySelector(q)?.getBoundingClientRect() : undefined));
+      const top = above?.height ? above.bottom : s.top;
+      let right = s.right, bottom = below?.height ? below.top : s.bottom;
+      // 低い画面で操作が横に広がったときは、その左か上を空いている所とみなす
+      if (tools && tools.width > s.width * 0.3) { if (tools.width > s.width * 0.5) bottom = tools.top; else right = tools.left; }
+      sceneRef.current?.setInsets(showcase ? { left: 0, right: 0, top: 0, bottom: 0 } : { left: s.left - v.left, right: v.right - right, top: top - v.top, bottom: v.bottom - bottom });
+      sceneRef.current?.setCovers(panels().map((el) => el.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - v.left, r.top - v.top, r.right - v.left, r.bottom - v.top]));
     };
-    const panels = [...(view.closest(".app")?.querySelectorAll(PANELS) ?? [])], above = stage.querySelector(".stage-top");
+    const panels = () => [...(view.closest(".app")?.querySelectorAll(PANELS) ?? [])];
     tell();
     const watch = new ResizeObserver(tell);
-    for (const el of [view, stage, ...panels]) watch.observe(el);
-    if (above) watch.observe(above);
+    for (const el of [view, stage, ...panels(), ...stage.querySelectorAll(".stage-top, .stage-read")]) watch.observe(el);
     return () => watch.disconnect();
   }, [ready, showcase, compact, sceneRef]);
 
@@ -381,7 +383,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       {tourRole && urgent && stalest && (
         <Tour
           key={tourRole} onClose={() => setTourRole(null)}
-          steps={tourSteps(tourRole, { setTab, setSel, home: goHome, look: setLook, compact, board: setBoard, urgent, stalest: { ...stalest.zone, days: stalest.fresh.days } })}
+          steps={tourSteps(tourRole, { setTab, setSel, home: goHome, look: setLook, compact, touch: coarse, board: setBoard, urgent, stalest: { ...stalest.zone, days: stalest.fresh.days } })}
         />
       )}
     </div>

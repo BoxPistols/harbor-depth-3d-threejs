@@ -22,7 +22,7 @@ export const base = {
   muted: { light: "oklch(0.46 0.022 236)", dark: "oklch(0.775 0.018 226)" },
   line: { light: "oklch(0.885 0.01 230)", dark: "oklch(0.36 0.02 236)" },
   /** 主な操作・選択中 */
-  accent: { light: "oklch(0.47 0.108 234)", dark: "oklch(0.82 0.095 222)" },
+  accent: { light: "oklch(0.46 0.108 234)", dark: "oklch(0.82 0.095 222)" },
   "accent-soft": { light: "oklch(0.935 0.028 228)", dark: "oklch(0.32 0.045 230)" },
   "on-accent": { light: "oklch(0.99 0 0)", dark: "oklch(0.18 0.03 240)" },
   /** 展示会モードの場面の切り替えで、画面を暗転させる色（どちらのテーマでも黒） */
@@ -57,11 +57,11 @@ export const base = {
  */
 export const semantic = {
   danger: {
-    fg: { light: "oklch(0.515 0.18 12)", dark: "oklch(0.765 0.15 16)" },
+    fg: { light: "oklch(0.49 0.18 12)", dark: "oklch(0.79 0.135 16)" },
     soft: { light: "oklch(0.95 0.03 8)", dark: "oklch(0.3 0.08 15)" },
   },
   caution: {
-    fg: { light: "oklch(0.505 0.125 60)", dark: "oklch(0.85 0.14 85)" },
+    fg: { light: "oklch(0.48 0.12 60)", dark: "oklch(0.85 0.14 85)" },
     soft: { light: "oklch(0.95 0.04 70)", dark: "oklch(0.31 0.06 85)" },
   },
   ok: {

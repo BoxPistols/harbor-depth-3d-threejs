@@ -2,7 +2,7 @@
 import type { Page } from "../AppHeader";
 import { useEffect, useRef } from "react";
 import { Icon, type IconName } from "../Icon";
-import { useCompact } from "../useCompact";
+import { useCoarse, useCompact } from "../useCompact";
 import { TERMS } from "./glossary";
 import type { RoleId } from "./Welcome";
 
@@ -25,18 +25,19 @@ const OPS: [string, string][] = [
   ["地図のボタン", "真上から見る"],
   ["⌘／Ctrl＋Enter", "記録を保存（Enterは日本語の変換の確定に使うため）"],
 ];
-/** 携帯の画面での操作 */
+/** 指での操作 */
 const TOUCH_OPS: [string, string][] = [
   ["1本指でなぞる", "回す（真上から見ているときは、動かす）"],
   ["2本指", "拡大・縮小と、見る所の移動"],
   ["区画を押す", "その区画を選ぶ（名札を押しても同じ）"],
-  ["海の上を押す", "時期のつまみの上に、その地点の水深と緯度・経度"],
-  ["板の上の端", "引くか押すと、一覧と詳細の高さが変わる"],
+  ["海の上を押す", "左下に、その地点の水深と緯度・経度"],
   ...OPS.filter(([k]) => k.endsWith("のボタン")),
 ];
+/** 一覧と詳細が1枚の板になる、狭い画面での操作 */
+const BOARD_OP: [string, string] = ["板の上の端", "引くか押すと、一覧と詳細の高さが変わる"];
 
 export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onTour?: (r: RoleId) => void; page: Page }) {
-  const ref = useRef<HTMLDialogElement>(null), compact = useCompact();
+  const ref = useRef<HTMLDialogElement>(null), compact = useCompact(), coarse = useCoarse();
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -53,7 +54,7 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
         <section>
           <h3>この画面は</h3>
           <p>静岡県磐田市の福田（ふくで）漁港の海底を3Dで見ながら、浅くなった場所への対応（判定→見積もり→要望・依頼）を進める業務画面の試作です。
-            {page === "guide" ? "いま開いている「技術ガイド」は、3Dの描画の基本を、小さな架空の港を使って章ごとに説明するページです。" : "3Dの描画の基本は、上の「技術ガイド」で章ごとに説明しています。"}</p>
+            {page === "guide" ? "いま開いている「技術ガイド」は、3Dの描画の基本を、小さな架空の港を使って章ごとに説明するページです。" : `3Dの描画の基本は、${compact ? "「メニュー」の" : "上の"}「技術ガイド」で章ごとに説明しています。`}</p>
         </section>
 
         {onTour && (
@@ -73,7 +74,7 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
             <div className="h-top">{compact ? "お知らせ・メニュー（画面の切り替え・立場・使い方）" : "画面の切り替え・立場・お知らせ・使い方"}</div>
             {compact ? <><div>実際の港の3D<small>見え方・重ねる情報・時期</small></div><div>一覧と詳細の板<small>選ぶ・数値を確かめる・次の操作</small></div></> : <><div>一覧<small>区画・漁船・記録</small></div><div>実際の港の3D<small>見え方・重ねる情報・時期</small></div><div>詳細と操作<small>数値・断面・次の操作</small></div></>}
           </div>
-          <p className="muted">まず{compact ? "下の板の" : "左の"}一覧で区画を選ぶと、3Dがその区画に寄り、{compact ? "板が数値と「次にできること」に変わります" : "右に数値と「次にできること」が出ます"}。一覧は対応を急ぐ順です。</p>
+          <p className="muted">まず{compact ? "板の" : "左の"}一覧で区画を選ぶと、3Dがその区画に寄り、{compact ? "板が数値と「次にできること」に変わります" : "右に数値と「次にできること」が出ます"}。一覧は対応を急ぐ順です。</p>
         </section>
 
         <section>
@@ -86,7 +87,7 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
 
         <section>
           <h3>操作</h3>
-          <dl className="h-ops">{(compact ? TOUCH_OPS : OPS).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <dl className="h-ops">{[...(coarse ? TOUCH_OPS : OPS), ...(compact ? [BOARD_OP] : [])].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         </section>
 
         <section>
