@@ -54,6 +54,23 @@ test("色・強調・表示を切り替え、地点と断面を選べる", async
   await expect(p.getByText("地形を2回クリックすると")).toBeVisible();
 });
 
+test("写真の日付と、途中は計算でつないだことと、高さの強調を、いつも3Dの上に書く", async ({ page }) => {
+  await page.goto("/#/noto");
+  const p = panel(page), legend = page.getByLabel("色の凡例"), exag = page.locator(".view .exag");
+  const slider = p.getByRole("slider", { name: "地震前から地震後までの変化" });
+  await expect(page.getByText("地形と写真を読み込み中")).toBeHidden({ timeout: 30_000 });
+  await expect(p.getByRole("button", { name: "写真", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(legend).toContainText("地震後（2024年1月11日）");
+  await slider.fill("50");
+  await expect(legend).toContainText("途中は計算でつないだ姿");
+  await slider.fill("0");
+  await expect(legend).toContainText("地震前（2020年8〜10月）");
+  // はじめは実寸。強調したら、倍率と、数値は実際の値であることを書く
+  await expect(exag).toHaveText("高さは実寸");
+  await p.getByRole("slider", { name: "地形の高さの強調" }).fill("3");
+  await expect(exag).toHaveText("高さ3倍に強調（数値は実際の値）");
+});
+
 test("すべり量の倍率で規模と隆起が変わる", async ({ page }) => {
   await page.goto("/#/noto");
   const p = panel(page);
