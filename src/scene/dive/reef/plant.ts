@@ -26,7 +26,7 @@ export interface Colony extends Vec3 {
 /** 種類ごとの、半径の範囲（m）と、半径に対する高さ */
 export const HABIT: Record<Kind, { min: number; max: number; tall: number }> = {
   stag: { min: 0.35, max: 1.1, tall: 0.75 }, bush: { min: 0.12, max: 0.42, tall: 0.8 }, table: { min: 0.4, max: 1.5, tall: 0.5 }, massive: { min: 0.16, max: 1.25, tall: 0.75 },
-  brain: { min: 0.16, max: 0.75, tall: 0.75 }, plate: { min: 0.3, max: 0.95, tall: 0.6 }, leather: { min: 0.18, max: 0.6, tall: 0.75 }, fan: { min: 0.3, max: 0.95, tall: 1.5 },
+  brain: { min: 0.16, max: 0.75, tall: 0.75 }, plate: { min: 0.22, max: 0.8, tall: 0.6 }, leather: { min: 0.18, max: 0.6, tall: 0.75 }, fan: { min: 0.3, max: 0.95, tall: 1.5 },
   tree: { min: 0.16, max: 0.45, tall: 1.5 }, sponge: { min: 0.18, max: 0.45, tall: 1.6 }, anemone: { min: 0.26, max: 0.42, tall: 0.5 },
 };
 
@@ -51,8 +51,10 @@ export function plantReef(ground: HeightGrid, density: number): Colony[] {
   const around = (x: number, z: number) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cells.get(key(x + i * cell, z + j * cell)) ?? []));
   const add = (c: Colony) => { out.push(c); const k = key(c.x, c.z), list = cells.get(k); if (list) list.push(c); else cells.set(k, [c]); };
   const edge = SPAN - 8;
+  // 急な崖は、真上から見た広さより面が広いので、その分だけ多く植える
+  const tries = (x: number, z: number) => Math.min(4, Math.round(Math.hypot(1, (heightAt(ground, x, z + 1) - heightAt(ground, x, z - 1)) / 2)));
   ROUNDS.forEach(({ gap, big }, round) => {
-    for (let gz = -edge; gz < edge; gz += gap) for (let gx = -edge; gx < edge; gx += gap) {
+    for (let gz = -edge; gz < edge; gz += gap) for (let gx = -edge; gx < edge; gx += gap) for (let left = tries(gx, gz); left > 0; left--) {
       const x = gx + next() * gap, z = gz + next() * gap, roll = next(), kindRoll = next(), sizeRoll = next(), pick = next(), yaw = next() * Math.PI * 2;
       if (heightAt(ground, x, z, ground.sand) > 0.35 + 0.3 * roll) continue;
       // 小さい群体は、水路から離れるほど減らす。遠くからしか見えない外側には置かない
@@ -60,13 +62,13 @@ export function plantReef(ground: HeightGrid, density: number): Colony[] {
       const y = heightAt(ground, x, z), e = 0.6, dx = (heightAt(ground, x + e, z) - heightAt(ground, x - e, z)) / (2 * e), dz = (heightAt(ground, x, z + e) - heightAt(ground, x, z - e)) / (2 * e);
       if (y < -34) continue;
       const len = Math.hypot(dx, 1, dz), steep = smooth(0.93, 0.6, 1 / len), list = suits(x, y, z, steep);
-      let left = kindRoll * list.reduce((s, [, w]) => s + w, 0), kind = list[0][0];
-      for (const [k, w] of list) { kind = k; if ((left -= w) < 0) break; }
+      let weight = kindRoll * list.reduce((s, [, w]) => s + w, 0), kind = list[0][0];
+      for (const [k, w] of list) { kind = k; if ((weight -= w) < 0) break; }
       const { min, max } = HABIT[kind], size = mix(min, max, mix(big[0], big[1], sizeRoll));
       // 重なりすぎる所には置かない。小さい群体は、大きいテーブルの下にも入り込む
       let open = 1, free = true;
       for (const c of around(x, z)) {
-        const d = Math.hypot(c.x - x, c.z - z);
+        const d = Math.hypot(c.x - x, c.y - y, c.z - z);
         if (d < (c.size + size) * (c.kind === kind ? 0.5 : 0.58)) { free = false; break; }
         open = Math.min(open, mix(0.55, 1, smooth(c.size * 0.8, c.size * 2.2, d)));
       }

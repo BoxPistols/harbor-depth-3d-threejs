@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { dive as COLOR } from "../../design/tokens";
 import { threeColor } from "../../design/three";
 import type { Tier } from "../engine/types";
-import { CAUSTIC_MAX, CAUSTIC_TILE } from "./caustics";
+import { CAUSTIC_MAX, CAUSTIC_SIZES, CAUSTIC_TILE } from "./caustics";
 
 /** 水の屈折率 */
 export const WATER_IOR = 1.333;
@@ -99,7 +99,7 @@ vec2 surfaceOf(vec3 p) { return p.xz - uSunRefr.xz / uSunRefr.y * p.y; }
 
 // 海面の波が光を集めた所と散らした所の濃淡（平均が1）。海面の位置qで引く。筋は網模様よりずっと太いので、ぼかして引く
 float beamAt(vec2 q) {
-  float a = textureLod(uCausticMap, q / ${(CAUSTIC_TILE * 1.7).toFixed(2)} + uTime * 0.002, 4.2).g, b = textureLod(uCausticMap, q.yx / ${(CAUSTIC_TILE * 4.3).toFixed(2)} - uTime * 0.0013, 3.4).g;
+  float a = textureLod(uCausticMap, q / ${(CAUSTIC_TILE * 1.7).toFixed(2)} + uTime * 0.002, 4.2 - CAUSTIC_FINER).g, b = textureLod(uCausticMap, q.yx / ${(CAUSTIC_TILE * 4.3).toFixed(2)} - uTime * 0.0013, 3.4 - CAUSTIC_FINER).g;
   return clamp(1.0 + (a * ${CAUSTIC_MAX.toFixed(1)} - 1.0) * 1.5 + (b * ${CAUSTIC_MAX.toFixed(1)} - 1.0) * 1.1, 0.0, 4.0);
 }
 
@@ -184,7 +184,7 @@ const SURFACE = /* glsl */ `
 // 同じ画像のくり返しに見えないよう、向きと大きさを変えた2枚を、場所ごとに混ぜ替える
 vec3 causticAt(vec3 wp) {
   vec2 q = surfaceOf(wp);
-  float blur = log2(1.0 + max(-wp.y, 0.0) * 0.55);
+  float blur = max(log2(1.0 + max(-wp.y, 0.0) * 0.55) - CAUSTIC_FINER, 0.0);
   float pick = smoothstep(0.38, 0.62, vnoise(q * 0.16));
   vec3 a = texture2D(uCausticMap, q / ${CAUSTIC_TILE.toFixed(1)}, blur).rgb, b = texture2D(uCausticMap, mat2(0.8, 0.6, -0.6, 0.8) * q / ${(CAUSTIC_TILE * 0.86).toFixed(2)} + 0.37, blur).rgb;
   return mix(vec3(1.0), mix(a, b, pick) * ${CAUSTIC_MAX.toFixed(1)}, uCaustic);
@@ -307,6 +307,8 @@ export function diveMaterial(
     ...rest,
     defines: {
       ...(o.tier === "low" ? { DIVE_LOW: 1 } : {}),
+      // 網模様の画像が小さい段では、その分だけぼかしを弱めて、どの段でも同じ太さの線に見せる
+      CAUSTIC_FINER: Math.log2(CAUSTIC_SIZES.high.size / CAUSTIC_SIZES[o.tier].size).toFixed(2),
       RAY_STEPS: backdrop ? steps.backdrop : steps.surface,
       // 背景の水では、画素ごとに取る位置をずらして、段の縞を目立たなくする（隣の画素と値が離れる並べ方）。
       // 物の表面でずらすと、細かい網目の模様が面に乗って見えるので、ずらさない

@@ -28,7 +28,12 @@ vec3 glowAt(vec3 p, vec3 v) {
   f *= pow(max(f.w, 1e-4), 0.45);
   vec3 light = max(f.w + 1.9 * dot(f.xyz, v), 0.15 * f.w) * exp(-uKd * lightPath(p));
   float toward = max(dot(v, -uSunRefr), 0.0);
-  return light + sunOpen(p) * beamAt(surfaceOf(p)) * (0.16 + 0.9 * toward * toward) * exp(-uKd * max(-p.y, 0.0) * 1.2);
+#ifdef DIVE_LOW
+  float beam = 1.0;   // 取る点が少ないと、筋の濃淡がざらつきになる
+#else
+  float beam = beamAt(surfaceOf(p));
+#endif
+  return light + sunOpen(p) * beam * (0.16 + 0.9 * toward * toward) * exp(-uKd * max(-p.y, 0.0) * 1.2);
 }
 vec3 waterLight(vec3 v, float s) {
   float reach = min(s, 60.0), last = 0.0;
@@ -74,6 +79,6 @@ vec3 aboveLight(vec3 p, vec3 r) {
   vec3 q = p + r * t;
   float web = textureLod(uCausticMap, q.xz / 5.0 + uTime * 0.01, 2.2).g * 6.0;
   vec3 below = vec3(q.x, -0.8, q.z);
-  return vec3(0.34, 0.33, 0.3) * uSkyZenith * fieldAt(below).w * (0.35 + 0.65 * web) * exp(-uKd * lightPath(below)) / (1.0 + 0.12 * t * t);
+  return vec3(0.85, 0.83, 0.75) * uSkyZenith * fieldAt(below).w * (0.35 + 0.65 * web) * exp(-uKd * lightPath(below)) / (1.0 + 0.12 * t * t);
 }`,
 };

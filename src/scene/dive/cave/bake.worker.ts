@@ -2,8 +2,10 @@
 import type { Vec3 } from "../terrain";
 import type { WorkReply } from "../work";
 import { lookup, sampleDistance } from "./grid";
+import type { Colony } from "../reef/plant";
 import { bakeLight } from "./light";
 import { surfaceNets } from "./mesh";
+import { plantWall } from "./plant";
 import { BOX, caveDistance, sandAt } from "./shape";
 
 export interface BakeAsk {
@@ -12,6 +14,8 @@ export interface BakeAsk {
   light: number;
   /** 1点から伸ばす光線の数 */
   rays: number;
+  /** 岩壁に生き物が付く割合（0〜1） */
+  density: number;
   /** 水の中を日差しが進む向き */
   sun: Vec3;
 }
@@ -19,6 +23,7 @@ export interface Baked {
   position: Float32Array; normal: Float32Array; index: Uint32Array;
   /** 頂点ごとに、まわりの岩に隠れていない割合と、砂の割合 */
   surface: Float32Array;
+  colonies: Colony[];
   light: Float32Array; lightSize: [number, number, number]; lightStep: number;
   /** 岩までの距離（海面に映る岩を描くのに使う） */
   rock: Float32Array; rockSize: [number, number, number]; rockStep: number;
@@ -40,9 +45,9 @@ self.onmessage = ({ data: ask }: MessageEvent<BakeAsk>) => {
     surface[o] = Math.max(0.12, 1 - hidden * 0.42);
     surface[o + 1] = sandAt(x, y, z);
   }
-  const light = bakeLight(grid, ask.sun, ask.light, ask.rays, (v) => post({ progress: 0.5 + 0.5 * v }));
+  const colonies = plantWall(position, normal, surface, ask.density), light = bakeLight(grid, ask.sun, ask.light, ask.rays, (v) => post({ progress: 0.5 + 0.5 * v }));
   const half = (n: number) => (n + 1) >> 1, rockSize: [number, number, number] = [half(grid.nx), half(grid.ny), half(grid.nz)], rock = new Float32Array(rockSize[0] * rockSize[1] * rockSize[2]);
   for (let k = 0, o = 0; k < rockSize[2]; k++) for (let j = 0; j < rockSize[1]; j++) for (let i = 0; i < rockSize[0]; i++, o++) rock[o] = grid.d[(k * 2 * grid.ny + j * 2) * grid.nx + i * 2];
-  const done: Baked = { position, normal, index, surface, light: light.values, lightSize: [light.nx, light.ny, light.nz], lightStep: light.step, rock, rockSize, rockStep: ask.mesh * 2 };
+  const done: Baked = { position, normal, index, surface, colonies, light: light.values, lightSize: [light.nx, light.ny, light.nz], lightStep: light.step, rock, rockSize, rockStep: ask.mesh * 2 };
   post({ done }, [position.buffer, normal.buffer, index.buffer, surface.buffer, light.values.buffer, rock.buffer]);
 };

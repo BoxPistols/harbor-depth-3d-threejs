@@ -3,8 +3,9 @@ import * as THREE from "three";
 import { dive as COLOR } from "../../../design/tokens";
 import { threeColor } from "../../../design/three";
 import type { Tier } from "../../engine/types";
-import { TRIPLANAR, WHITE_SAND, rockDetail } from "../details";
-import { STONE, OUTPUT, colorUniform as c, diveMaterial, makeDiveUniforms, refractDown, type Optics } from "../optics";
+import { TRIPLANAR, WHITE_SAND, mazeDetail, polypDetail, rockDetail } from "../details";
+import { OUTPUT, colorUniform as c, diveMaterial, makeDiveUniforms, refractDown, type Optics } from "../optics";
+import { Corals, type CoralRange } from "../reef/corals";
 import type { Sea } from "../sea";
 import { Fish, hovering, roaming } from "../school";
 import { ANTHIAS, FUSILIER, SWEEPER } from "../species";
@@ -15,14 +16,14 @@ import type { BakeAsk, Baked } from "./bake.worker";
 import { CAVE_LIGHT } from "./optics";
 import { BOX, DRIFT, MOUTH, OUTSIDE, caveDistance, caveFloorBelow, inCave, swimDistance } from "./shape";
 
-const WATER = { kd: new THREE.Vector3(0.12, 0.046, 0.03), c: new THREE.Vector3(0.15, 0.056, 0.044), tint: threeColor(COLOR.waterCave) };
+const WATER = { kd: new THREE.Vector3(0.085, 0.043, 0.03), c: new THREE.Vector3(0.115, 0.054, 0.044), tint: threeColor(COLOR.waterCave) };
 /** 太陽のある向き。南南西の空から、口の中へ斜めに差し込む */
 const SUN = new THREE.Vector3(-0.28, 0.72, 0.64).normalize();
 
-const DETAILS: Record<Tier, { mesh: number; light: number; rays: number; sun: number; steps: { surface: number; backdrop: number }; mirror: number; fish: number }> = {
-  high: { mesh: 0.4, light: 1.4, rays: 48, sun: 2048, steps: { surface: 12, backdrop: 22 }, mirror: 28, fish: 1 },
-  medium: { mesh: 0.5, light: 1.8, rays: 36, sun: 1024, steps: { surface: 7, backdrop: 11 }, mirror: 16, fish: 0.6 },
-  low: { mesh: 0.65, light: 2.1, rays: 28, sun: 512, steps: { surface: 4, backdrop: 6 }, mirror: 8, fish: 0.25 },
+const DETAILS: Record<Tier, { mesh: number; light: number; rays: number; sun: number; steps: { surface: number; backdrop: number }; mirror: number; fish: number; growth: number; range: CoralRange }> = {
+  high: { mesh: 0.4, light: 1.4, rays: 48, sun: 2048, steps: { surface: 12, backdrop: 22 }, mirror: 28, fish: 1, growth: 1, range: { near: 9, far: 34 } },
+  medium: { mesh: 0.5, light: 1.8, rays: 36, sun: 1024, steps: { surface: 7, backdrop: 11 }, mirror: 16, fish: 0.6, growth: 0.6, range: { near: 5, far: 24 } },
+  low: { mesh: 0.65, light: 2.1, rays: 28, sun: 512, steps: { surface: 4, backdrop: 6 }, mirror: 8, fish: 0.25, growth: 0.25, range: { near: 0, far: 18 } },
 };
 
 /** 3次元の画像にする。どの端末でも補間できるよう、半精度の小数で持つ */
@@ -60,10 +61,10 @@ void main() {
 }`;
 
 const ROCK_FRAGMENT = /* glsl */ `
-${STONE}
 ${TRIPLANAR}
 ${WHITE_SAND}
 uniform sampler2D uRockMap;
+uniform vec3 uRock, uAlgaeCoralline, uAlgaeBrown;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying vec2 vSurface;
@@ -88,7 +89,7 @@ void main() {
 export async function openCave(tier: Tier, onProgress: (v: number) => void, signal: AbortSignal): Promise<Sea> {
   const detail = DETAILS[tier], refr = refractDown(SUN);
   const worker = new Worker(new URL("./bake.worker.ts", import.meta.url), { type: "module" });
-  const baked = await runWorker<BakeAsk, Baked>(worker, { mesh: detail.mesh, light: detail.light, rays: detail.rays, sun: { x: refr.x, y: refr.y, z: refr.z } }, onProgress, signal);
+  const baked = await runWorker<BakeAsk, Baked>(worker, { mesh: detail.mesh, light: detail.light, rays: detail.rays, density: detail.growth, sun: { x: refr.x, y: refr.y, z: refr.z } }, onProgress, signal);
 
   const field = volume(lifted(baked.light), baked.lightSize, THREE.RGBAFormat), rockField = volume(baked.rock, baked.rockSize, THREE.RedFormat);
   const sun = new SunMap(detail.sun, 42, refr), rockMap = rockDetail();
@@ -98,7 +99,7 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
   const optics: Optics = {
     tier, lighting: CAVE_LIGHT, steps: detail.steps, defines: { ROCK_STEPS: detail.mirror, SUN_TAPS: tier === "low" ? 2 : 8 },
     uniforms: {
-      ...makeDiveUniforms(SUN, WATER), ...sun.uniforms, uChop: { value: 0.55 }, uField: { value: field }, uRockField: { value: rockField },
+      ...makeDiveUniforms(SUN, WATER), ...sun.uniforms, uChop: { value: 0.55 }, uCaustic: { value: 0.7 }, uField: { value: field }, uRockField: { value: rockField },
       uFieldMin: { value: corner(baked.lightStep) }, uFieldSpan: { value: span(baked.lightSize, baked.lightStep) },
       uRockMin: { value: corner(baked.rockStep) }, uRockSpan: { value: span(baked.rockSize, baked.rockStep) },
       uMouth: { value: new THREE.Vector3(MOUTH.x, MOUTH.y, MOUTH.z) },
@@ -112,9 +113,10 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
   geo.setIndex(new THREE.BufferAttribute(baked.index, 1));
   const rock = new THREE.Mesh(geo, diveMaterial(optics, {
     vertexShader: ROCK_VERTEX, fragmentShader: ROCK_FRAGMENT,
-    uniforms: { uRockMap: { value: rockMap }, uRock: c(COLOR.rockCave), uSand: c(COLOR.sandWhite), uSandShade: c(COLOR.sand), uAlgaeGreen: c(COLOR.algaeGreen), uAlgaeCoralline: c(COLOR.algaeCoralline), uAlgaeBrown: c(COLOR.algaeBrown) },
+    uniforms: { uRockMap: { value: rockMap }, uRock: c(COLOR.rockCave), uSand: c(COLOR.sandWhite), uSandShade: c(COLOR.sand), uAlgaeCoralline: c(COLOR.algaeCoralline), uAlgaeBrown: c(COLOR.algaeBrown) },
   }));
-  const inward = { facing: Math.PI, wander: 0.3, free: (p: Vec3) => p.y < -0.6 && caveDistance(p.x, p.y, p.z) > 0.4 }, many = (n: number) => Math.round(n * detail.fish);
+  const skins = { polyp: polypDetail(), maze: mazeDetail() }, growth = new Corals(optics, baked.colonies, detail.range, skins);
+  const inward = { facing: Math.PI, wander: 0.3, shy: 2.6, free: (p: Vec3) => p.y < -0.6 && caveDistance(p.x, p.y, p.z) > 0.4 }, many = (n: number) => Math.round(n * detail.fish);
   const fish = [
     // 口の内側の暗がりに留まる群れ。外の光を背にして、影の形で見える
     new Fish(optics, SWEEPER, [
@@ -124,7 +126,7 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
     new Fish(optics, ANTHIAS, [hovering(many(320), 11, [{ x: -2.8, y: -5.6, z: 17.5, r: 2.4, h: 1.6 }, { x: 12, y: -7.2, z: 19, r: 3, h: 1.8 }, { x: -14, y: -6.5, z: 18, r: 3, h: 2 }, { x: 5, y: -8.6, z: 21, r: 1.6, h: 0.9 }], { ...inward, facing: 1.9 })]),
     new Fish(optics, FUSILIER, [roaming(OUTSIDE, many(130), 21, 20), roaming(OUTSIDE, many(90), 33, 26)]),
   ];
-  const objects = new THREE.Group().add(rock, ...fish.map((f) => f.mesh)), middle = new THREE.Vector3(0, -9, 10);
+  const objects = new THREE.Group().add(rock, growth.group, ...fish.map((f) => f.mesh)), middle = new THREE.Vector3(0, -9, 10);
   let shaded = false;
   /** 泳ぐ人のまわりの明るさ（光の格子から） */
   const brightness = ({ x, y, z }: { x: number; y: number; z: number }) => {
@@ -139,7 +141,8 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
     exposureAt: (p) => 1 / (0.24 + 0.9 * Math.min(1, brightness(p)) ** 0.5),
     reset(diver) { for (const f of fish) f.reset(diver); },
     update(dt, diver) { for (const f of fish) f.update(dt, diver); },
-    prepare(gl) {
+    prepare(gl, { x, z }) {
+      growth.follow(x, z);
       if (shaded) return;
       shaded = true;
       sun.render(gl, rock, middle);
@@ -147,7 +150,7 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
     dispose() {
       geo.dispose();
       rock.material.dispose();
-      [field, rockField, rockMap, sun, ...fish].forEach((item) => item.dispose());
+      [field, rockField, rockMap, sun, growth, skins.polyp, skins.maze, ...fish].forEach((item) => item.dispose());
     },
   };
 }

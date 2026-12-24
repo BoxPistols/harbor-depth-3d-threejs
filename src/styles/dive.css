@@ -31,7 +31,9 @@
   .dive-keys { display: none; }
   .dive-stick { display: grid; }
   .dive-rise { display: flex; }
-  .dive-drift { bottom: 28px; }
+  /* スティックと、浮上・潜降のボタンの間の真ん中 */
+  .dive-drift { left: calc(50% + 38px); bottom: 28px; }
+  .dive canvas { outline: none; }
 }
 @media (max-width: 720px) {
   .dive-site { display: none; }
@@ -39,21 +41,31 @@
   .dive-gauges .main { grid-column: 1 / -1; }
   .dive-gauges .main dd { font-size: 26px; }
 }
+/* 横に持った携帯では、計器を1段に並べ、下のスティックに重ならないようにする */
+@media (max-height: 520px) and (orientation: landscape) {
+  .dive-gauges { grid-template-columns: repeat(4, auto); align-items: end; gap: 4px 18px; padding: 10px 14px; }
+  .dive-gauges .main { grid-column: auto; }
+  .dive-gauges .main dd { font-size: 24px; }
+}
 /* 潜る所の一覧。後ろの海が見えるよう、板は透かし、画面を覆う幕は掛けない。長い一覧は、板の中でスクロールする */
-.dive-sites { flex-direction: column; width: min(540px, calc(100vw - 24px)); max-height: min(680px, calc(100dvh - 120px)); border-radius: var(--r-panel); border-color: var(--glass-line); background: var(--glass); overflow: hidden; -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+.dive-sites { flex-direction: column; width: min(540px, calc(100vw - 24px)); max-height: min(680px, calc(100dvh - 120px)); border-radius: var(--r-panel); border-color: var(--glass-line); background: var(--glass-thin); overflow: hidden; -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
 .dive-sites[open] { display: flex; }
 .dive-sites::backdrop { background: transparent; }
 .dive-sites-head { flex: none; display: flex; justify-content: space-between; align-items: center; padding: 14px 12px 10px 20px; }
-.dive-sites-in { padding: 0 20px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; scrollbar-width: thin; scrollbar-color: var(--veil-strong) transparent; }
+.dive-sites-in { padding: 0 20px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; scrollbar-width: thin; scrollbar-color: var(--veil-strong) transparent; }
 .dive-sites h2 { display: flex; gap: 8px; align-items: center; font-size: 18px; }
 .dive-sites h3 { font-size: 14px; }
 .dive-sites p { margin: 2px 0 8px; font-size: 13px; line-height: 1.6; }
 .dive-sites ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.dive-site-btn { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; width: 100%; min-height: 44px; padding: 9px 14px; text-align: left; border: 1px solid var(--glass-line); border-radius: 10px; background: var(--veil); color: var(--fg); cursor: pointer; }
+.dive-site-btn { display: grid; grid-template-columns: 1fr auto; gap: 1px 12px; width: 100%; min-height: 44px; padding: 6px 14px; text-align: left; border: 1px solid var(--glass-line); border-radius: 10px; background: var(--veil); color: var(--fg); cursor: pointer; }
 .dive-site-btn:hover, .dive-site-btn[aria-current="true"] { border-color: var(--accent); }
-.dive-site-btn b { font-size: 15px; }
+.dive-site-btn b { font-size: 15px; line-height: 1.4; }
 .dive-site-btn .depth { font-variant-numeric: tabular-nums; font-size: 13px; align-self: center; }
-.dive-site-btn .note { grid-column: 1 / -1; font-size: 13px; line-height: 1.5; }
+.dive-site-btn .note { grid-column: 1 / -1; font-size: 13px; line-height: 1.4; }
+/* 広い画面では右へ寄せ、泳ぐ先の正面を空ける */
+@media (min-width: 1100px) {
+  .dive-sites { margin: auto 84px auto auto; }
+}
 /* 縦に持った携帯では、下から6割までに収め、上に海を残す */
 @media (max-width: 720px) and (orientation: portrait) {
   .dive-sites { width: 100%; max-width: none; max-height: 58dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: var(--r-panel) var(--r-panel) 0 0; }

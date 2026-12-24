@@ -43,7 +43,7 @@ void main() {
   float n = float(gl_InstanceID);
 #ifdef SPLIT
   vTint = vec3(equal(ivec3(gl_InstanceID), ivec3(0, 1, 2)));
-  move *= 0.965 + 0.035 * n;
+  move *= 0.982 + 0.018 * n;
 #else
   vTint = vec3(1.0);
 #endif
@@ -60,7 +60,7 @@ void main() {
   gl_FragColor = vec4(vTint * abs(dx.x * dy.y - dx.y * dy.x) * uSize * uSize * 1.14 / ${CAUSTIC_MAX.toFixed(1)}, 1.0);
 }`;
 
-const SIZES: Record<Tier, { size: number; grid: number; split: boolean }> = {
+export const CAUSTIC_SIZES: Record<Tier, { size: number; grid: number; split: boolean }> = {
   high: { size: 768, grid: 300, split: true },
   medium: { size: 512, grid: 190, split: false },
   low: { size: 256, grid: 100, split: false },
@@ -73,7 +73,7 @@ export class Caustics {
   private eye = new THREE.Camera();
 
   constructor(tier: Tier) {
-    const { size, grid, split } = SIZES[tier];
+    const { size, grid, split } = CAUSTIC_SIZES[tier];
     this.target = new THREE.WebGLRenderTarget(size, size, {
       depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
       wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8,

@@ -33,6 +33,8 @@ export const base = {
   "chart-area": { light: "oklch(0.47 0.108 234 / 0.12)", dark: "oklch(0.82 0.095 222 / 0.15)" },
   /** 3D の上に重ねる半透明の板。下の眺めの明暗によらず文字が読める濃さにする（contrast.test.ts） */
   glass: { light: "oklch(0.995 0.002 225 / 0.9)", dark: "oklch(0.2 0.016 240 / 0.86)" },
+  /** 広い面を覆うダイアログの板。後ろの眺めが分かるよう glass より透かす。文字は fg だけを使う */
+  "glass-thin": { light: "oklch(0.995 0.002 225 / 0.72)", dark: "oklch(0.2 0.016 240 / 0.72)" },
   "glass-line": { light: "oklch(0.3 0.03 238 / 0.13)", dark: "oklch(0.95 0.02 225 / 0.15)" },
   /** 板の中の、押せる所や溝の淡い地。板の上に重ねて使う */
   veil: { light: "oklch(0.3 0.03 238 / 0.06)", dark: "oklch(0.95 0.02 225 / 0.08)" },
@@ -192,7 +194,7 @@ export const dive = {
   sandShade: "#a8956e",
   silt: "#77755f",
   /** サンゴのかけらでできた白い砂と、洞窟の明るい石灰岩（架空の海） */
-  sandWhite: "#ece3cf",
+  sandWhite: "#dcd2bb",
   rock: "#5a554e",
   rockCave: "#8d8578",
   /** 岩に付く藻：緑の藻、石灰藻（うすい紅色）、褐色の藻 */
@@ -206,8 +208,6 @@ export const dive = {
   particle: "#eaf6f1",
   bubble: "#eefaff",
   /** 回遊魚：背の青緑と、腹の銀白 */
-  fishBack: "#3f6672",
-  fishBelly: "#e4eaea",
 };
 
 /**

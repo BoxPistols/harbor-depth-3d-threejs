@@ -14,6 +14,7 @@
   --chart: oklch(0.47 0.108 234);
   --chart-area: oklch(0.47 0.108 234 / 0.12);
   --glass: oklch(0.995 0.002 225 / 0.9);
+  --glass-thin: oklch(0.995 0.002 225 / 0.72);
   --glass-line: oklch(0.3 0.03 238 / 0.13);
   --veil: oklch(0.3 0.03 238 / 0.06);
   --veil-strong: oklch(0.3 0.03 238 / 0.12);
@@ -69,6 +70,7 @@
     --chart: oklch(0.82 0.095 222);
     --chart-area: oklch(0.82 0.095 222 / 0.15);
     --glass: oklch(0.2 0.016 240 / 0.86);
+    --glass-thin: oklch(0.2 0.016 240 / 0.72);
     --glass-line: oklch(0.95 0.02 225 / 0.15);
     --veil: oklch(0.95 0.02 225 / 0.08);
     --veil-strong: oklch(0.95 0.02 225 / 0.15);
@@ -124,6 +126,7 @@
   --chart: oklch(0.82 0.095 222);
   --chart-area: oklch(0.82 0.095 222 / 0.15);
   --glass: oklch(0.2 0.016 240 / 0.86);
+  --glass-thin: oklch(0.2 0.016 240 / 0.72);
   --glass-line: oklch(0.95 0.02 225 / 0.15);
   --veil: oklch(0.95 0.02 225 / 0.08);
   --veil-strong: oklch(0.95 0.02 225 / 0.15);

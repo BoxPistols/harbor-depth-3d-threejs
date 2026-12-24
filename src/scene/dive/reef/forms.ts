@@ -102,13 +102,13 @@ const bush: Grow = (f, seed, fine) => {
 function dome(f: Form, seed: number, rows: number, cols: number, radius: number, tall: number, lump: number, fineLump: number, low = 0.2, high = 1) {
   f.sheet(rows, cols, true, (u, v) => {
     const a = u * 1.72, t = v * 6.2832, x = Math.sin(a) * Math.cos(t), y = Math.cos(a), z = Math.sin(a) * Math.sin(t);
-    const r = radius * (1 + lump * noise3(x * 1.7 + seed, y * 1.7, z * 1.7) + fineLump * noise3(x * 4.6, y * 4.6 + seed, z * 4.6));
+    const r = radius * (1 + lump * noise3(x * 1.7 + seed, y * 1.7, z * 1.7) + fineLump * (Math.abs(noise3(x * 3.4, y * 3.4 + seed, z * 3.4)) * 2 - 0.4));
     return [vec(x * r, Math.max(-0.08, y * r * (tall / 0.75)), z * r), mix(low, high, smooth(-0.1, 0.75, y))];
   });
 }
 
 /** 塊サンゴ：大小のこぶが重なった、なだらかな山 */
-const massive: Grow = (f, seed, fine) => dome(f, seed, fine ? 26 : 10, fine ? 46 : 18, 1, 0.78, 0.2, 0.24);
+const massive: Grow = (f, seed, fine) => dome(f, seed, fine ? 26 : 10, fine ? 46 : 18, 1, 0.78, 0.2, 0.2);
 /** 脳サンゴ：まるい半球。溝の模様は画像で付ける */
 const brain: Grow = (f, seed, fine) => dome(f, seed, fine ? 14 : 7, fine ? 26 : 12, 1, 0.75, 0.1, 0.03);
 
@@ -130,11 +130,11 @@ const table: Grow = (f, seed, fine) => {
 
 /** 葉のように薄い板が、巻きながら重なる */
 const plate: Grow = (f, seed, fine) => {
-  const next = randoms(seed), n = fine ? 13 : 7;
+  const next = randoms(seed), n = fine ? 17 : 7;
   for (let i = 0; i < n; i++) {
-    const a = i * 2.39996 + next() * 0.5, inner = i / n, reach = mix(1, 0.42, inner) * (0.85 + 0.25 * next()), base = 0.02 + 0.3 * inner, rise = mix(0.22, 0.62, inner), wide = 0.95 + 0.5 * next(), wave = next() * 6;
-    f.sheet(fine ? 6 : 3, fine ? 12 : 5, false, (u, v) => {
-      const s = (v - 0.5) * 2, t = a + s * wide * (0.45 + 0.55 * u), r = 0.08 + (reach - 0.08) * u * (1 - 0.22 * s ** 4), ruffle = 0.075 * u * u * Math.sin(s * 5.5 + wave) + 0.04 * u * noise3(s * 4, seed + i, u * 3);
+    const a = i * 2.39996 + next() * 0.9, inner = i / n, reach = mix(1, 0.42, inner) * (0.85 + 0.25 * next()), base = 0.02 + 0.3 * inner, rise = mix(0.22, 0.62, inner), wide = 0.95 + 0.5 * next(), wave = next() * 6;
+    f.sheet(fine ? 6 : 3, fine ? 16 : 5, false, (u, v) => {
+      const s = (v - 0.5) * 2, t = a + s * wide * (0.45 + 0.55 * u), r = 0.08 + (reach - 0.08) * u * (1 - 0.22 * s ** 4 + 0.14 * noise3(s * 2.6, seed + i, 5)), ruffle = 0.07 * u * u * Math.sin(s * 5.5 + wave) + 0.045 * u ** 3 * Math.sin(s * 15 + wave * 2) + 0.06 * u * noise3(s * 4, seed + i, u * 3);
       return [vec(Math.cos(t) * r, base + rise * u ** 1.7 + ruffle, Math.sin(t) * r), mix(0.12, 1, u ** 2.2)];
     });
   }
@@ -160,16 +160,17 @@ const leather: Grow = (f, seed, fine) => {
 
 /** うちわのような、平たく枝分かれするサンゴ（ヤギの仲間） */
 const fan: Grow = (f, seed, fine) => {
-  const next = randoms(seed), depth = fine ? 7 : 5, sides = 3;
+  const next = randoms(seed), depth = fine ? 8 : 5;
+  // 扇の角度の範囲を、枝分かれのたびに2つに分ける。枝は少しずつ曲がるので、網のように見える
   const grow = (p: Vec3, a: number, from: number, to: number, level: number, r: number) => {
-    const len = (level === 0 ? 0.24 : 0.235 * (0.75 + 0.5 * next())), q = vec(p.x + Math.sin(a) * len, p.y + Math.cos(a) * len, p.z + (next() - 0.5) * 0.05);
-    f.branch(p, q, r, r * 0.8, level / depth, (level + 1) / depth, sides, false);
+    const len = (1.25 / depth) * (0.8 + 0.45 * next()), lean = mix(a, (from + to) / 2, 0.55) + (next() - 0.5) * 0.5, q = vec(p.x + Math.sin(lean) * len, p.y + Math.cos(lean) * len, p.z + (next() - 0.5) * 0.05);
+    f.branch(p, q, r, r * 0.82, level / depth, (level + 1) / depth, 3, false);
     if (level + 1 >= depth) return;
-    const mid = mix(from, to, 0.36 + 0.28 * next());
-    grow(q, mix(from, mid, 0.5) * 0.85 + a * 0.15, from, mid, level + 1, r * 0.78);
-    grow(q, mix(mid, to, 0.5) * 0.85 + a * 0.15, mid, to, level + 1, r * 0.78);
+    const mid = mix(from, to, 0.35 + 0.3 * next());
+    grow(q, lean, from, mid, level + 1, r * 0.8);
+    grow(q, lean, mid, to, level + 1, r * 0.8);
   };
-  for (const [a, w] of [[-0.55, 0.75], [0.1, 0.6], [0.65, 0.75]]) grow(vec(a * 0.05, 0, 0), a * 0.7, a - w, a + w, 0, fine ? 0.036 : 0.045);
+  grow(vec(0, -0.05, 0), 0, -1.35, 1.35, 0, fine ? 0.05 : 0.055);
 };
 
 /** 木の形のやわらかいサンゴ（ウミトサカの仲間）：透ける幹の先に、色の付いたポリプのかたまりが付く */

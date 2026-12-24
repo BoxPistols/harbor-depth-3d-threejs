@@ -122,6 +122,7 @@ export class Corals {
   constructor(o: Optics, private colonies: readonly Colony[], private range: CoralRange, skins: { polyp: THREE.Texture; maze: THREE.Texture }) {
     for (const kind of KINDS) {
       const look = LOOKS[kind], mine = colonies.filter((c) => c.kind === kind);
+      if (!mine.length) continue;
       const material = diveMaterial(o, {
         vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide,
         uniforms: { uSkin: { value: kind === "brain" ? skins.maze : skins.polyp }, uGrain: { value: look.grain }, uBump: { value: look.bump }, uSway: { value: look.sway }, uThin: { value: look.thin } },
@@ -135,9 +136,9 @@ export class Corals {
     }
   }
 
-  /** 泳ぐ人のまわりの株を選び直す。選び直したときにtrueを返す */
-  follow(x: number, z: number): boolean {
-    if (Math.hypot(x - this.at.x, z - this.at.z) < 1.5) return false;
+  /** 泳ぐ人のまわりの株を選び直す */
+  follow(x: number, z: number) {
+    if (Math.hypot(x - this.at.x, z - this.at.z) < 1.5) return;
     this.at = { x, z };
     const { near, far } = this.range, matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), spin = new THREE.Quaternion(), up = new THREE.Vector3(), y = new THREE.Vector3(0, 1, 0), place = new THREE.Vector3(), scale = new THREE.Vector3();
     for (const b of this.batches.values()) b.mesh.count = 0;
@@ -149,16 +150,14 @@ export class Corals {
       const fine = d < near * Math.min(1.3, 0.7 + c.size), { colors } = LOOKS[c.kind], k = c.pick * colors.length, color = colors[Math.floor(k)], tone = 0.8 + 0.4 * ((c.pick * 17.3) % 1);
       // 見えなくなる距離の手前で縮めて、急に現れないようにする
       const s = c.size * smooth(reach, reach * 0.88, d);
-      // テーブルと、やわらかいサンゴは、傾いた面でも上へ育つ
-      const level = c.kind === "table" || c.kind === "leather" || c.kind === "sponge" ? 0.25 : 0.75;
+      // テーブル・きのこ・海綿・うちわは、傾いた面でも上へ育つ。張り出しの下では、面に垂直に垂れる
+      const level = c.kind === "table" || c.kind === "leather" || c.kind === "sponge" || c.kind === "fan" ? 0.25 : 0.75;
       up.set(c.up.x * level, c.up.y, c.up.z * level).normalize();
-      // うちわは、斜面から流れに向けて立つ
       turn.setFromUnitVectors(y, up).multiply(spin.setFromAxisAngle(y, -c.yaw));
       matrix.compose(place.set(c.x, c.y, c.z), turn, scale.set(s, s * (0.85 + 0.3 * ((c.pick * 7.7) % 1)), s));
       this.batches.get(`${c.kind}${Math.floor(c.pick * 97) % VARIETIES}${fine}`)!.put(matrix, color[0], color[1], tone, c.open, c.pick);
     }
     for (const b of this.batches.values()) b.done();
-    return true;
   }
 
   dispose() {

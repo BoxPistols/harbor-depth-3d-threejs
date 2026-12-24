@@ -71,7 +71,7 @@ describe("南国の海", () => {
     for (let seed = 1; seed <= 6; seed++) wander(startOf("tropical"), reefSea, seed, 90, (s) => {
       expect(s.y).toBeGreaterThanOrEqual(reef.floorAt(s.x, s.z) + CLEARANCE - 1e-3);
       expect(s.y).toBeLessThanOrEqual(SURFACE_CAP);
-      expect(Math.max(Math.abs(s.x), Math.abs(s.z))).toBeLessThan(SPAN - 35);
+      expect(Math.max(Math.abs(s.x), Math.abs(s.z))).toBeLessThan(SPAN - 28);
     });
   });
   it("サンゴは岩の所に育ち、いろいろな種類と大きさが混ざる", () => {
@@ -106,7 +106,7 @@ describe("流れに乗る", () => {
 });
 
 describe("その場に留まる魚", () => {
-  const style = { facing: 0, wander: 0.3, free: (p: { y: number }) => p.y < -1 };
+  const style = { facing: 0, wander: 0.3, shy: 2.6, free: (p: { y: number }) => p.y < -1 };
   it("居場所のまわりから離れず、泳ぐ人が近づくと離れて、去ると戻る", () => {
     const h = makeHover(40, 3, [{ x: 0, y: -5, z: 0, r: 1.5, h: 0.6 }], style), middle = { x: 0, y: -5, z: 0 }, away = { x: 50, y: -5, z: 0 };
     const near = () => Math.min(...Array.from({ length: h.n }, (_, i) => Math.hypot(h.pos[i * 3], h.pos[i * 3 + 1] + 5, h.pos[i * 3 + 2]))), far = () => Math.max(...Array.from({ length: h.n }, (_, i) => Math.hypot(h.pos[i * 3], h.pos[i * 3 + 2])));

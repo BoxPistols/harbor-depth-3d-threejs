@@ -12,6 +12,8 @@ export interface HoverStyle {
   facing: number;
   /** 漂う広さ（m）。1m以上なら、同じ居場所の魚が連れ立って、岩のまわりを泳ぎ回る */
   wander: number;
+  /** 泳ぐ人がこの距離より近づくと離れる（m） */
+  shy: number;
   /** その点が水の中（岩から離れている）か */
   free: (p: Vec3) => boolean;
   /** 底の高さ（m）。渡すと、その上を泳ぐ */
@@ -32,9 +34,6 @@ export interface Hover {
   style: HoverStyle;
   time: number;
 }
-
-/** 泳ぐ人がこの距離より近づくと離れる（m） */
-const SHY = 2.6;
 
 /** 居場所に散らして群れを作る */
 export function makeHover(n: number, seed: number, haunts: readonly Haunt[], style: HoverStyle): Hover {
@@ -60,7 +59,7 @@ export function makeHover(n: number, seed: number, haunts: readonly Haunt[], sty
 export function stepHover(h: Hover, dt: number, diver: Vec3) {
   dt = Math.min(dt, 0.05);
   h.time += dt;
-  const t = h.time, { pos, vel, dir, home, mood } = h, { facing, wander, floorAt } = h.style, pace = 1 / (1 + wander * 0.9);
+  const t = h.time, { pos, vel, dir, home, mood } = h, { facing, wander, shy, floorAt } = h.style, pace = 1 / (1 + wander * 0.9);
   // 群れ全体が、うねりに合わせてゆっくり行き来する
   const surge = 0.22 * Math.sin(t * 0.7), fx = Math.sin(facing), fz = -Math.cos(facing);
   for (let i = 0; i < h.n; i++) {
@@ -70,13 +69,13 @@ export function stepHover(h: Hover, dt: number, diver: Vec3) {
     if (floorAt) ty = Math.max(ty, floorAt(pos[o] + dir[o], pos[o + 2] + dir[o + 2]) + 0.45);
     let ax = (tx - pos[o]) * 1.5, ay = (ty - pos[o + 1]) * 1.5, az = (tz - pos[o + 2]) * 1.5;
     const ex = pos[o] - diver.x, ey = pos[o + 1] - diver.y, ez = pos[o + 2] - diver.z, ed = Math.hypot(ex, ey, ez) || 1e-3;
-    if (ed < SHY) { const push = ((1 - ed / SHY) * 7) / ed; ax += ex * push; ay += ey * push * 0.5; az += ez * push; }
+    if (ed < shy) { const push = ((1 - ed / shy) * 7) / ed; ax += ex * push; ay += ey * push * 0.5; az += ez * push; }
     const drag = 2.1;
     vel[o] += (ax - vel[o] * drag) * dt; vel[o + 1] += (ay - vel[o + 1] * drag) * dt; vel[o + 2] += (az - vel[o + 2] * drag) * dt;
     pos[o] += vel[o] * dt; pos[o + 1] += vel[o + 1] * dt; pos[o + 2] += vel[o + 2] * dt;
     // 止まっている間は流れの方を、動いている間は進む方を向く。向きは1匹ずつ少し違い、ゆっくり変わる
     const turn = facing + 0.75 * Math.sin(t * 0.23 + mood[o + 1] * 3) * Math.sin(mood[o + 2]);
-    dir[o] = Math.sin(turn) * 0.22 + vel[o]; dir[o + 1] = vel[o + 1] * 0.7; dir[o + 2] = -Math.cos(turn) * 0.22 + vel[o + 2];
+    dir[o] = Math.sin(turn) * 0.22 + vel[o]; dir[o + 1] = vel[o + 1] * 0.3; dir[o + 2] = -Math.cos(turn) * 0.22 + vel[o + 2];
     h.phase[i] += dt * (4 + 16 * Math.hypot(vel[o], vel[o + 1], vel[o + 2]));
   }
 }

@@ -13,7 +13,7 @@ const SWIM = { x0: -23, z0: -26, x1: 23, z1: 38 };
 /** 南の大きな口の中心。外の光は、ほとんどここから入る */
 export const MOUTH: Vec3 = { x: 3.5, y: -5.9, z: 13.5 };
 /** 西寄りの小さな口の中心 */
-export const WINDOW: Vec3 = { x: -10.5, y: -5.4, z: 13 };
+const WINDOW: Vec3 = { x: -10.5, y: -5.4, z: 13 };
 
 /** 光の入る口：中心と、横・縦の半分の幅（m） */
 export const PORTALS = [{ ...MOUTH, rx: 6.6, ry: 4.1 }, { ...WINDOW, z: MOUTH.z, rx: 2.5, ry: 2.2 }];

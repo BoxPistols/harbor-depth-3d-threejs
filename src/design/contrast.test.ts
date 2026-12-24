@@ -46,9 +46,8 @@ describe.each(THEMES)("コントラスト（%s）", (t) => {
     // 半透明の重なりは、ガンマのかかった値どうしで混ざる
     const encode = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
     const decode = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-    const alpha = Number(/\/\s*([\d.]+)\)/.exec(B("glass", t))![1]);
-    const { r, g, b } = toLinearRgb(B("glass", t));
-    const over = (under: number) => {
+    const over = (under: number, glass: "glass" | "glass-thin" = "glass") => {
+      const alpha = Number(/\/\s*([\d.]+)\)/.exec(B(glass, t))![1]), { r, g, b } = toLinearRgb(B(glass, t));
       const [R, G, Bl] = [r, g, b].map((v) => decode(encode(v) * alpha + under * (1 - alpha)));
       return 0.2126 * R + 0.7152 * G + 0.0722 * Bl;
     };
@@ -63,6 +62,8 @@ describe.each(THEMES)("コントラスト（%s）", (t) => {
     const bad = texts.flatMap(([k, c]) => [0, 1].map((under) => [`${k}／${under ? "白" : "黒"}`, ratio(c, over(under))] as const))
       .filter(([, x]) => x < 4.5).map(([k, x]) => `${k} ${x.toFixed(2)}`);
     expect(bad).toEqual([]);
+    // 広い面を覆う薄い板（glass-thin）の文字は fg だけ
+    expect(Math.min(...[0, 1].map((under) => ratio(B("fg", t), over(under, "glass-thin"))))).toBeGreaterThan(4.5);
   });
 
   it("意味の色の文字は、自分の淡い地と surface に対して 4.5:1 以上。淡い地の上の fg も同じ", () => {
