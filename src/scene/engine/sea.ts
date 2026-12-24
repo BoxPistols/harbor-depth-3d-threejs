@@ -136,6 +136,7 @@ const vertexShader = (rich: boolean, detail: Detail, place: SeaPlace) => /* glsl
     vec4 m0 = swellMap0(vP), m1 = swellMap1(vP); float shallow = shallowOf(m0), tall = uTall * calm * edge * (1.0 + 0.2 * shallow), wobble = wobbleAt(vP);
     vec3 w = size < 40.0 ? chopOffset(vP, size, uChop * vec3(calm * sqrt(calm), mix(0.24, 1.0, calm), 0.0)) * edge : vec3(0.0);
     w.y += train(vP, PLAIN0, m0, uTurn.x, uCount.x, tall, shallow, size, wobble).lift + train(vP, PLAIN1, m1, uTurn.y, uCount.y, tall * 0.7, shallow, size, wobble).lift;
+    if (uMoving > 0.5) w.y = max(w.y, 0.5 * min(bedAt(vP), 0.0));          // 浅い岩場では、波の谷が海の底より下がらないようにする
     vLift = w.y; vW += w;` : ""}
     gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
     gl_Position.z = min(gl_Position.z, gl_Position.w * 0.999999);           // 水平線の近くが、カメラの見える限りより遠くても、切り取られないようにする
