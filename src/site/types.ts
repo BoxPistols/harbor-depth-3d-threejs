@@ -40,6 +40,9 @@ export interface SiteMeta {
   sources: SiteSource[];
 }
 
+/** 場面の座標（m）の四角。西の端が x0、北の端が z0 */
+export interface SceneRect { x0: number; z0: number; x1: number; z1: number }
+
 /** 升の種類。filled は、測った升から 3m 以内の抜け（岸壁ぎわ・外れた点の跡）を周りから補った所。計算には使わない */
 export const SeaKind = { unmeasured: 0, measured: 1, land: 2, filled: 3 } as const;
 

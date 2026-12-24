@@ -1,6 +1,6 @@
 // 港の周り：±4km の陸（点群の高さに空中写真を貼る）・街並み・木立と、その外の平野から富士山までの遠景
 import * as THREE from "three";
-import type { SceneRect } from "../../site/tiles";
+import type { SceneRect } from "../../site/types";
 import { patch } from "../engine/patch";
 import type { Tier } from "../engine/types";
 import { keepMapColors } from "./basemap";

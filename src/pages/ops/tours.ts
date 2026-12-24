@@ -21,7 +21,7 @@ export function tourSteps(role: Role, { setTab, setSel, home, look, urgent, stal
   if (role === "admin") return [
     { target: "browser", title: "区画の一覧", body: "港を、管理の単位（区画）に分けています。対応を急ぐ順に並び、アイコンと文字で判定を示します。", before: () => { setTab("zones"); home(); look("real"); } },
     view,
-    { target: "looks", title: "水を透かして見る", body: "「必要水深との差」にすると、水が透けて、足りない所が赤、余裕1m未満の所が橙で見えます。「実際の見た目」で元に戻ります。", before: () => look("need") },
+    { target: "looks", title: "水を透かして見る", body: "「必要水深との差」にすると、水が透けて、足りない所が赤、1年以内に足りなくなる所が橙で見えます。「実際の見た目」で元に戻ります。", before: () => look("need") },
     { target: "when", title: "何年後かの海底", body: "つまみを動かすと、砂がたまって浅くなった海底に変わります。たまる速さは仮の値です。" },
     { target: "detail", title: "区画の詳細", body: `いちばん急ぐ「${urgent.name}」を選びました。浅い所・下回る面積・下回る時期と、区画を通る断面を確かめます。「？」で言葉の意味が出ます。`, before: () => setSel({ type: "zone", id: urgent.id }) },
     { target: "estimate", title: "見積もり", body: "必要水深まで掘る砂の量（土量）と、概算の費用です。必要水深と単価は仮の値で、ここで変えられます。「掘ったあとの海底を3Dで見る」も押してみてください。" },

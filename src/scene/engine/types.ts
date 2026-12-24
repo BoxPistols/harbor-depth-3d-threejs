@@ -72,6 +72,8 @@ export interface Engine {
   readonly uniforms: EngineUniforms;
   /** 天気を変える。同じ値なら何もしない */
   setWeather(weather: Weather): void;
+  /** 描画の環境（WebGL のコンテキスト）が失われて戻ったあとに、描いてためた画像（雲・光・泡）を作り直す */
+  restore(): void;
   setSea(look: Partial<SeaLook>): void;
   /** 写真らしい締まりを足す強さ（0〜1）。画面全体の色が変わるので、凡例と色を見比べる表示では 0 にする。low では効かない */
   setGrade(v: number): void;

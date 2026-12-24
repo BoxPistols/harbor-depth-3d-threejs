@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { mapStyle, type Theme } from "../../design/tokens";
 import { SiteLoadError } from "../../site/load";
-import type { SceneRect } from "../../site/tiles";
+import type { SceneRect } from "../../site/types";
 import { patch } from "../engine/patch";
 import { TONE_GLSL } from "../engine/tone";
 import type { Tier } from "../engine/types";
@@ -448,7 +448,7 @@ export interface Basemap {
   dispose(): void;
 }
 
-/** 地図や地理院タイルの canvas を、陸に貼るテクスチャにする。canvas は北が上のまま渡す */
+/** 地図の canvas を、陸に貼るテクスチャにする。canvas は北が上のまま渡す */
 export function mapTexture(canvas: HTMLCanvasElement, tier: Tier): THREE.CanvasTexture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

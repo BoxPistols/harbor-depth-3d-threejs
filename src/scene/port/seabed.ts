@@ -140,9 +140,9 @@ int bedZone(vec2 uv) { return int(texture2D(uZone, uv).r * 255. + .5); }
 float bedHeight(vec2 p) {
   vec2 uv = bedUv(p); float h = texture2D(uBed, uv).r;
   vec2 f = texture2D(uField, uv).rg; int id = bedZone(uv);
-  // 掘る：必要水深＋余掘り 0.5m まで。区画の縁は 1:2 の斜面で残す
-  if (uDigs[id] > 0.) h = mix(h, min(h, max(-uNeeds[id] - .5, h - f.g * .5)), uDigs[id]);
-  return h < -.3 ? min(h + f.r * uYears, -.3) : h;
+  if (h < -.3) h = min(h + f.r * uYears, -.3);
+  // 掘る：その年の海底から、必要水深＋余掘り 0.5m まで（断面図・土量と同じ順）。区画の縁は 1:2 の斜面で残す
+  return uDigs[id] > 0. ? mix(h, min(h, max(-uNeeds[id] - .5, h - f.g * .5)), uDigs[id]) : h;
 }
 float bedY(float h) { return h < 0. ? h * uExag : h; }`;
   const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 }), fine ? "seabed-fine" : "seabed", (s) => {

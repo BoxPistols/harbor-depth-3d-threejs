@@ -123,16 +123,20 @@ export class PortOverlays {
   private pointer = new THREE.Group();
   private placeGroup = new THREE.Group();
   private tracks: Track[] = [];
-  private labels: { object: CSS2DObject; el: HTMLElement; priority: number; w: number; h: number }[] = [];
+  /** 区画の名札。面や枠と違い、作り直さずに使い続ける（作り直すと、キーボードのフォーカスが失われる） */
+  private zoneLabels = new THREE.Group();
+  private labels: { object: CSS2DObject; el: HTMLElement; priority: number; w: number; h: number; zone?: string }[] = [];
   private boatModel: THREE.Object3D | null = null;
   private dark = false;
   private progress = 1;
   private playing = false;
   private lastLayout = -Infinity;
+  /** 名札を最後に並べたときのカメラ */
+  private laid = new THREE.Matrix4();
 
   /** heightAt は海底の高さ（m。海面より下が負） */
   constructor(private heightAt: (x: number, z: number) => number) {
-    this.group.add(this.zones, this.trackGroup, this.section, this.pointer, this.placeGroup);
+    this.group.add(this.zones, this.zoneLabels, this.trackGroup, this.section, this.pointer, this.placeGroup);
     this.under.add(this.zonesUnder, this.sectionUnder);
     this.pointer.visible = false;
     this.buildPointer();
@@ -179,7 +183,7 @@ export class PortOverlays {
    * 選んだ区画には、必要水深の高さの面と、海面からその面までの囲いを足す。面より上に出ている海底が、足りない所
    */
   setZones(views: ZoneView[], selected: string | null, filled: boolean) {
-    this.clearLabels((l) => l.el.classList.contains("zlabel"));
+    this.clearLabels((l) => l.zone !== undefined && !views.some((v) => v.id === l.zone));
     this.empty(this.zones);
     this.empty(this.zonesUnder);
     views.forEach((v, i) => {
@@ -194,7 +198,7 @@ export class PortOverlays {
       // 面はごく薄くする。実際の見た目では、水面の表情を残すことを優先する
       if (filled) this.zones.add(this.face(v.polygon, 0.7, pair, isSelected ? 0.2 : v.status === "danger" ? 0.1 : 0.05, ORDER.fill));
       if (isSelected) this.zonesUnder.add(...this.basin(v));
-      this.zones.add(this.zoneLabel(v, isSelected, i));
+      this.zoneLabel(v, isSelected, i);
     });
     this.lastLayout = -Infinity;
   }
@@ -233,18 +237,26 @@ export class PortOverlays {
   }
 
   private zoneLabel(v: ZoneView, selected: boolean, priority: number) {
-    const el = document.createElement("button");
-    el.type = "button";
+    const [x, z] = centerOf(v.polygon), rank = selected ? -1 : priority;
+    let label = this.labels.find((l) => l.zone === v.id);
+    if (!label) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.addEventListener("click", (e) => { e.stopPropagation(); this.onSelectZone(v.id); });
+      button.addEventListener("pointerdown", (e) => e.stopPropagation());
+      this.zoneLabels.add(this.addLabel(button, x, 1, z, rank));
+      label = this.labels[this.labels.length - 1];
+      label.zone = v.id;
+    }
+    const { el } = label;
+    label.priority = rank;
+    label.w = label.h = 0; // 文字が変わるので、幅を測り直す
+    label.object.position.set(x, 1, z);
     el.className = `zlabel s-${v.status}${selected ? " is-selected" : ""}`;
-    el.append(document.createTextNode(v.name));
     const st = document.createElement("span");
     st.textContent = SHORT[v.status];
-    el.append(st);
+    el.replaceChildren(v.name, st);
     el.setAttribute("aria-pressed", String(selected));
-    el.addEventListener("click", (e) => { e.stopPropagation(); this.onSelectZone(v.id); });
-    el.addEventListener("pointerdown", (e) => e.stopPropagation());
-    const [x, z] = centerOf(v.polygon);
-    return this.addLabel(el, x, 1, z, selected ? -1 : priority);
   }
 
   // ---- 地名 ----
@@ -270,23 +282,27 @@ export class PortOverlays {
     this.labels.push({ object, el, priority, w: 0, h: 0 });
     return object;
   }
-  private clearLabels(which: (l: { el: HTMLElement }) => boolean) {
+  private clearLabels(which: (l: { el: HTMLElement; zone?: string }) => boolean) {
     for (const l of this.labels) if (which(l)) { l.object.removeFromParent(); l.el.remove(); }
     this.labels = this.labels.filter((l) => !which(l));
   }
   /** 重なる名札は、急ぐ区画を優先して残し、ほかは色の点だけに縮める（点も押せる） */
-  private layout(camera: THREE.Camera, width: number, height: number) {
+  private layout(camera: THREE.Camera, width: number, height: number): boolean {
+    let fresh = false;
     const placed: [number, number, number, number][] = [];
     for (const l of [...this.labels].sort((a, b) => a.priority - b.priority)) {
       if (!l.object.parent?.visible) continue;
       if (!l.w && l.el.offsetWidth) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
       tmp.copy(l.object.position).project(camera);
-      if (tmp.z > 1) continue;
+      if (Math.abs(tmp.z) > 1) continue;
+      // 作ったばかりの名札は、1回描かれるまで画面に無く、幅を測れない
+      if (!l.el.isConnected) fresh = true;
       const x = (tmp.x * 0.5 + 0.5) * width, y = (0.5 - tmp.y * 0.5) * height, box: [number, number, number, number] = [x - l.w / 2 - 3, y - l.h - 3, x + l.w / 2 + 3, y + 3];
       const hit = placed.some((p) => p[0] < box[2] && p[2] > box[0] && p[1] < box[3] && p[3] > box[1]);
       l.el.classList.toggle("is-dot", hit);
       if (!hit) placed.push(box);
     }
+    return !fresh;
   }
 
   // ---- 航跡 ----
@@ -397,14 +413,14 @@ export class PortOverlays {
   // ---- 毎コマ ----
 
   setVisible(o: { zones?: boolean; tracks?: boolean; places?: boolean }) {
-    if (o.zones !== undefined) this.zones.visible = this.zonesUnder.visible = o.zones;
+    if (o.zones !== undefined) this.zones.visible = this.zoneLabels.visible = this.zonesUnder.visible = o.zones;
     if (o.tracks !== undefined) this.trackGroup.visible = o.tracks;
     if (o.places !== undefined) this.placeGroup.visible = o.places;
     this.lastLayout = -Infinity;
   }
 
-  /** time は秒、now はミリ秒。width と height は画面の大きさ（CSS の画素） */
-  update(camera: THREE.PerspectiveCamera, time: number, now: number, width: number, height: number) {
+  /** time は秒、now はミリ秒。width と height は画面の大きさ（CSS の画素）。名札を並べ直すために、もう1回描いてほしいときは true */
+  update(camera: THREE.PerspectiveCamera, time: number, now: number, width: number, height: number): boolean {
     const px = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / height;
     if (this.pointer.visible) this.pointer.scale.setScalar(camera.position.distanceTo(this.pointer.position) * px * 9);
     if (this.trackGroup.visible) for (const t of this.tracks) {
@@ -423,7 +439,11 @@ export class PortOverlays {
       t.ping.scale.setScalar((3 + k * 26) * Math.sqrt(s));
       t.ping.material.opacity = (1 - k) * 0.8;
     }
-    if (now - this.lastLayout > 180) { this.lastLayout = now; this.layout(camera, width, height); }
+    if (now - this.lastLayout <= 180) return !this.laid.equals(camera.matrixWorld);
+    this.laid.copy(camera.matrixWorld);
+    const done = this.layout(camera, width, height);
+    this.lastLayout = done ? now : -Infinity;
+    return !done;
   }
 
   // ---- 片付け ----

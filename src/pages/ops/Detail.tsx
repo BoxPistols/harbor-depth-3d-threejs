@@ -70,7 +70,7 @@ export function Overview({ rows, records, role, years, geo, onZone, onTour }: {
         <div className="save-as">
           <span>区画の一覧を保存</span>
           <button type="button" className="btn small" onClick={() => download(`fukude-zones-${years}y.csv`, zonesCsv(rows, years))}><Icon name="download" size={14} />CSV</button>
-          <button type="button" className="btn small" onClick={() => download(`fukude-zones-${years}y.geojson`, zonesGeoJson(rows, geo), "application/geo+json")}><Icon name="download" size={14} />GeoJSON</button>
+          <button type="button" className="btn small" onClick={() => download(`fukude-zones-${years}y.geojson`, zonesGeoJson(rows, geo, years), "application/geo+json")}><Icon name="download" size={14} />GeoJSON</button>
         </div>
       )}
     </div>
@@ -97,9 +97,21 @@ export function SectionDetail({ a, b, years, profile, compare, geo, onProbe, onA
       {e && measured < 0.98 && <p className="muted">線の{Math.round((1 - measured) * 100)}%は、陸か、測っていない所です。</p>}
       <div className="actions">
         <button type="button" className="btn primary" onClick={onAgain}><Icon name="cut" />引き直す</button>
-        {e && <button type="button" className="btn" onClick={() => download("fukude-section.csv", sectionCsv(profile, geo))}><Icon name="download" />CSVで保存</button>}
+        {e && <button type="button" className="btn" onClick={() => download(`fukude-section-${years}y.csv`, sectionCsv(profile, geo, years))}><Icon name="download" />CSVで保存</button>}
       </div>
     </div>
+  );
+}
+
+/** 必要水深の入力。打っている途中の空や範囲の外の値も、そのまま見せる。使える値になったときだけ反映し、離れたら使っている値に戻す */
+function NeedInput({ value, onNeed }: { value: number; onNeed: (need: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  return (
+    <input id="need" type="number" {...NEED_RANGE} value={text ?? value} onBlur={() => setText(null)} onChange={(e) => {
+      setText(e.target.value);
+      const v = Number(e.target.value);
+      if (v >= NEED_RANGE.min && v <= NEED_RANGE.max) onNeed(v);
+    }} />
   );
 }
 
@@ -159,7 +171,7 @@ export function ZoneDetail({ row, role, years, profile, compare, dug, onDig, uni
               <dt><label htmlFor="need">必要水深（仮）</label><HelpTip id="need" /></dt>
               <dd>
                 {z.need !== NEED[z.kind] && <button type="button" className="reset" onClick={() => onNeed(null)}>{NEED[z.kind]}mに戻す</button>}
-                <input id="need" type="number" {...NEED_RANGE} value={z.need!} onChange={(e) => { const v = Number(e.target.value); if (v >= NEED_RANGE.min && v <= NEED_RANGE.max) onNeed(v); }} /> m
+                <NeedInput key={z.id} value={z.need!} onNeed={onNeed} /> m
               </dd>
             </div>
             <div><dt>土量（余掘り{OVERDIG}m込み）<HelpTip id="overdig" /></dt><dd>{m3(s.volume)}</dd></div>

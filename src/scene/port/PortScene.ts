@@ -382,7 +382,9 @@ export class PortScene {
   setPlan(on: boolean) {
     if (on === this.rig.plan) return;
     this.rig.setPlan(on);
-    this.rig.turn(on ? { heading: 0, pitch: 90 } : { pitch: 34 }, 900);
+    if (on) this.rig.turn({ heading: 0, pitch: 90 }, 900);
+    // 同時に別の視点（全体・展示会の場面）へ移り始めているときは、その視点を崩さない
+    else if (this.rig.headedDown) this.rig.turn({ pitch: 34 }, 900);
     this.dirty = true;
   }
   setAutoRotate(on: boolean) { this.rig.setAutoRotate(on); this.dirty = true; }
@@ -546,7 +548,7 @@ export class PortScene {
     else if (e.key === "-") this.zoomBy(1.25);
   };
   private handleLost = (e: Event) => { e.preventDefault(); }; // 復帰を許す
-  private handleRestored = () => { this.applyWeather(); this.engine.refreshShadow(); this.dirty = true; };
+  private handleRestored = () => { this.engine.restore(); this.engine.refreshShadow(); this.dirty = true; };
 
   /** 指している所の印と値を更新する。変えたら true */
   private applyHover(): boolean {
@@ -613,7 +615,7 @@ export class PortScene {
     const { camera } = this.rig;
     this.engine.update(this.clock, dt, camera);
     for (const p of this.parts) p.update?.(this.clock, camera);
-    this.overlays.update(camera, this.clock, now, this.w, this.h);
+    if (this.overlays.update(camera, this.clock, now, this.w, this.h)) this.dirty = true;
     this.engine.render(this.scene, camera);
     this.labels?.render(this.scene, camera);
     if (busy) this.pace(since);

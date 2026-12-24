@@ -1,7 +1,7 @@
 // 水深の数字：深浅図のように、海面に寝かせて並べる。数字の画像は1枚（atlas）、描画は1回（InstancedMesh）で済ませる。
 // 大きさは画面の上でほぼ一定にし、数字どうしが重ならないよう、遠い所や引いた視点ほど格子を粗くして間引く
 import * as THREE from "three";
-import type { SceneRect } from "../../site/tiles";
+import type { SceneRect } from "../../site/types";
 import { patch } from "../engine/patch";
 import { MAP_FONT } from "./basemap";
 import type { ScenePart } from "./types";

@@ -55,6 +55,8 @@ export class CameraRig {
 
   /** 真上から北を上にして見る表示か。このときは、ドラッグで地図のように動かす */
   get plan() { return this.planned; }
+  /** 真上から見ているか、真上へ移っている途中か */
+  get headedDown() { return (this.tween?.to ?? this.now()).pitch > MAX_PITCH - 0.15; }
   setPlan(on: boolean) {
     this.planned = on;
     const c = this.controls;

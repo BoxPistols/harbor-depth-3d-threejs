@@ -335,6 +335,8 @@ export function waterOf({ field, far, depth, depthRect }: SeaSite): WaterAt {
 export interface Sea {
   object: THREE.Mesh;
   setSite(site: SeaSite | null): void;
+  /** 泡の模様を描き直す（描画の環境が失われて戻ったとき） */
+  restore(): void;
   setLook(look: Partial<SeaLook>): void;
   /** 風の強さを変え、波を進める */
   update(weather: Weather, time: number, dt: number, camera: THREE.PerspectiveCamera): void;
@@ -401,6 +403,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
 
   return {
     object,
+    restore() { draw(foamPass, foam); },
     setSite(site) {
       clearMaps();
       own.uSite.value = site ? 1 : 0;

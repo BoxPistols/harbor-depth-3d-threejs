@@ -52,15 +52,15 @@ export function yearsText(y: number | null) {
 /** 期間の長さ。1年に満たないときは月で書く */
 export const spanText = (y: number) => (y < 1 ? `約${Math.max(1, Math.round(y * 12))}か月` : `約${y.toFixed(1)}年`);
 
-/** 記録の下書き。見積もりや今の水深を、はじめから書き入れておく */
-export function makeDraft(kind: RecordKind, row: ZoneRow, unitPrice: number): RecordInput {
-  const { zone: z, stats: s, fresh } = row;
+/** 記録の下書き。画面に出ている見積もりや水深を、はじめから書き入れておく。先の時期の値なら、メモにそう書く */
+export function makeDraft(kind: RecordKind, row: ZoneRow, unitPrice: number, years = 0): RecordInput {
+  const { zone: z, stats: s, fresh } = row, when = years ? `${years}年後の見込み` : "";
   if (kind === "dredge") {
     return {
       kind, zoneId: z.id, title: `${z.name}のしゅんせつ`, value: Math.round((s.volume * unitPrice) / 10000), status: "draft",
-      memo: `浅い所 ${m(s.shallow)}／必要水深 ${z.need}m／土量 ${m3(s.volume)}（余掘り${OVERDIG}m込み）`,
+      memo: `${when && `${when}：`}浅い所 ${m(s.shallow)}／必要水深 ${z.need}m／土量 ${m3(s.volume)}（余掘り${OVERDIG}m込み）`,
     };
   }
   if (kind === "resurvey") return { kind, zoneId: z.id, title: `${z.name}を測り直したい`, value: 30, status: "draft", memo: `今のデータは${fresh.days}日前` };
-  return { kind, zoneId: z.id, title: `${z.name}のメモ`, value: Math.round(s.mean * 10) / 10, status: "draft", memo: "" };
+  return { kind, zoneId: z.id, title: `${z.name}のメモ`, value: Math.round(s.mean * 10) / 10, status: "draft", memo: when && `水深は${when}の平均` };
 }

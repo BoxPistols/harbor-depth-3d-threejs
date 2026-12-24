@@ -318,6 +318,8 @@ export function createSky(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
       current = key;
       return true;
     },
+    /** ためた画像が失われたとき、次の setWeather で始めから描き直させる */
+    reset() { current = ""; sharp = -1; tile = 0; },
     /** 雲を少しずつ描き進める。moving が false（動きを減らす設定など）でも、粗い絵は細かくし終える */
     update(time: number, moving: boolean) {
       if (!made || !current) return;

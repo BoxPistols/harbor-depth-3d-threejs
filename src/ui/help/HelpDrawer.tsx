@@ -71,7 +71,7 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
           <ul className="h-colors">
             {COLORS.map((c) => <li key={c.label}><span className={`sicon s-${c.cls}`}><Icon name={c.icon} size={14} /></span><b>{c.label}</b><span>{c.text}</span></li>)}
           </ul>
-          <p className="muted">3Dは「実際の見た目」が基本です。「水深」にすると水が透けて、浅い（黄）〜深い（紺）の色になります。「必要水深との差」は、赤＝足りない（濃いほど不足が大きい）、橙＝余裕1m未満、青＝余裕ありです。</p>
+          <p className="muted">3Dは「実際の見た目」が基本です。「水深」にすると水が透けて、浅い（黄）〜深い（紺）の色になります。「必要水深との差」は、赤＝足りない（濃いほど不足が大きい）、橙＝1年以内に足りなくなる、青＝1年後も足りるです。</p>
         </section>
 
         <section>

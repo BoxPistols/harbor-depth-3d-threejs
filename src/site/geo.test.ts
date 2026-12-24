@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bearing, compassName, degMin, distanceText, fromTile, tilesOver, toLonLat, toScene, toTile } from "./geo";
+import { bearing, compassName, degMin, distanceText, toLonLat, toScene } from "./geo";
 
 /** public/data/sites/fukude/site.json の一次式 */
 const GEO = { lon0: 137.905344463, lonX: 1.09105917132e-5, lonZ: 6.44099101103e-8, lat0: 34.665340887, latX: 5.32179308481e-8, latZ: -9.01474497244e-6 };
@@ -21,29 +21,6 @@ describe("座標の変換", () => {
     const [x, z] = toScene(GEO, toLonLat(GEO, 123.4, -567.8));
     expect(x).toBeCloseTo(123.4, 6);
     expect(z).toBeCloseTo(-567.8, 6);
-  });
-
-  it("タイルの番号は、ウェブメルカトル（EPSG:3857）の座標から求めた値と合い、逆にも戻る", () => {
-    const truth = [[137.905344463, 34.665340887, 18, 231491.607275, 104131.55706], [-73.98, 40.75, 12, 1206.272, 1539.458804], [151.2, -33.86, 10, 942.08, 614.464321]];
-    for (const [lon, lat, zoom, x, y] of truth) {
-      const t = toTile({ lon, lat }, zoom);
-      expect(t.x).toBeCloseTo(x, 5);
-      expect(t.y).toBeCloseTo(y, 5);
-    }
-    const back = fromTile(231491.607275, 104131.55706, 18);
-    expect(back.lon).toBeCloseTo(137.905344463, 7);
-    expect(back.lat).toBeCloseTo(34.665340887, 7);
-  });
-
-  it("範囲を覆うタイルは、四つの角を含み、北西から並ぶ", () => {
-    const tiles = tilesOver(GEO, [-820, -820, 820, 820], 16), has = (x: number, z: number) => {
-      const t = toTile(toLonLat(GEO, x, z), 16);
-      return tiles.some((q) => q.x === Math.floor(t.x) && q.y === Math.floor(t.y));
-    };
-    expect([has(-820, -820), has(820, -820), has(-820, 820), has(820, 820), has(0, 0)]).toEqual([true, true, true, true, true]);
-    expect(tiles[0].x).toBeLessThan(tiles[1].x);
-    expect(tiles[0].y).toBeLessThan(tiles.at(-1)!.y);
-    expect(tilesOver(GEO, [0, 0, 1, 1], 16)).toHaveLength(1);
   });
 });
 

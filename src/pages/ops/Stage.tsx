@@ -30,7 +30,7 @@ export function LookSwitch({ look, setLook }: { look: SeabedColor; setLook: (l: 
 const RAMP = `linear-gradient(90deg, ${DEPTH.ramp.join(",")})`;
 export function Legend({ look, zones, tracks }: { look: SeabedColor; zones: boolean; tracks: boolean }) {
   const kinds: [string, string][] = look === "need"
-    ? [["danger", "必要水深より浅い"], ["caution", "余裕1m未満"], ["safe", "余裕あり"]]
+    ? [["danger", "必要水深より浅い"], ["caution", "1年以内に下回る"], ["safe", "1年後も足りる"]]
     : look === "real" && zones ? [["danger", "必要水深を下回る区画"], ["caution", "1年以内に下回る"], ["ok", "問題なし"]] : [];
   if (!kinds.length && look !== "depth" && !tracks) return null;
   return (

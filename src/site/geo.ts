@@ -1,4 +1,4 @@
-// 場面の座標（m）と、経緯度・地図のタイル・方位・距離のあいだの変換
+// 場面の座標（m）と、経緯度・方位・距離のあいだの変換
 import type { Pt, SiteMeta } from "./types";
 
 export interface LonLat { lon: number; lat: number }
@@ -15,27 +15,6 @@ export function toLonLat(g: Geo, x: number, z: number): LonLat {
 export function toScene(g: Geo, { lon, lat }: LonLat): Pt {
   const det = g.lonX * g.latZ - g.lonZ * g.latX, u = lon - g.lon0, v = lat - g.lat0;
   return [(u * g.latZ - v * g.lonZ) / det, (v * g.lonX - u * g.latX) / det];
-}
-
-/** 経緯度 → 地図のタイルの番号（ウェブメルカトル）。整数の部分がタイル、小数の部分がその中の位置（左上が 0） */
-export function toTile({ lon, lat }: LonLat, zoom: number): { x: number; y: number } {
-  const n = 2 ** zoom;
-  return { x: ((lon + 180) / 360) * n, y: (0.5 - Math.asinh(Math.tan(lat * RAD)) / (2 * Math.PI)) * n };
-}
-
-/** 地図のタイルの番号 → 経緯度。整数を渡すと、そのタイルの左上（北西）の角 */
-export function fromTile(x: number, y: number, zoom: number): LonLat {
-  const n = 2 ** zoom;
-  return { lon: (x / n) * 360 - 180, lat: Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) / RAD };
-}
-
-/** 場面の四角（西・北・東・南の m）を覆うタイル。北西から南東の順 */
-export function tilesOver(g: Geo, [x0, z0, x1, z1]: [number, number, number, number], zoom: number): { x: number; y: number }[] {
-  // 場面の軸は真北から少し傾いているので、四つの角すべてで範囲を取る
-  const at = [[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => toTile(toLonLat(g, x, z), zoom));
-  const xs = at.map((t) => Math.floor(t.x)), ys = at.map((t) => Math.floor(t.y)), out: { x: number; y: number }[] = [];
-  for (let y = Math.min(...ys); y <= Math.max(...ys); y++) for (let x = Math.min(...xs); x <= Math.max(...xs); x++) out.push({ x, y });
-  return out;
 }
 
 /** 度と分の表記（例 34°39.9′N 137°54.2′E）。海図や無線の言い方に合わせる。0.1′ は南北で約 185m */

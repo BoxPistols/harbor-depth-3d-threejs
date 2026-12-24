@@ -18,8 +18,8 @@ export interface PortCallbacks {
   onPing?: (depth: number, short: boolean, pan: number) => void;
   /** 一部の部品を読めなかったときの知らせ */
   onNotice?: (message: string) => void;
-  /** WebGL が使えないなど、3Dを出せないとき */
-  onError?: (error: unknown) => void;
+  /** 3Dを出せないとき。webgl はこの環境で描けない、data は港のデータを読めない */
+  onError?: (error: unknown, why: "webgl" | "data") => void;
 }
 
 export interface PortHandle {
@@ -47,13 +47,13 @@ export function usePortScene(
     try {
       scene = new PortScene(canvas.current, site.data, site.field, latest.current.options, latest.current.home, labels.current ?? undefined);
     } catch (error) {
-      latest.current.callbacks.onError?.(error);
+      latest.current.callbacks.onError?.(error, "webgl");
       return;
     }
     const to = () => latest.current.callbacks;
     scene.onReady = () => setReady(true);
     scene.onProgress = setProgress;
-    scene.onError = (e) => to().onError?.(e);
+    scene.onError = (e) => to().onError?.(e, "data");
     scene.onNotice = (m) => to().onNotice?.(m);
     scene.onPick = (p) => to().onPick?.(p);
     scene.onHover = (p) => to().onHover?.(p);

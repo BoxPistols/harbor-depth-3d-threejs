@@ -80,6 +80,7 @@ export function createEngine(gl: THREE.WebGLRenderer, tier: Tier): Engine {
       set = true;
       placeSun();
     },
+    restore() { sky.reset(); sea.restore(); engine.setWeather(weather); },
     setSea(look: Partial<SeaLook>) { sea.setLook(look); },
     setGrade(v) { post?.setGrade(v); },
     setSite(site) { sea.setSite(site); },

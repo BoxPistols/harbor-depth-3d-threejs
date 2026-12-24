@@ -56,7 +56,7 @@ export function showScenes(urgent: Zone): ShowScene[] {
       show: { look: "depth" }, camera: (s) => { s.go({ position: [-240, 260, 760], target: [70, 0, 120] }, 0); s.setAutoRotate(true); },
     },
     {
-      caption: "必要水深との差", sub: "赤：必要水深より浅い　橙：余裕1m未満", ms: 14000, sound: "need",
+      caption: "必要水深との差", sub: "赤：必要水深より浅い　橙：1年以内に足りなくなる", ms: 14000, sound: "need",
       show: { look: "need", zones: true, zone: urgent.id }, camera: (s, z) => s.frameTo((lens) => viewOfZone(z, { ...lens, margin: 0.3 }), 0),
       then: { at: 6500, caption: "3年後の見込み", sub: "砂がたまる速さ（仮の値）から求めた海底", show: { years: 3 } },
     },
@@ -103,7 +103,7 @@ export function useShowcase({ on, ready, scenes, scene, urgent, setState, onEnd,
 
   useEffect(() => {
     if (!on) return;
-    let step = 0, timer = 0, thenTimer = 0, paused = false, first = true;
+    let step = 0, timer = 0, thenTimer = 0, paused = false, first = true, fading = false;
     const n = latest.current.scenes.length, reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // 再生中なら、いまの場面の長さが過ぎたら次へ進める
     const schedule = () => {
@@ -112,6 +112,7 @@ export function useShowcase({ on, ready, scenes, scene, urgent, setState, onEnd,
     };
     const show = (k: number) => {
       step = k;
+      fading = false;
       const current = latest.current.scenes[k], sc = scene.current;
       setState(() => ({ step: k, then: false, fade: false, paused }));
       latest.current.onScene(current.sound);
@@ -130,10 +131,12 @@ export function useShowcase({ on, ready, scenes, scene, urgent, setState, onEnd,
       window.clearTimeout(timer);
       window.clearTimeout(thenTimer);
       if (first || reduce) { first = false; show(to); return; }
+      fading = true;
       setState((s) => ({ ...s, fade: true }));
       timer = window.setTimeout(() => show(to), FADE_MS);
     };
-    const pause = () => { paused = !paused; setState((s) => ({ ...s, paused })); schedule(); };
+    // 暗転の途中で止めたときは、次の場面を出し終えてから止まる（取り消すと、画面が暗いまま残る）
+    const pause = () => { paused = !paused; setState((s) => ({ ...s, paused })); if (!fading) schedule(); };
     nav.current = { go, pause };
     go(0);
 

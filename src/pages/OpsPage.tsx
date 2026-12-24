@@ -58,7 +58,8 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const [unitPrice, setUnitPrice] = useState(6000);
   /** 断面を引いている途中。a は、先に押した点 */
   const [cutting, setCutting] = useState<{ a: Pt | null } | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** 3Dを出せないわけ。webgl は環境のせい、data は通信のせいなので読み直せる */
+  const [failed, setFailed] = useState<"" | "webgl" | "data">("");
   const [notice, setNotice] = useState("");
   // 案内は自動では開かない。「はじめての方へ」から立場を選び、立場ごとのツアーへ
   const [welcome, setWelcome] = useState(false);
@@ -113,7 +114,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   };
   const cuttingRef = useRef(cutting);
   cuttingRef.current = cutting;
-  const port = usePortScene(canvasRef, labelRef, site, options, HOME, {
+  const port = usePortScene(canvasRef, labelRef, failed ? null : site, options, HOME, {
     onHover: (p) => {
       hover.set(p);
       const a = cuttingRef.current?.a;
@@ -132,7 +133,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     onTrack: track.set, onHeading: heading.set, onScale: scale.set,
     onPing: (d, short, pan) => sound.ping(d * SOUND_SCALE, short, pan),
     onNotice: setNotice,
-    onError: (e) => { console.warn("3Dを表示できません", e); setFailed(true); },
+    onError: (e, why) => { console.warn("3Dを表示できません", e); setFailed(why); },
   });
   const { ref: sceneRef, ready } = port;
   const { go, pause } = useShowcase({
@@ -196,7 +197,8 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     if (cutting) { if (!cutting.a) sceneRef.current?.setSection(null, null); return; }
     const [a, b] = on ? [null, null] : line ?? [null, null];
     sceneRef.current?.setSection(a, b);
-  }, [ready, line, cutting, on, sceneRef]);
+    // 線は海底に沿わせるので、時期が変わったら引き直す
+  }, [ready, line, cutting, on, year, sceneRef]);
   const probe = useCallback((p: ProfilePoint | null) => sceneRef.current?.setProbe(p ? [p.x, p.z] : null), [sceneRef]);
   useEffect(() => {
     if (!cutting) return;
@@ -217,7 +219,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   // 展示会モードを抜けたら、音を止めて、全体の表示から操作を始められるようにする
   const wasShow = useRef(false);
   useEffect(() => {
-    if (wasShow.current && !showcase) { sound.disable(); setSoundOn(false); if (!ownZoneId) sceneRef.current?.go(HOME); }
+    if (wasShow.current && !showcase) { sound.disable(); setSoundOn(false); if (!ownZoneId) { setPlan(false); sceneRef.current?.go(HOME); } }
     wasShow.current = showcase;
   }, [showcase, ownZoneId, sound, sceneRef]);
 
@@ -234,7 +236,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     if (i === 4) { setTab("records"); setSel(null); }
   };
   // 漁業者は漁場の水深を見ることが多いので、はじめから水を透かして深さの色を出す
-  const changeRole = (r: Role) => { setRole(r); setTab(ROLES.find((x) => x.id === r)!.tab); setSel(null); setLook(r === "fisher" ? "depth" : "real"); };
+  const changeRole = (r: Role) => { setRole(r); setTab(ROLES.find((x) => x.id === r)!.tab); setSel(null); setDug(false); setLook(r === "fisher" ? "depth" : "real"); };
   const startTour = (r: Role) => {
     setWelcome(false); setHelp(false);
     changeRole(r); setYears(0); setPlan(false); setLayers(DEFAULT_LAYERS);
@@ -262,7 +264,10 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
 
         <section className={`view${cutting ? " is-cutting" : ""}`} aria-label="3D表示" ref={viewRef}>
           {failed ? (
-            <div className="fallback"><p><Icon name="alert" size={20} />この環境ではWebGLが使えないため、3Dを表示できません。左右の一覧と詳細はそのまま使えます。</p></div>
+            <div className="fallback">
+              <p><Icon name="alert" size={20} />{failed === "webgl" ? "この環境ではWebGLが使えないため、3Dを表示できません。" : "3Dのデータを読み込めませんでした。通信の状態を確かめてください。"}左右の一覧と詳細はそのまま使えます。</p>
+              {failed === "data" && <button type="button" className="btn" onClick={() => setFailed("")}><Icon name="refresh" />もう一度読み込む</button>}
+            </div>
           ) : (
             <canvas ref={canvasRef} tabIndex={0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールで拡大、区画をクリックで選択、矢印キーで移動" />
           )}
@@ -329,7 +334,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
           {(sel?.type === "record" || (sel?.type === "new" && row)) && (
             <RecordPanel
               key={sel.type === "record" ? sel.id : `new-${sel.kind}-${sel.zoneId}`}
-              target={sel.type === "record" ? sel : { type: "new", draft: makeDraft(sel.kind, row!, unitPrice) }}
+              target={sel.type === "record" ? sel : { type: "new", draft: makeDraft(sel.kind, row!, unitPrice, years) }}
               store={store}
               onSaved={(r) => {
                 // 作成のあとは編集のフォームに切り替わるので、知らせを引き継ぐ

@@ -1,0 +1,69 @@
+// 業務の画面：表示の状態が混ざらず、途中で失敗しても立て直せる
+import { test, expect, ui, waitForScene } from "./fixtures";
+
+test("必要水深を、消してから打ち直せる。使えない値は離れると元に戻る", async ({ page }) => {
+  const u = ui(page);
+  await page.goto("/?fps=1");
+  await u.item(/中の航路/).click();
+  const need = u.detail.getByLabel("必要水深（仮）");
+  await need.click();
+  await need.press("End");
+  await need.press("Backspace");
+  await expect(need).toHaveValue("");
+  await need.pressSequentially("6");
+  await expect(u.detail.getByText("必要水深 6.0m に")).toBeVisible();
+  await need.fill("99");
+  await need.blur();
+  await expect(need).toHaveValue("6");
+});
+
+test("「掘ったあと」の表示は、立場を変えると終わる", async ({ page }) => {
+  const u = ui(page);
+  await page.goto("/?fps=1");
+  await u.item(/中の航路/).click();
+  await u.detail.getByRole("button", { name: "掘ったあとの海底を3Dで見る" }).click();
+  await expect(u.detail.getByText("掘ったあと", { exact: true })).toBeVisible();
+  await u.role("漁業者").click();
+  await u.item(/中の航路/).click();
+  await expect(u.detail.getByRole("img", { name: /^断面図/ })).toBeVisible();
+  await expect(u.detail.getByText("掘ったあと", { exact: true })).toHaveCount(0);
+});
+
+test("区画の名札をキーボードで選んでも、フォーカスが名札に残る", async ({ page }) => {
+  await page.goto("/");
+  await waitForScene(page);
+  const label = page.locator(".zlabel", { hasText: "荷さばき所の前" });
+  await label.focus();
+  await label.press("Enter");
+  await expect(label).toHaveAttribute("aria-pressed", "true");
+  await expect(label).toBeFocused();
+});
+
+test.describe("3Dのデータを読めないとき", () => {
+  test.use({ expectedErrors: [/Failed to load resource/] });
+  test("理由を伝え、読み直すと3Dが出る", async ({ page }) => {
+    let broken = true;
+    await page.route("**/data/sites/fukude/land.bin*", (route) => (broken ? route.abort() : route.continue()));
+    await page.goto("/");
+    await expect(page.getByText("3Dのデータを読み込めませんでした。通信の状態を確かめてください。")).toBeVisible();
+    await expect(page.getByText("WebGLが使えない")).toHaveCount(0);
+    broken = false;
+    await page.locator(".view").getByRole("button", { name: "もう一度読み込む" }).click();
+    await waitForScene(page);
+  });
+});
+
+test("描画の環境が失われて戻っても、3Dが出続ける", async ({ page }) => {
+  await page.goto("/");
+  await waitForScene(page);
+  const canvas = page.locator(".view canvas");
+  await canvas.evaluate(async (c: HTMLCanvasElement) => {
+    const lose = c.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
+    const back = new Promise((r) => c.addEventListener("webglcontextrestored", r, { once: true }));
+    lose.loseContext();
+    await new Promise((r) => setTimeout(r, 300));
+    lose.restoreContext();
+    await back;
+  });
+  await expect(page.locator(".zlabel:visible").first()).toBeVisible();
+});
