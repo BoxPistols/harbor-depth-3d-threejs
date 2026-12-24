@@ -146,6 +146,8 @@ export class PortScene {
   private pressed: { zone: string; pointer: number | null; at: number } | null = null;
   private disposed = false;
   private ready = false;
+  /** 港のデータはそろったが、まだ1度も描いていない。描き終えてから onReady を呼び、海だけの絵を見せない */
+  private unseen = false;
   /** 街・建物・木などの部品も読み終えたか */
   private furnished = false;
   private readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -234,7 +236,7 @@ export class PortScene {
       this.dirty = true;
       this.ready = true;
       this.onProgress(1);
-      this.onReady();
+      this.unseen = true;
       void this.furnish(photo);
     } catch (e) {
       if (!this.disposed) this.onError(e);
@@ -473,6 +475,8 @@ export class PortScene {
   private applyWeather() {
     this.engine.setWeather(this.opts.dark ? DUSK : DAY);
     this.scene.environment = this.engine.environment;
+    // 周りの街と山が読み込まれるまでと、読めなかったとき、陸の無い所が真っ黒にならないように、かすんだ地面の色で埋める
+    this.scene.background = this.engine.uniforms.uSkyColor.value.clone().multiply(new THREE.Color(0.5, 0.52, 0.42));
   }
   private applyStyle() {
     const { dark } = this.opts;
@@ -629,7 +633,7 @@ export class PortScene {
     // 触っていない間は描く回数を減らす。波の動きには十分で、電池と発熱を抑えられる
     const busy = this.dirty || this.track.playing || (!low && now - this.lastInput < 1200);
     // 部品を読み足している間は描く回数を絞り、GPU の無い環境で読み込みと操作が遅れないようにする
-    const filling = low && this.ready && !this.furnished && now - this.lastInput > 1200;
+    const filling = low && this.ready && !this.unseen && !this.furnished && now - this.lastInput > 1200;
     const gap = Math.max(this.minFrameMs, filling ? 1500 : busy ? 0 : 30);
     if (now - this.lastDraw < gap - 3) return;
     const since = now - this.lastDraw;
@@ -660,6 +664,7 @@ export class PortScene {
     if (this.overlays.update(camera, this.clock, now, this.w, this.h)) this.dirty = true;
     this.engine.render(this.scene, camera);
     this.labels?.render(this.scene, camera);
+    if (this.unseen) { this.unseen = false; this.onReady(); }
     if (busy) this.pace(since);
   }
 

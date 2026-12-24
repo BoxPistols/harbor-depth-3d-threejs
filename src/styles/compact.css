@@ -160,8 +160,8 @@
   .showcase .chint { display: none; }
   .tour-card { gap: 5px; padding-top: 6px; }
   .tour-card p { font-size: 13px; line-height: 1.65; }
-  .actions.stick { flex-wrap: nowrap; }
-  .actions.stick .btn { padding: 0 10px; font-size: 12px; }
+  .board .actions.stick { flex-wrap: nowrap; gap: 6px; padding: 8px 12px; }
+  .actions.stick .btn { padding: 0 8px; font-size: 12px; }
   .welcome, .modal, .drawer { width: min(480px, 58vw); max-height: calc(100dvh - 16px); margin: 8px 8px 8px auto; border-width: 1px; border-radius: var(--r-panel); }
 }
 
