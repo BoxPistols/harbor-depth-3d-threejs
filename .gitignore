@@ -7,6 +7,6 @@ dist
 test-results
 playwright-report
 
-# 地図データを作る道具の作業用（tools/site）
+# 地図データを作る道具の作業用（tools/site・tools/noto）
 __pycache__/
-tools/site/.cache/
+tools/*/.cache/
