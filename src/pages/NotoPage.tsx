@@ -237,7 +237,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               <span className="label">すべり量の倍率 <output>{slipScale}%</output></span>
               <input type="range" aria-label="すべり量の倍率" min={50} max={150} step={5} value={slipScale} onChange={(e) => setSlipScale(Number(e.target.value))} />
             </label>
-            <p className="muted">規模 Mw {mw.toFixed(2)}（剛性率30GPa）・観測との差 RMS {FIT_RMS}m</p>
+            <p className="muted">規模 Mw {mw.toFixed(2)}（剛性率30GPa）・観測との差 RMS {FIT_RMS}m{slip !== 1 && "（すべり量100%のとき）"}</p>
             <table className="log faults">
               <thead><tr><th scope="col">断層</th><th scope="col">長さ×幅</th><th scope="col">傾斜</th><th scope="col">すべり</th></tr></thead>
               <tbody>
@@ -275,7 +275,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           { k: "格子", v: terrain ? `${terrain.cols}×${terrain.rows}・${(terrain.widthM / (terrain.cols - 1)).toFixed(1)} m` : "—" },
           { k: "中心", v: terrain ? `${((terrain.bbox.north + terrain.bbox.south) / 2).toFixed(4)}°N ${((terrain.bbox.east + terrain.bbox.west) / 2).toFixed(4)}°E` : "—" },
           { k: "断層", v: `${NOTO_FAULTS.length}枚・Mw ${mw.toFixed(2)}` },
-          { k: "観測との差", v: `RMS ${FIT_RMS.toFixed(2)} m` },
+          { k: "観測との差", v: `RMS ${FIT_RMS.toFixed(2)} m${slip === 1 ? "" : "（すべり量100%のとき）"}` },
         ]}
         note="研究・検証用の暫定モデル。防災の判断には使わない"
       />
