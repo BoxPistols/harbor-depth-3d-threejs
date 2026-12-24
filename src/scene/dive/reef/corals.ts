@@ -1,10 +1,11 @@
-// サンゴの群れの描画。同じ形を何度も並べて描く（インスタンス）。泳ぐ人の近くは細かい形、遠くは粗い形にし、
-// 見通せない距離の物は描かない。動いたら、どれをどちらの形で描くかを選び直す
+// サンゴの群れの描画。同じ形を何度も並べて描く（インスタンス）。大きく見える物ほど細かい形にし、
+// 見通せない距離の物は描かない。動いたら、どれをどの細かさで描くかを選び直す
 import * as THREE from "three";
 import { TRIPLANAR } from "../details";
 import { smooth } from "../noise";
 import { OUTPUT, diveMaterial, type Optics } from "../optics";
-import { coralForm } from "./forms";
+import type { Vec3 } from "../terrain";
+import { coralForm, type Level } from "./forms";
 import { KINDS, type Colony, type Kind } from "./plant";
 
 type Rgb = readonly [number, number, number];
@@ -25,8 +26,8 @@ const LOOKS: Record<Kind, Look> = {
   bush: { grain: 6, bump: 0.8, sway: 0, thin: 0.1, colors: [[[0.3, 0.1, 0.13], [0.85, 0.42, 0.5]], [[0.28, 0.18, 0.08], [0.82, 0.68, 0.42]], [[0.24, 0.13, 0.22], [0.64, 0.42, 0.62]], [[0.16, 0.2, 0.08], [0.55, 0.66, 0.3]], [[0.25, 0.16, 0.1], [0.68, 0.5, 0.34]], [[0.32, 0.14, 0.05], [0.9, 0.5, 0.22]]] },
   table: { grain: 4, bump: 0.8, sway: 0, thin: 0.08, colors: [[[0.18, 0.13, 0.07], [0.58, 0.5, 0.32]], [[0.17, 0.14, 0.08], [0.56, 0.52, 0.34]], [[0.22, 0.13, 0.12], [0.66, 0.48, 0.46]]] },
   massive: { grain: 2.3, bump: 1.5, sway: 0, thin: 0, colors: [[[0.28, 0.17, 0.07], [0.68, 0.46, 0.2]], [[0.22, 0.16, 0.08], [0.52, 0.42, 0.22]], [[0.27, 0.17, 0.2], [0.6, 0.42, 0.5]], [[0.28, 0.19, 0.12], [0.7, 0.52, 0.36]]] },
-  brain: { grain: 1.3, bump: 1.3, sway: 0, thin: 0, colors: [[[0.18, 0.16, 0.06], [0.58, 0.56, 0.24]], [[0.22, 0.13, 0.06], [0.68, 0.45, 0.22]], [[0.12, 0.2, 0.16], [0.42, 0.62, 0.48]]] },
-  plate: { grain: 4, bump: 0.7, sway: 0, thin: 0.2, colors: [[[0.18, 0.11, 0.06], [0.66, 0.52, 0.36]], [[0.24, 0.19, 0.05], [0.8, 0.7, 0.3]], [[0.2, 0.1, 0.14], [0.68, 0.44, 0.58]]] },
+  brain: { grain: 1.3, bump: 1.3, sway: 0, thin: 0, colors: [[[0.18, 0.16, 0.06], [0.58, 0.56, 0.24]], [[0.22, 0.13, 0.06], [0.68, 0.45, 0.22]], [[0.13, 0.17, 0.09], [0.4, 0.52, 0.3]]] },
+  plate: { grain: 4, bump: 0.7, sway: 0, thin: 0.2, colors: [[[0.15, 0.09, 0.05], [0.52, 0.38, 0.24]], [[0.2, 0.15, 0.04], [0.62, 0.5, 0.18]], [[0.17, 0.08, 0.11], [0.54, 0.32, 0.42]]] },
   leather: { grain: 7, bump: 0.5, sway: 0.05, thin: 0.25, colors: [[[0.3, 0.24, 0.14], [0.76, 0.66, 0.42]], [[0.24, 0.26, 0.14], [0.6, 0.66, 0.4]], [[0.3, 0.24, 0.2], [0.76, 0.66, 0.6]]] },
   fan: { grain: 8, bump: 0.4, sway: 0.06, thin: 0.35, colors: [[[0.4, 0.05, 0.04], [0.85, 0.16, 0.1]], [[0.5, 0.2, 0.03], [0.95, 0.52, 0.1]], [[0.28, 0.08, 0.3], [0.62, 0.26, 0.66]], [[0.5, 0.4, 0.08], [0.92, 0.82, 0.3]]] },
   tree: { grain: 6, bump: 0.4, sway: 0.09, thin: 0.45, colors: [[[0.75, 0.6, 0.62], [0.9, 0.16, 0.34]], [[0.7, 0.62, 0.7], [0.62, 0.2, 0.72]], [[0.78, 0.68, 0.55], [0.95, 0.4, 0.1]]] },
@@ -110,15 +111,22 @@ class Batch {
 /** 同じ種類でも、形の違う株をこの数だけ作る */
 const VARIETIES = 3;
 
-export interface CoralRange { near: number; far: number }
+/** 細かさごとの、1つの描画に並べる株の上限 */
+const ROOM = [200, 800, 1400] as const;
+
+export interface CoralRange {
+  /** 半径80cmの株を、いちばん細かい形で描く距離（m）。大きい株ほど遠くまで、小さい株ほど近くだけになる */
+  near: number;
+  /** 描く距離の上限（m） */
+  far: number;
+}
 
 export class Corals {
   readonly group = new THREE.Group();
   private batches = new Map<string, Batch>();
   private materials: THREE.ShaderMaterial[] = [];
-  private at = { x: Infinity, z: Infinity };
+  private at: Vec3 = { x: Infinity, y: 0, z: 0 };
 
-  /** nearまでは細かい形、farまでは粗い形で描く（m）。nearが0なら、すべて粗い形 */
   constructor(o: Optics, private colonies: readonly Colony[], private range: CoralRange, skins: { polyp: THREE.Texture; maze: THREE.Texture }) {
     for (const kind of KINDS) {
       const look = LOOKS[kind], mine = colonies.filter((c) => c.kind === kind);
@@ -128,34 +136,34 @@ export class Corals {
         uniforms: { uSkin: { value: kind === "brain" ? skins.maze : skins.polyp }, uGrain: { value: look.grain }, uBump: { value: look.bump }, uSway: { value: look.sway }, uThin: { value: look.thin } },
       });
       this.materials.push(material);
-      for (let v = 0; v < VARIETIES; v++) for (const fine of range.near > 0 ? [true, false] : [false]) {
-        const batch = new Batch(coralForm(kind, v, fine), material, Math.min(mine.length, fine ? 500 : 2500));
-        this.batches.set(`${kind}${v}${fine}`, batch);
+      for (let v = 0; v < VARIETIES; v++) for (const level of [0, 1, 2] as Level[]) {
+        const batch = new Batch(coralForm(kind, v, level), material, Math.min(mine.length, ROOM[level]));
+        this.batches.set(`${kind}${v}${level}`, batch);
         this.group.add(batch.mesh);
       }
     }
   }
 
   /** 泳ぐ人のまわりの株を選び直す */
-  follow(x: number, z: number) {
-    if (Math.hypot(x - this.at.x, z - this.at.z) < 1.5) return;
-    this.at = { x, z };
-    const { near, far } = this.range, matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), spin = new THREE.Quaternion(), up = new THREE.Vector3(), y = new THREE.Vector3(0, 1, 0), place = new THREE.Vector3(), scale = new THREE.Vector3();
+  follow({ x, y, z }: Vec3) {
+    if (Math.hypot(x - this.at.x, y - this.at.y, z - this.at.z) < 1) return;
+    this.at = { x, y, z };
+    const { near, far } = this.range, matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), spin = new THREE.Quaternion(), up = new THREE.Vector3(), top = new THREE.Vector3(0, 1, 0), place = new THREE.Vector3(), scale = new THREE.Vector3();
     for (const b of this.batches.values()) b.mesh.count = 0;
     for (const c of this.colonies) {
-      const d = Math.hypot(c.x - x, c.z - z);
+      const d = Math.hypot(c.x - x, c.y - y, c.z - z);
       // 小さい株ほど、近くでだけ描く
-      const reach = far * Math.min(1, 0.55 + c.size);
+      const reach = far * Math.min(1, 0.35 + 1.2 * c.size);
       if (d > reach) continue;
-      const fine = d < near * Math.min(1.3, 0.7 + c.size), { colors } = LOOKS[c.kind], k = c.pick * colors.length, color = colors[Math.floor(k)], tone = 0.8 + 0.4 * ((c.pick * 17.3) % 1);
+      const seen = d / (0.2 + c.size), level = seen < near ? 0 : seen < near * 2.4 + 6 ? 1 : 2, { colors } = LOOKS[c.kind], k = c.pick * colors.length, color = colors[Math.floor(k)], tone = 0.8 + 0.4 * ((c.pick * 17.3) % 1);
       // 見えなくなる距離の手前で縮めて、急に現れないようにする
       const s = c.size * smooth(reach, reach * 0.88, d);
       // テーブル・きのこ・海綿・うちわは、傾いた面でも上へ育つ。張り出しの下では、面に垂直に垂れる
-      const level = c.kind === "table" || c.kind === "leather" || c.kind === "sponge" || c.kind === "fan" ? 0.25 : 0.75;
-      up.set(c.up.x * level, c.up.y, c.up.z * level).normalize();
-      turn.setFromUnitVectors(y, up).multiply(spin.setFromAxisAngle(y, -c.yaw));
+      const rise = c.kind === "table" || c.kind === "leather" || c.kind === "sponge" || c.kind === "fan" ? 0.25 : 0.75;
+      up.set(c.up.x * rise, c.up.y, c.up.z * rise).normalize();
+      turn.setFromUnitVectors(top, up).multiply(spin.setFromAxisAngle(top, -c.yaw));
       matrix.compose(place.set(c.x, c.y, c.z), turn, scale.set(s, s * (0.85 + 0.3 * ((c.pick * 7.7) % 1)), s));
-      this.batches.get(`${c.kind}${Math.floor(c.pick * 97) % VARIETIES}${fine}`)!.put(matrix, color[0], color[1], tone, c.open, c.pick);
+      this.batches.get(`${c.kind}${Math.floor(c.pick * 97) % VARIETIES}${level}`)!.put(matrix, color[0], color[1], tone, c.open, c.pick);
     }
     for (const b of this.batches.values()) b.done();
   }

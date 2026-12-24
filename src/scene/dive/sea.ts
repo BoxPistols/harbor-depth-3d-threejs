@@ -15,7 +15,7 @@ export interface Sea {
   placeAt(p: Vec3): string;
   /** 目が慣れたときの、画面の明るさ */
   exposureAt(p: Vec3): number;
-  /** 強い光のにじみ（0〜1）。0なら、にじみなしで画面に直接描く */
+  /** 強い光のにじみ（0〜1） */
   readonly glow: number;
   /** 「流れに乗る」で進む、輪になった道（m）。無ければ出さない */
   readonly drift?: readonly Vec3[];

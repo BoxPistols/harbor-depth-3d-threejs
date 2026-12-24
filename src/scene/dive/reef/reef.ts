@@ -30,7 +30,7 @@ const SHADE_MOVE = 4;
 const DETAILS: Record<Tier, GrowAsk & { range: CoralRange; sun: number; taps: number; fish: number }> = {
   high: { step: 0.5, density: 1, range: { near: 11, far: 42 }, sun: 2048, taps: 8, fish: 1 },
   medium: { step: 0.5, density: 0.7, range: { near: 7, far: 32 }, sun: 1024, taps: 4, fish: 0.6 },
-  low: { step: 1, density: 0.35, range: { near: 0, far: 22 }, sun: 1024, taps: 1, fish: 0.3 },
+  low: { step: 1, density: 0.35, range: { near: 3, far: 22 }, sun: 1024, taps: 1, fish: 0.3 },
 };
 
 /** 開けた海の光に、サンゴや岩の陰を足す */
@@ -105,7 +105,7 @@ export async function openReef(tier: Tier, onProgress: (v: number) => void, sign
   const sun = new SunMap(detail.sun, SHADE_HALF, refractDown(SUN)), skins = { polyp: polypDetail(), maze: mazeDetail() }, rockMap = rockDetail();
   const optics: Optics = {
     tier, lighting: REEF_LIGHT, defines: { SUN_MAP: 1, SUN_TAPS: detail.taps, FLOOR_DEPTH: "7.0" },
-    uniforms: { ...makeDiveUniforms(SUN, WATER), ...sun.uniforms, uBounce: { value: new THREE.Color(0.5, 0.5, 0.42) }, uChop: { value: 0.8 } },
+    uniforms: { ...makeDiveUniforms(SUN, WATER), ...sun.uniforms, uBounce: { value: new THREE.Color(0.5, 0.5, 0.42) }, uChop: { value: 0.8 }, uCaustic: { value: tier === "low" ? 0.7 : 1 } },
   };
 
   const slow = [new Cruiser(optics, turtle(TURTLE_PATH), skins.polyp), new Cruiser(optics, manta(MANTA_PATH), skins.polyp)], geo = new THREE.BufferGeometry();
@@ -147,11 +147,12 @@ export async function openReef(tier: Tier, onProgress: (v: number) => void, sign
     confine: onGround(ground),
     floorBelow: ({ x, z }) => heightAt(canopy, x, z),
     placeAt: ({ x, z }) => `南国の海（架空の海）・${z < -30 ? "崖の縁" : heightAt(canopy, x, z, canopy.sand) > 0.5 ? "砂地" : "サンゴ礁"}`,
-    exposureAt: ({ y }) => 0.6 / (0.45 + 0.55 * Math.exp(0.045 * y)),
+    // lowは、仕上げのにじみが無い分だけ明るくする
+    exposureAt: ({ y }) => (tier === "low" ? 0.72 : 0.6) / (0.45 + 0.55 * Math.exp(0.045 * y)),
     reset(diver) { for (const s of slow) s.reset(); for (const f of fish) f.reset(diver); },
     update(dt, diver) { for (const s of slow) s.update(dt); for (const f of fish) f.update(dt, diver); },
-    prepare(gl, { x, z }) {
-      corals.follow(x, z);
+    prepare(gl, { x, y, z }) {
+      corals.follow({ x, y, z });
       if (Math.hypot(x - shade.x, z - shade.z) < SHADE_MOVE) return;
       sun.render(gl, solid, shade.set(x, -7, z));
     },

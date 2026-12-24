@@ -23,7 +23,7 @@ const SUN = new THREE.Vector3(-0.28, 0.72, 0.64).normalize();
 const DETAILS: Record<Tier, { mesh: number; light: number; rays: number; sun: number; steps: { surface: number; backdrop: number }; mirror: number; fish: number; growth: number; range: CoralRange }> = {
   high: { mesh: 0.4, light: 1.4, rays: 48, sun: 2048, steps: { surface: 12, backdrop: 22 }, mirror: 28, fish: 1, growth: 1, range: { near: 9, far: 34 } },
   medium: { mesh: 0.5, light: 1.8, rays: 36, sun: 1024, steps: { surface: 7, backdrop: 11 }, mirror: 16, fish: 0.6, growth: 0.6, range: { near: 5, far: 24 } },
-  low: { mesh: 0.65, light: 2.1, rays: 28, sun: 512, steps: { surface: 4, backdrop: 6 }, mirror: 8, fish: 0.25, growth: 0.25, range: { near: 0, far: 18 } },
+  low: { mesh: 0.65, light: 2.1, rays: 28, sun: 512, steps: { surface: 4, backdrop: 6 }, mirror: 8, fish: 0.25, growth: 0.25, range: { near: 3, far: 18 } },
 };
 
 /** 3次元の画像にする。どの端末でも補間できるよう、半精度の小数で持つ */
@@ -141,8 +141,8 @@ export async function openCave(tier: Tier, onProgress: (v: number) => void, sign
     exposureAt: (p) => 1 / (0.24 + 0.9 * Math.min(1, brightness(p)) ** 0.5),
     reset(diver) { for (const f of fish) f.reset(diver); },
     update(dt, diver) { for (const f of fish) f.update(dt, diver); },
-    prepare(gl, { x, z }) {
-      growth.follow(x, z);
+    prepare(gl, diver) {
+      growth.follow(diver);
       if (shaded) return;
       shaded = true;
       sun.render(gl, rock, middle);

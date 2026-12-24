@@ -100,7 +100,7 @@ void main() {
     }
     // 板ごとに、真ん中から放射状の筋が入り、境目は明るい
     vec2 r = q - middle;
-    float turn = atan(r.y, r.x) + middle.x * 31.0, ray = 0.6 * vnoise(vec2(turn * 9.0, length(r) * 9.0 + middle.y * 17.0)) + 0.4 * fbm2(q * 14.0);
+    float turn = atan(r.y, r.x) + middle.x * 31.0, ray = 0.3 * vnoise(vec2(turn * 14.0, length(r) * 11.0 + middle.y * 17.0)) + 0.7 * fbm2(q * 15.0 + middle * 40.0);
     float edge = smoothstep(0.0, 0.016, second - near), border = smoothstep(0.88, 0.95, length(q * vec2(2.0, 2.45)));
     col = mix(vec3(0.06, 0.042, 0.026), vec3(0.2, 0.135, 0.07), smoothstep(0.32, 0.68, ray)) * (0.8 + 0.4 * skin.y);
     col = mix(vec3(0.34, 0.26, 0.14), col, mix(edge, 1.0, border));

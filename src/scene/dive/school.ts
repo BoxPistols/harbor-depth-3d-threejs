@@ -89,7 +89,8 @@ export class Fish {
     const total = shoals.reduce((sum, s) => sum + s.n, 0);
     // 体の大きさは、群れごとに少し違い、1匹ずつでもばらつく
     this.sizes = Float32Array.from(shoals.flatMap((s, i) => Array.from({ length: s.n }, (_, k) => species.length * (0.86 + 0.16 * (i % 3)) * (0.86 + 0.28 * ((k * 0.618034) % 1)))));
-    const geo = fishGeometry(species, o.tier === "low");
+    // 小さい魚は、mediumでも粗い形で足りる
+    const geo = fishGeometry(species, o.tier === "low" || (o.tier === "medium" && species.length < 0.12));
     this.phase = new THREE.InstancedBufferAttribute(new Float32Array(total), 1);
     this.phase.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute("aPhase", this.phase);
