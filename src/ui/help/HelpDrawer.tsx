@@ -2,6 +2,7 @@
 import type { Page } from "../AppHeader";
 import { useEffect, useRef } from "react";
 import { Icon, type IconName } from "../Icon";
+import { useCompact } from "../useCompact";
 import { TERMS } from "./glossary";
 import type { RoleId } from "./Welcome";
 
@@ -24,9 +25,18 @@ const OPS: [string, string][] = [
   ["地図のボタン", "真上から見る"],
   ["⌘／Ctrl＋Enter", "記録を保存（Enterは日本語の変換の確定に使うため）"],
 ];
+/** 携帯の画面での操作 */
+const TOUCH_OPS: [string, string][] = [
+  ["1本指でなぞる", "回す（真上から見ているときは、動かす）"],
+  ["2本指", "拡大・縮小と、見る所の移動"],
+  ["区画を押す", "その区画を選ぶ（名札を押しても同じ）"],
+  ["海の上を押す", "時期のつまみの上に、その地点の水深と緯度・経度"],
+  ["板の上の端", "引くか押すと、一覧と詳細の高さが変わる"],
+  ...OPS.filter(([k]) => k.endsWith("のボタン")),
+];
 
 export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onTour?: (r: RoleId) => void; page: Page }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null), compact = useCompact();
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -59,11 +69,11 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
 
         <section>
           <h3>画面の見かた</h3>
-          <div className="h-map" aria-hidden="true">
-            <div className="h-top">画面の切り替え・立場・お知らせ・使い方</div>
-            <div>一覧<small>区画・漁船・記録</small></div><div>実際の港の3D<small>見え方・重ねる情報・時期</small></div><div>詳細と操作<small>数値・断面・次の操作</small></div>
+          <div className={`h-map${compact ? " is-stacked" : ""}`} aria-hidden="true">
+            <div className="h-top">{compact ? "お知らせ・メニュー（画面の切り替え・立場・使い方）" : "画面の切り替え・立場・お知らせ・使い方"}</div>
+            {compact ? <><div>実際の港の3D<small>見え方・重ねる情報・時期</small></div><div>一覧と詳細の板<small>選ぶ・数値を確かめる・次の操作</small></div></> : <><div>一覧<small>区画・漁船・記録</small></div><div>実際の港の3D<small>見え方・重ねる情報・時期</small></div><div>詳細と操作<small>数値・断面・次の操作</small></div></>}
           </div>
-          <p className="muted">まず左の一覧で区画を選ぶと、3Dがその区画に寄り、右に数値と「次にできること」が出ます。一覧は対応を急ぐ順です。</p>
+          <p className="muted">まず{compact ? "下の板の" : "左の"}一覧で区画を選ぶと、3Dがその区画に寄り、{compact ? "板が数値と「次にできること」に変わります" : "右に数値と「次にできること」が出ます"}。一覧は対応を急ぐ順です。</p>
         </section>
 
         <section>
@@ -76,7 +86,7 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
 
         <section>
           <h3>操作</h3>
-          <dl className="h-ops">{OPS.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          <dl className="h-ops">{(compact ? TOUCH_OPS : OPS).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
         </section>
 
         <section>
@@ -86,7 +96,7 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
 
         <section>
           <h3>この試作について</h3>
-          <p className="muted">地形・海底・建物・写真は、公開されている測量や地図のデータです（画面の右下の「出典」に一覧があります）。区画の分け方・必要水深・堆積の速さ・単価・漁船と航跡・記録は、この試作のために置いた仮の内容で、福田漁港の管理者や漁業者の業務・判断とは関係ありません。航海には使えません。記録はこのブラウザの中だけに保存されます。</p>
+          <p className="muted">地形・海底・建物・写真は、公開されている測量や地図のデータです（画面の{compact ? "下" : "右下"}の「出典」に一覧があります）。区画の分け方・必要水深・堆積の速さ・単価・漁船と航跡・記録は、この試作のために置いた仮の内容で、福田漁港の管理者や漁業者の業務・判断とは関係ありません。航海には使えません。記録はこのブラウザの中だけに保存されます。</p>
         </section>
       </div>
     </dialog>

@@ -6,6 +6,8 @@ import { uplift as UPLIFT_COLOR } from "../design/tokens";
 import { AppHeader } from "../ui/AppHeader";
 import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
+import { Board } from "../ui/board/Board";
+import type { BoardSize } from "../ui/board/heights";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import type { useTheme } from "../ui/useTheme";
 import { CAVEATS, FIT_RMS, NOTO_FAULTS, SOURCES, applySoundings, decodeTerrain, emergedArea, parseSoundingsCsv, upliftGrid, type Terrain, type TerrainJson } from "../domain/uplift/noto";
@@ -26,6 +28,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [loadError, setLoadError] = useState(false);
   const [failed, setFailed] = useState(false);
   const [help, setHelp] = useState(false);
+  const [board, setBoard] = useState<BoardSize>("half");
 
   const [t, setT] = useState(1);
   const [playing, setPlaying] = useState(false);
@@ -163,6 +166,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           <p className="glass exag">高さ{exag}倍・隆起はさらに{upExag}倍に強調（数値は実際の値）</p>
         </section>
 
+        <Board size={board} onSize={setBoard}>
         <aside className="panel">
           <section className="card">
             <h2><Icon name="clock" />地震前 → 地震後</h2>
@@ -263,6 +267,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             </ul>
           </section>
         </aside>
+        </Board>
       </main>
       <StatusBar
         items={[

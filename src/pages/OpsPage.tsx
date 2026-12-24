@@ -17,19 +17,22 @@ import type { Pt } from "../site/types";
 import { VIEWS, viewOfTrack, viewOfZone } from "../site/views";
 import { OVERDIG, byUrgency, zoneAt, zoneAxis, zoneStats, type Zone } from "../site/zones";
 import { AppHeader } from "../ui/AppHeader";
+import { Board } from "../ui/board/Board";
+import type { BoardSize } from "../ui/board/heights";
 import { Icon } from "../ui/Icon";
 import { RecordPanel } from "../ui/RecordEditor";
 import { ShowcaseUplift } from "../ui/ShowcaseUplift";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { Tour } from "../ui/help/Tour";
 import { Welcome } from "../ui/help/Welcome";
+import { useCompact } from "../ui/useCompact";
 import type { useTheme } from "../ui/useTheme";
 import { Browser } from "./ops/Browser";
 import { BoatDetail, Overview, SectionDetail, ZoneDetail } from "./ops/Detail";
 import { ShowcasePanel } from "./ops/ShowcasePanel";
 import { SourcesDialog } from "./ops/SourcesDialog";
 import { DEFAULT_LAYERS, LayersMenu, Legend, LookSwitch, TrackPlayer, ViewTools, YearSlider } from "./ops/Stage";
-import { StatusStrip } from "./ops/StatusStrip";
+import { Readout, ScaleBar, StatusStrip } from "./ops/StatusStrip";
 import { ROLES, makeDraft, type Role, type Selection, type Tab, type ZoneRow } from "./ops/model";
 import { SHOW_START, showScenes, shownAt, useShowcase } from "./ops/showcase";
 import { tourSteps } from "./ops/tours";
@@ -38,6 +41,9 @@ import { tourSteps } from "./ops/tours";
 const HOME = VIEWS[0];
 /** 展示会用の画面（#/showcase）で、操作が止まってから展示会モードに戻るまで（ミリ秒） */
 const KIOSK_IDLE_MS = 30_000;
+
+/** 携帯の画面で板をたたんだときに見せる高さ。名前と、いちばん大事な値までが入る */
+const PEEK = { list: 116, zone: 176, boat: 156, section: 104, record: 104, new: 104 } as const;
 
 /** 掘ったあとの断面。3D（seabed.ts）と同じ式で、縁から内側へ 1:2 の斜面を残して、必要水深＋余掘りまで下げる */
 const dredged = (points: ProfilePoint[], z: Zone): ProfilePoint[] => points.map((p) =>
@@ -84,6 +90,12 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     return zones.map((zone) => ({ zone, stats: zoneStats(site.field, zone), fresh: freshness(zone, surveyed) })).sort(byUrgency);
   }, [site, zones, today]);
   const urgent = rowsNow[0]?.zone ?? null;
+
+  // 携帯の画面では、一覧と詳細を1枚の板にまとめ、3Dを見ながら操作できる高さで止める
+  const compact = useCompact(), [board, setBoard] = useState<BoardSize>("half");
+  // 記録を書くときは、たたんだままにしない。断面を引く間は、海を広く見せる
+  useEffect(() => { if (sel?.type === "new" || sel?.type === "record" || sel?.type === "section") setBoard((b) => (b === "peek" ? "half" : b)); }, [sel]);
+  useEffect(() => { if (cutting) setBoard("peek"); }, [!!cutting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canvasRef = useRef<HTMLCanvasElement>(null), labelRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLElement>(null), stageRef = useRef<HTMLDivElement>(null);
@@ -165,14 +177,19 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     const tell = () => {
       const v = view.getBoundingClientRect(), s = stage.getBoundingClientRect();
       if (!v.width) return;
-      sceneRef.current?.setInsets(showcase ? { left: 0, right: 0, top: 0, bottom: 0 } : { left: s.left - v.left, right: v.right - s.right, top: s.top - v.top, bottom: v.bottom - s.bottom });
+      // 携帯の画面では、3Dの上の操作の列が占める割合も大きいので、その間を空いている所とみなす
+      const [above, below] = [".stage-top", ".dock"].map((q) => (compact ? stage.querySelector(q)?.getBoundingClientRect() : undefined));
+      const top = above?.height ? above.bottom : s.top, bottom = below?.height ? below.top : s.bottom;
+      sceneRef.current?.setInsets(showcase ? { left: 0, right: 0, top: 0, bottom: 0 } : { left: s.left - v.left, right: v.right - s.right, top: top - v.top, bottom: v.bottom - bottom });
     };
     tell();
     const watch = new ResizeObserver(tell);
     watch.observe(view);
     watch.observe(stage);
+    const above = stage.querySelector(".stage-top");
+    if (above) watch.observe(above);
     return () => watch.disconnect();
-  }, [ready, showcase, sceneRef]);
+  }, [ready, showcase, compact, sceneRef]);
 
   // 選んだ区画・漁船へ寄る。何も選んでいなければ動かさない（自分で動かした視点を戻さない）
   const flat = plan ? { tilt: 89.99 } : null;
@@ -243,6 +260,9 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const stalest = rowsNow.reduce<ZoneRow | null>((a, b) => (!a || b.fresh.days > a.fresh.days ? b : a), null);
   const zoneNameAt = useCallback((x: number, z: number) => zoneAt(x, z, zones)?.name ?? null, [zones]);
   const row = ownZoneId ? rowOf(ownZoneId) : undefined;
+  /** 板の中身の名前。保存して作成から編集に切り替わったときは、同じフォームとして扱い、見ている所を動かさない */
+  const boardView = !sel ? "list" : sel.type === "new" ? `form-${sel.zoneId}` : sel.type === "record" && sel.notice && record ? `form-${record.zoneId}` : JSON.stringify(sel);
+  const close = () => { if (sel?.type === "zone" || sel?.type === "boat") goHome(); else setSel(null); };
 
   return (
     <div className={`app ops${showcase ? " is-showcase" : ""}`}>
@@ -255,19 +275,59 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       </AppHeader>
 
       <main className="ops-layout">
-        <Browser
-          role={role} tab={tab} setTab={setTab} sel={sel} setSel={setSel} rows={rows} records={records} zoneName={zoneName} onFlow={onFlow}
-          loading={state.status === "loading"} place={site?.data.meta ?? null}
-        />
+        <Board size={board} onSize={setBoard} view={boardView} peek={PEEK[sel?.type ?? "list"]} onBack={sel ? close : undefined}>
+          <Browser
+            role={role} tab={tab} setTab={setTab} sel={sel} setSel={setSel} rows={rows} records={records} zoneName={zoneName} onFlow={onFlow}
+            loading={state.status === "loading"} place={site?.data.meta ?? null}
+          />
+          <aside className="detail float" aria-label="詳細" data-tour="detail">
+            {state.status === "error" ? (
+              <div className="dcard" role="alert">
+                <h2>港のデータを読めませんでした</h2>
+                <p>{state.message}</p>
+                <div className="actions"><button type="button" className="btn primary" onClick={retry}><Icon name="refresh" />もう一度読み込む</button></div>
+              </div>
+            ) : sel === null || (sel.type !== "section" && !rows.length) ? (
+              <Overview rows={rows} records={records} role={role} years={year} geo={site?.data.meta.geo ?? null} onZone={pickZone} onTour={() => setWelcome(true)} />
+            ) : null}
+            {sel?.type === "zone" && row && (
+              <ZoneDetail
+                row={row} role={role} years={years} profile={profile} compare={compare} dug={dug} onDig={setDug} unitPrice={unitPrice} setUnitPrice={setUnitPrice}
+                onNeed={(need) => setNeed(sel.id, need)}
+                records={records.filter((r) => r.zoneId === sel.id)}
+                onRecord={(id) => setSel({ type: "record", id })} onBoat={(id) => { setTab("boats"); setSel({ type: "boat", id }); }}
+                onCreate={(kind) => setSel({ type: "new", kind, zoneId: sel.id })} onProbe={probe} onClose={goHome} diveHref={diveHrefOfZone(sel.id)}
+              />
+            )}
+            {sel?.type === "section" && site && (
+              <SectionDetail a={sel.a} b={sel.b} years={years} profile={profile} compare={compare} geo={site.data.meta.geo} onProbe={probe} onAgain={() => { setSel(null); setCutting({ a: null }); }} onClose={() => setSel(null)} />
+            )}
+            {boat && rows.length > 0 && (
+              <BoatDetail boat={boat} rows={rows} onZone={pickZone} track={track} onPlay={(p) => sceneRef.current?.playTracks(p)} onClose={goHome} />
+            )}
+            {(sel?.type === "record" || (sel?.type === "new" && row)) && (
+              <RecordPanel
+                key={sel.type === "record" ? sel.id : `new-${sel.kind}-${sel.zoneId}`}
+                target={sel.type === "record" ? sel : { type: "new", draft: makeDraft(sel.kind, row!, unitPrice, years) }}
+                store={store}
+                onSaved={(r) => {
+                  // 作成のあとは編集のフォームに切り替わるので、知らせを引き継ぐ
+                  if (sel.type === "new") { setTab("records"); setSel({ type: "record", id: r.id, notice: "保存しました" }); }
+                }}
+                onDeleted={() => setSel(null)} onZone={pickZone} onClose={() => setSel(null)}
+              />
+            )}
+          </aside>
+        </Board>
 
         <section className={`view${cutting ? " is-cutting" : ""}`} aria-label="3D表示" ref={viewRef}>
           {failed ? (
             <div className="fallback">
-              <p><Icon name="alert" size={20} />{failed === "webgl" ? "この環境ではWebGLが使えないため、3Dを表示できません。" : "3Dのデータを読み込めませんでした。通信の状態を確かめてください。"}左右の一覧と詳細はそのまま使えます。</p>
+              <p><Icon name="alert" size={20} />{failed === "webgl" ? "この環境ではWebGLが使えないため、3Dを表示できません。" : "3Dのデータを読み込めませんでした。通信の状態を確かめてください。"}一覧と詳細はそのまま使えます。</p>
               {failed === "data" && <button type="button" className="btn" onClick={() => { track.set({ t: 1, playing: false }); setFailed(""); }}><Icon name="refresh" />もう一度読み込む</button>}
             </div>
           ) : (
-            <canvas ref={canvasRef} tabIndex={0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールで拡大、区画をクリックで選択、矢印キーで移動" />
+            <canvas ref={canvasRef} tabIndex={0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールか2本指で拡大、区画を押して選択、矢印キーで移動" />
           )}
           <div ref={labelRef} className="label-host" />
           {on?.uplift && !failed && <ShowcaseUplift dark={theme.dark} />}
@@ -281,7 +341,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
                 <LayersMenu layers={layers} setLayers={setLayers} />
                 <button type="button" className="float ctl" onClick={() => setShowcase(true)} aria-label="展示会モード" title={`展示会モード（${scenes.length}つの場面を自動で案内。画面に触れると止まる）`}><Icon name="presentation" /></button>
               </div>
-              <Legend look={look} zones={layers.zones} tracks={layers.tracks} />
+              <Legend look={look} zones={layers.zones} tracks={layers.tracks} short={compact} />
               {cutting && <p className="float hint" role="status">{cutting.a ? "断面の終わりの点を押してください" : "断面の初めの点を、海の上で押してください"}<button type="button" onClick={() => setCutting(null)}>やめる</button></p>}
               {notice && <p className="float hint" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="知らせを閉じる"><Icon name="x" size={14} /></button></p>}
             </div>
@@ -290,6 +350,12 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
                 heading={heading} plan={plan} onPlan={setPlan} onNorth={() => sceneRef.current?.faceNorth()} onZoom={(k) => sceneRef.current?.zoomBy(k)} onHome={goHome}
                 cutting={!!cutting} onCut={() => { setSel(null); setCutting(cutting ? null : { a: null }); }}
               />
+            )}
+            {compact && (
+              <div className="stage-read">
+                <Readout hover={hover} geo={site?.data.meta.geo ?? null} zoneNameAt={zoneNameAt} quiet />
+                {!failed && <ScaleBar scale={scale} />}
+              </div>
             )}
             <div className="float dock" data-tour="when">
               <YearSlider years={years} setYears={setYears} />
@@ -303,45 +369,6 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
             />
           )}
         </section>
-
-        <aside className="detail float" aria-label="詳細" data-tour="detail">
-          {state.status === "error" ? (
-            <div className="dcard" role="alert">
-              <h2>港のデータを読めませんでした</h2>
-              <p>{state.message}</p>
-              <div className="actions"><button type="button" className="btn primary" onClick={retry}><Icon name="refresh" />もう一度読み込む</button></div>
-            </div>
-          ) : sel === null || (sel.type !== "section" && !rows.length) ? (
-            <Overview rows={rows} records={records} role={role} years={year} geo={site?.data.meta.geo ?? null} onZone={pickZone} onTour={() => setWelcome(true)} />
-          ) : null}
-          {sel?.type === "zone" && row && (
-            <ZoneDetail
-              row={row} role={role} years={years} profile={profile} compare={compare} dug={dug} onDig={setDug} unitPrice={unitPrice} setUnitPrice={setUnitPrice}
-              onNeed={(need) => setNeed(sel.id, need)}
-              records={records.filter((r) => r.zoneId === sel.id)}
-              onRecord={(id) => setSel({ type: "record", id })} onBoat={(id) => { setTab("boats"); setSel({ type: "boat", id }); }}
-              onCreate={(kind) => setSel({ type: "new", kind, zoneId: sel.id })} onProbe={probe} onClose={goHome} diveHref={diveHrefOfZone(sel.id)}
-            />
-          )}
-          {sel?.type === "section" && site && (
-            <SectionDetail a={sel.a} b={sel.b} years={years} profile={profile} compare={compare} geo={site.data.meta.geo} onProbe={probe} onAgain={() => { setSel(null); setCutting({ a: null }); }} onClose={() => setSel(null)} />
-          )}
-          {boat && rows.length > 0 && (
-            <BoatDetail boat={boat} rows={rows} onZone={pickZone} track={track} onPlay={(p) => sceneRef.current?.playTracks(p)} onClose={goHome} />
-          )}
-          {(sel?.type === "record" || (sel?.type === "new" && row)) && (
-            <RecordPanel
-              key={sel.type === "record" ? sel.id : `new-${sel.kind}-${sel.zoneId}`}
-              target={sel.type === "record" ? sel : { type: "new", draft: makeDraft(sel.kind, row!, unitPrice, years) }}
-              store={store}
-              onSaved={(r) => {
-                // 作成のあとは編集のフォームに切り替わるので、知らせを引き継ぐ
-                if (sel.type === "new") { setTab("records"); setSel({ type: "record", id: r.id, notice: "保存しました" }); }
-              }}
-              onDeleted={() => setSel(null)} onZone={pickZone} onClose={() => setSel(null)}
-            />
-          )}
-        </aside>
       </main>
 
       <StatusStrip meta={site?.data.meta ?? null} hover={hover} scale={scale} zoneNameAt={zoneNameAt} years={year} exag={layers.exag} onSources={() => setSources(true)} />
@@ -352,7 +379,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       {tourRole && urgent && stalest && (
         <Tour
           key={tourRole} onClose={() => setTourRole(null)}
-          steps={tourSteps(tourRole, { setTab, setSel, home: goHome, look: setLook, urgent, stalest: { ...stalest.zone, days: stalest.fresh.days } })}
+          steps={tourSteps(tourRole, { setTab, setSel, home: goHome, look: setLook, compact, board: setBoard, urgent, stalest: { ...stalest.zone, days: stalest.fresh.days } })}
         />
       )}
     </div>

@@ -13,7 +13,7 @@
   --start: oklch(0.58 0.15 60);
   --chart: oklch(0.47 0.108 234);
   --chart-area: oklch(0.47 0.108 234 / 0.12);
-  --glass: oklch(0.995 0.002 225 / 0.9);
+  --glass: oklch(0.995 0.002 225 / 0.8);
   --glass-line: oklch(0.3 0.03 238 / 0.13);
   --veil: oklch(0.3 0.03 238 / 0.06);
   --veil-strong: oklch(0.3 0.03 238 / 0.12);
@@ -21,10 +21,11 @@
   --view-shade: oklch(0.24 0.035 235 / 0.8);
   --on-map: oklch(0.27 0.03 240);
   --map-halo: oklch(0.99 0.005 90 / 0.92);
-  --scrim: oklch(0.2 0.02 238 / 0.42);
+  --scrim: oklch(0.2 0.02 238 / 0.2);
   --focus: oklch(0.5 0.15 240);
-  --dive-entry: oklch(0.5 0.11 175);
+  --dive-entry: oklch(0.47 0.105 175);
   --dive-entry-soft: oklch(0.94 0.04 175);
+  --glass-filter: blur(18px) saturate(2.2) contrast(0.5) brightness(1.5);
   --sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
   --mono: "JetBrains Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --r-panel: 14px;
@@ -68,7 +69,7 @@
     --start: oklch(0.85 0.15 85);
     --chart: oklch(0.82 0.095 222);
     --chart-area: oklch(0.82 0.095 222 / 0.15);
-    --glass: oklch(0.2 0.016 240 / 0.86);
+    --glass: oklch(0.2 0.016 240 / 0.74);
     --glass-line: oklch(0.95 0.02 225 / 0.15);
     --veil: oklch(0.95 0.02 225 / 0.08);
     --veil-strong: oklch(0.95 0.02 225 / 0.15);
@@ -76,10 +77,11 @@
     --view-shade: oklch(0.14 0.02 240 / 0.85);
     --on-map: oklch(0.97 0.012 90);
     --map-halo: oklch(0.14 0.02 240 / 0.85);
-    --scrim: oklch(0.1 0.012 240 / 0.6);
+    --scrim: oklch(0.1 0.012 240 / 0.4);
     --focus: oklch(0.86 0.1 215);
     --dive-entry: oklch(0.84 0.13 170);
     --dive-entry-soft: oklch(0.3 0.06 175);
+    --glass-filter: blur(18px) saturate(1.8) contrast(0.6) brightness(0.7);
     --sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
     --mono: "JetBrains Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
     --r-panel: 14px;
@@ -123,7 +125,7 @@
   --start: oklch(0.85 0.15 85);
   --chart: oklch(0.82 0.095 222);
   --chart-area: oklch(0.82 0.095 222 / 0.15);
-  --glass: oklch(0.2 0.016 240 / 0.86);
+  --glass: oklch(0.2 0.016 240 / 0.74);
   --glass-line: oklch(0.95 0.02 225 / 0.15);
   --veil: oklch(0.95 0.02 225 / 0.08);
   --veil-strong: oklch(0.95 0.02 225 / 0.15);
@@ -131,10 +133,11 @@
   --view-shade: oklch(0.14 0.02 240 / 0.85);
   --on-map: oklch(0.97 0.012 90);
   --map-halo: oklch(0.14 0.02 240 / 0.85);
-  --scrim: oklch(0.1 0.012 240 / 0.6);
+  --scrim: oklch(0.1 0.012 240 / 0.4);
   --focus: oklch(0.86 0.1 215);
   --dive-entry: oklch(0.84 0.13 170);
   --dive-entry-soft: oklch(0.3 0.06 175);
+  --glass-filter: blur(18px) saturate(1.8) contrast(0.6) brightness(0.7);
   --sans: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
   --mono: "JetBrains Mono", "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
   --r-panel: 14px;

@@ -5,6 +5,7 @@
 @media (max-width: 1120px) { .ops { --gap: 8px; --left: 248px; --right: 312px; } }
 .ops-layout { position: absolute; inset: 0; }
 .ops .view { position: absolute; inset: 0; }
+.board, .board-in { display: contents; }
 .browser, .detail { position: absolute; z-index: 3; top: calc(var(--gap) * 2 + var(--head)); max-height: calc(100% - var(--gap) * 3 - var(--head) - var(--foot)); overflow: hidden; }
 .browser { left: var(--gap); width: var(--left); display: flex; flex-direction: column; }
 .detail { right: var(--gap); width: var(--right); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--veil-strong) transparent; }
@@ -76,7 +77,7 @@
 .ctl { display: inline-flex; align-items: center; gap: 6px; height: 40px; min-width: 40px; justify-content: center; padding: 0 11px; font-size: 13px; cursor: pointer; }
 .ctl:hover, .ctl[aria-expanded="true"] { color: var(--accent); }
 .popover { position: relative; }
-.sheet { position: absolute; top: calc(100% + 8px); right: 0; width: 248px; padding: 12px 16px 16px; background: var(--surface); box-shadow: var(--shadow-pop); }
+.sheet { position: absolute; top: calc(100% + 8px); right: 0; width: 248px; padding: 12px 16px 16px; box-shadow: var(--shadow-pop); }
 .sheet-h { margin: 10px 0 6px; font-size: 12px; color: var(--muted); }
 .sheet-h:first-child { margin-top: 0; }
 
@@ -162,7 +163,7 @@
 .veil { grid-template-columns: 200px; }
 
 /* ---- 下の帯：指した地点・縮尺・データの日付・出典 ---- */
-.ops > .statusbar { position: absolute; z-index: 4; inset: auto 0 0; height: var(--foot); border-color: var(--glass-line); background: var(--glass); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); }
+.ops > .statusbar { position: absolute; z-index: 4; inset: auto 0 0; height: var(--foot); border-color: var(--glass-line); background: var(--glass); -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
 .statusbar .readout { display: flex; align-items: center; gap: 10px; min-width: 330px; font-variant-numeric: tabular-nums; }
 .statusbar .readout svg { color: var(--accent); }
 .statusbar .readout .muted { font-size: 12px; }
@@ -175,18 +176,3 @@ button.statusnote b { font-weight: 600; color: var(--accent); }
 button.statusnote:hover b { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 1500px) { .statusbar .wide { display: none; } }
 @media (max-width: 1180px) { .ops > .statusbar dl { display: none; } button.statusnote { margin-left: auto; } }
-
-/* ---- 狭い画面：3Dの下に、一覧と詳細を続ける ---- */
-@media (max-width: 900px) {
-  .ops.app { height: auto; min-height: 100dvh; overflow: visible; }
-  .ops-layout { position: static; display: flex; flex-direction: column; }
-  .ops .view { order: -1; position: relative; inset: auto; height: 66dvh; }
-  .stage { inset: 10px 10px 12px; }
-  .browser, .detail { position: static; width: auto; max-height: none; border-radius: 0; border-width: 1px 0 0; box-shadow: none; background: var(--surface); }
-  .olist { max-height: 46dvh; }
-  .actions.stick { position: static; }
-  .ops > .statusbar { position: static; height: auto; min-height: 32px; flex-wrap: wrap; gap: 2px 14px; padding: 6px 12px; white-space: normal; }
-  .statusbar .readout { min-width: 0; }
-  .tools { bottom: 58px; }
-  .sheet { right: -44px; }
-}

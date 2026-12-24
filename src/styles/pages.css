@@ -81,12 +81,3 @@
 .sources a { color: var(--accent); }
 
 @media (max-width: 1180px) { .layout { grid-template-columns: minmax(0, 1fr) 340px; } }
-@media (max-width: 900px) {
-  .app { height: auto; min-height: 100dvh; }
-  .layout { grid-template-columns: 1fr; }
-  .layout .view { height: 62vh; }
-  .panel { border-left: 0; border-top: 1px solid var(--line); }
-  .stepper .lbl, .glass.hint { display: none; }
-  .compass { transform: scale(0.85); transform-origin: bottom right; }
-}
-@media (max-width: 720px) { .glass.exag { left: 12px; right: auto; top: 52px; max-width: calc(100% - 24px); } }

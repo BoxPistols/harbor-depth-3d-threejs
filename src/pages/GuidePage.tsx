@@ -8,6 +8,8 @@ import { LEGEND } from "../scene/terrain";
 import { describeEnv, rowsToMarkdown, toRow, type MeasureRow } from "../lib/measure";
 import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
+import { Board } from "../ui/board/Board";
+import type { BoardSize } from "../ui/board/heights";
 import { ProfileChart } from "../ui/ProfileChart";
 import type { useTheme } from "../ui/useTheme";
 import { AppHeader } from "../ui/AppHeader";
@@ -49,6 +51,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
   const [needColors, setNeedColors] = useState(false);
   const [help, setHelp] = useState(false);
+  const [board, setBoard] = useState<BoardSize>("half");
   const options: SeabedOptions = { resolution, exag, shadows, wireframe, water, caustics, dim, dark, colored, colorMode: needColors ? "need" : "depth", years: 0, snow, rays };
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
@@ -146,6 +149,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           <p className="glass exag">高さは{exag}倍に強調して表示</p>
         </section>
 
+        <Board size={board} onSize={setBoard}>
         <aside className="panel">
           {mode === "guide" && (
             <section className="card guide" aria-live="polite">
@@ -248,6 +252,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           </section>
           )}
         </aside>
+        </Board>
       </main>
       <StatusBar
         items={[

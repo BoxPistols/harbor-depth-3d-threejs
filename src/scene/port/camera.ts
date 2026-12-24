@@ -67,7 +67,7 @@ export class CameraRig {
     c.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
     c.mouseButtons.RIGHT = on ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
     c.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
-    c.touches.TWO = on ? THREE.TOUCH.DOLLY_PAN : THREE.TOUCH.DOLLY_ROTATE;
+    c.touches.TWO = THREE.TOUCH.DOLLY_PAN; // 2本指は、どちらの見かたでも、寄せる・引く・ずらす
   }
 
   setSize(w: number, h: number) { this.w = w; this.h = h; this.project(); this.refit(); }
@@ -85,10 +85,10 @@ export class CameraRig {
     c.updateProjectionMatrix();
   }
 
-  /** 空いている所が縦長のときは離れて、横の広がりが入るようにする */
+  /** 空いている所が縦長か低いときは離れて、港の広がりが入るようにする（携帯の画面では、板の上の低い帯が空いている所になる） */
   private fit(distance: number) {
     const { left, right, top, bottom } = this.insets, free = Math.max(120, this.w - left - right) / Math.max(120, this.h - top - bottom);
-    return distance * Math.min(2.6, Math.max(1, 1.35 / free)) * Math.min(1.35, Math.max(1, this.h / Math.max(200, this.h - top - bottom)));
+    return distance * Math.min(2.6, Math.max(1, 1.35 / free)) * Math.min(2, Math.max(1, this.h / Math.max(200, this.h - top - bottom)));
   }
 
   private now(): Shot {

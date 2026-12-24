@@ -2,13 +2,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 import type { ThemeChoice } from "./useTheme";
+import { useCompact } from "./useCompact";
 import { DivePreview } from "./DivePreview";
+import { Popover } from "./Popover";
 import { NewsDrawer } from "./news/NewsDrawer";
 import { UpdateNotice } from "./news/UpdateNotice";
 import { useNewVersion } from "./news/newVersion";
 import { useNews } from "./news/useNews";
 
 export type Page = "ops" | "guide" | "noto";
+const PAGE_NAME: Record<Page, string> = { ops: "業務の画面", guide: "技術ガイド", noto: "地震の隆起" };
 
 export function AppHeader({ page, choice, setChoice, onHelp, children }: {
   page: Page;
@@ -22,32 +25,55 @@ export function AppHeader({ page, choice, setChoice, onHelp, children }: {
   const [newsOpenUnread, setNewsOpenUnread] = useState<number | null>(null);
   const openNews = () => { setNewsOpenUnread(news.unread); news.markRead(); };
   const newer = useNewVersion(), [later, setLater] = useState(false);
+  const compact = useCompact();
+  const nav = (
+    <nav className="tabs" aria-label="画面">
+      <a href="#/" aria-current={page === "ops" ? "page" : undefined}><Icon name="zone" />{PAGE_NAME.ops}</a>
+      <a href="#/guide" aria-current={page === "guide" ? "page" : undefined}><Icon name="book" />{PAGE_NAME.guide}</a>
+      <a href="#/noto" aria-current={page === "noto" ? "page" : undefined}><Icon name="quake" />{PAGE_NAME.noto}</a>
+      {/* 潜る画面はこの見出しを出さず、3Dを全面に出す。戻るときは、画面の左上の「戻る」を使う */}
+      {compact ? <a href="#/dive" className="dive-tab"><Icon name="dive" />潜る</a> : <DiveTab />}
+    </nav>
+  );
+  const themes = (
+    <div className="seg themes" role="group" aria-label="表示テーマ">
+      {([["auto", "monitor", "自動"], ["light", "sun", "ライト"], ["dark", "moon", "ダーク"]] as [ThemeChoice, IconName, string][]).map(([v, icon, label]) => (
+        <button key={v} type="button" aria-pressed={choice === v} onClick={() => setChoice(v)} title={label}>
+          <Icon name={icon} /><span>{label}</span>
+        </button>
+      ))}
+    </div>
+  );
+  const bell = (
+    <button type="button" className="btn news-btn" onClick={openNews} aria-label={news.unread ? `お知らせ（新しい更新${news.unread}件）` : "お知らせ"} title="お知らせ">
+      <Icon name="bell" /><span className="lbl">お知らせ</span>
+      {news.unread > 0 && <span className="news-count" aria-hidden="true">{news.unread}</span>}
+    </button>
+  );
   return (
     <header className="bar">
       <div className="bar-group">
-        <h1><Icon name="anchor" size={18} />港の水深管理</h1>
-        <nav className="tabs" aria-label="画面">
-          <a href="#/" aria-current={page === "ops" ? "page" : undefined}><Icon name="zone" />業務の画面</a>
-          <a href="#/guide" aria-current={page === "guide" ? "page" : undefined}><Icon name="book" />技術ガイド</a>
-          <a href="#/noto" aria-current={page === "noto" ? "page" : undefined}><Icon name="quake" />地震の隆起</a>
-          {/* 潜る画面はこの見出しを出さず、3Dを全面に出す。戻るときは、画面の左上の「戻る」を使う */}
-          <DiveTab />
-        </nav>
+        <h1><Icon name="anchor" size={18} />港の水深管理{compact && <small>{PAGE_NAME[page]}</small>}</h1>
+        {!compact && nav}
       </div>
       <div className="bar-group">
-        {children}
-        <button type="button" className="btn news-btn" onClick={openNews} aria-label={news.unread ? `お知らせ（新しい更新${news.unread}件）` : "お知らせ"} title="お知らせ">
-          <Icon name="bell" /><span className="lbl">お知らせ</span>
-          {news.unread > 0 && <span className="news-count" aria-hidden="true">{news.unread}</span>}
-        </button>
-        <button type="button" className="btn help-btn" onClick={onHelp} data-tour="help" aria-label="使い方" title="使い方"><Icon name="info" /><span className="lbl">使い方</span></button>
-        <div className="seg themes" role="group" aria-label="表示テーマ">
-          {([["auto", "monitor", "自動"], ["light", "sun", "ライト"], ["dark", "moon", "ダーク"]] as [ThemeChoice, IconName, string][]).map(([v, icon, label]) => (
-            <button key={v} type="button" aria-pressed={choice === v} onClick={() => setChoice(v)} title={label}>
-              <Icon name={icon} /><span>{label}</span>
-            </button>
-          ))}
-        </div>
+        {compact ? <>
+          {bell}
+          {/* 携帯の画面では、3Dを広く見せるため、画面の切り替え・立場・使い方・テーマを1つにまとめる */}
+          <Popover icon="menu" label="メニュー" button="btn menu-btn" panel="bar-menu" tour="menu">
+            {(close) => <>
+              {nav}
+              {children}
+              <button type="button" className="btn help-btn" onClick={() => { close(); onHelp(); }}><Icon name="info" />使い方</button>
+              {themes}
+            </>}
+          </Popover>
+        </> : <>
+          {children}
+          {bell}
+          <button type="button" className="btn help-btn" onClick={onHelp} data-tour="help" aria-label="使い方" title="使い方"><Icon name="info" /><span className="lbl">使い方</span></button>
+          {themes}
+        </>}
       </div>
       <UpdateNotice
         update={news.unread ? news.updates[0] : null} newer={newer && !later}

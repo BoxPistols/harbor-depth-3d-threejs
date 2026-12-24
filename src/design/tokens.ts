@@ -31,8 +31,8 @@ export const base = {
   start: { light: "oklch(0.58 0.15 60)", dark: "oklch(0.85 0.15 85)" },
   chart: { light: "oklch(0.47 0.108 234)", dark: "oklch(0.82 0.095 222)" },
   "chart-area": { light: "oklch(0.47 0.108 234 / 0.12)", dark: "oklch(0.82 0.095 222 / 0.15)" },
-  /** 3D の上に重ねる半透明の板。下の眺めの明暗によらず文字が読める濃さにする（contrast.test.ts） */
-  glass: { light: "oklch(0.995 0.002 225 / 0.9)", dark: "oklch(0.2 0.016 240 / 0.86)" },
+  /** 3D の上に重ねる半透明の板。後ろの眺めの明暗を GLASS_TONE でならしてから重ね、文字が読める濃さにする（contrast.test.ts） */
+  glass: { light: "oklch(0.995 0.002 225 / 0.8)", dark: "oklch(0.2 0.016 240 / 0.74)" },
   "glass-line": { light: "oklch(0.3 0.03 238 / 0.13)", dark: "oklch(0.95 0.02 225 / 0.15)" },
   /** 板の中の、押せる所や溝の淡い地。板の上に重ねて使う */
   veil: { light: "oklch(0.3 0.03 238 / 0.06)", dark: "oklch(0.95 0.02 225 / 0.08)" },
@@ -43,11 +43,11 @@ export const base = {
   /** 明るい地図の上に置く地名と、その縁 */
   "on-map": { light: "oklch(0.27 0.03 240)", dark: "oklch(0.97 0.012 90)" },
   "map-halo": { light: "oklch(0.99 0.005 90 / 0.92)", dark: "oklch(0.14 0.02 240 / 0.85)" },
-  /** ダイアログや案内の後ろを暗くする幕 */
-  scrim: { light: "oklch(0.2 0.02 238 / 0.42)", dark: "oklch(0.1 0.012 240 / 0.6)" },
+  /** ダイアログや案内の後ろの幕。前の板へ目を向けさせるだけにとどめ、3D は見えるままにする */
+  scrim: { light: "oklch(0.2 0.02 238 / 0.2)", dark: "oklch(0.1 0.012 240 / 0.4)" },
   focus: { light: "oklch(0.5 0.15 240)", dark: "oklch(0.86 0.1 215)" },
   /** 潜る画面への入口。業務の操作の青と分けて、水の中の青緑にする */
-  "dive-entry": { light: "oklch(0.5 0.11 175)", dark: "oklch(0.84 0.13 170)" },
+  "dive-entry": { light: "oklch(0.47 0.105 175)", dark: "oklch(0.84 0.13 170)" },
   "dive-entry-soft": { light: "oklch(0.94 0.04 175)", dark: "oklch(0.3 0.06 175)" },
 } satisfies Record<string, ThemePair>;
 
@@ -294,10 +294,24 @@ export const elevation = {
   },
 } satisfies Record<string, ThemePair>;
 
+/**
+ * 半透明の板の後ろを、ぼかしたうえで明暗の幅を縮める強さ。白波のような真っ白な所や夜の海のような真っ黒な所が
+ * 板の下に来ても文字が読めるので、板そのものは薄くでき、後ろの眺めの色が透ける（contrast.test.ts で同じ計算をする）
+ */
+export const GLASS_TONE: Record<Theme, { blur: number; saturate: number; contrast: number; brightness: number }> = {
+  light: { blur: 18, saturate: 2.2, contrast: 0.5, brightness: 1.5 },
+  dark: { blur: 18, saturate: 1.8, contrast: 0.6, brightness: 0.7 },
+};
+const glassFilter = (theme: Theme) => {
+  const { blur, saturate, contrast, brightness } = GLASS_TONE[theme];
+  return `blur(${blur}px) saturate(${saturate}) contrast(${contrast}) brightness(${brightness})`;
+};
+
 /** CSS 変数の名前と値の一覧（テーマごと） */
 export function cssVariables(theme: Theme): [string, string][] {
   return [
     ...Object.entries(base).map(([k, v]): [string, string] => [`--${k}`, v[theme]]),
+    ["--glass-filter", glassFilter(theme)],
     ...Object.entries(fonts).map(([k, v]): [string, string] => [`--${k}`, v]),
     ...Object.entries(shape).map(([k, v]): [string, string] => [`--${k}`, v]),
     ...Object.entries(elevation).map(([k, v]): [string, string] => [`--${k}`, v[theme]]),

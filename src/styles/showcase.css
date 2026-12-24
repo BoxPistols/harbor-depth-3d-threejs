@@ -1,5 +1,5 @@
 /* 展示会モード：一覧・詳細・操作を隠して、3Dだけを見せる。状態の帯はデータの断りを持つので残す */
-.is-showcase :is(.bar, .browser, .detail, .stage, .veil) { display: none; }
+.is-showcase :is(.bar, .board, .browser, .detail, .stage, .veil) { display: none; }
 .is-showcase .statusbar .readout, .is-showcase .statusbar dl { display: none; }
 .showcase { position: absolute; z-index: 3; left: 24px; bottom: 56px; width: min(520px, calc(100% - 48px)); padding: 18px 22px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
 .showcase .cap { font-size: 24px; font-weight: 700; line-height: 1.35; }
@@ -32,11 +32,3 @@
 /* 能登の隆起の場面：港の3Dの上に、隆起の3Dを重ねる */
 .showcase-uplift { position: absolute; inset: 0; z-index: 1; background: var(--sunken); }
 .showcase-uplift canvas { display: block; width: 100%; height: 100%; }
-@media (max-width: 900px) {
-  .ops.is-showcase { height: 100dvh; overflow: hidden; }
-  .is-showcase .ops-layout { position: absolute; inset: 0; }
-  .is-showcase .view { position: absolute; inset: 0; height: auto; }
-  .ops.is-showcase > .statusbar { position: absolute; }
-  .showcase { left: 12px; bottom: 48px; width: calc(100% - 24px); padding: 14px 16px; }
-  .showcase .cap { font-size: 19px; }
-}

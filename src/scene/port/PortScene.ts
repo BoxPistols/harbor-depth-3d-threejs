@@ -536,11 +536,20 @@ export class PortScene {
   zoneAt(x: number, z: number) { return this.zoneViews.find((v) => inside(v.polygon, x, z)) ?? null; }
 
   private touchInput() { this.lastInput = performance.now(); this.dirty = true; }
-  private handleDown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; this.rig.cancel(); this.touchInput(); };
+  // 2本目の指が触れたら、寄せる・引くの操作なので、離しても地点の指定にしない
+  private handleDown = (e: PointerEvent) => { this.down = e.isPrimary ? { x: e.clientX, y: e.clientY } : { x: NaN, y: NaN }; this.rig.cancel(); this.touchInput(); };
   // ドラッグ（視点の操作）とクリックを分ける。動きが小さいときだけ地点の指定にする
-  private handleUp = (e: PointerEvent) => { if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) <= 4 && e.button === 0) this.onPick(this.pick(e)); };
+  private handleUp = (e: PointerEvent) => {
+    const touch = e.pointerType === "touch";
+    if (!(Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) <= (touch ? 10 : 4)) || e.button !== 0) return;
+    if (touch) this.hover = e; // 指では重ねるだけの操作ができないので、押した所の水深と位置を出す
+    this.onPick(this.pick(e));
+  };
   private handleMove = (e: PointerEvent) => { this.touchInput(); if (e.buttons === 0 && e.pointerType === "mouse") this.hover = e; };
-  private handleLeave = () => { this.hover = null; this.overlays.setPointer(null); this.bed?.set({ focus: -1 }); this.onHover(null); this.dirty = true; };
+  private handleLeave = (e: PointerEvent) => {
+    if (e.pointerType === "touch") return; // 指は離すたびに外れるので、押した所の値を残す
+    this.hover = null; this.overlays.setPointer(null); this.bed?.set({ focus: -1 }); this.onHover(null); this.dirty = true;
+  };
   private handleWheel = () => { this.rig.cancel(); this.touchInput(); };
   private handleKey = (e: KeyboardEvent) => {
     this.touchInput();

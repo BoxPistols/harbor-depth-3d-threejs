@@ -19,7 +19,8 @@
 /* 更新の知らせ。3Dの下の、操作の帯のすぐ上に出す。一覧と詳細には重ねない */
 .update-notice {
   position: fixed; z-index: 30; left: calc(50% - 190px); bottom: 104px; translate: -50% 0; width: min(440px, calc(100vw - 24px)); padding: 16px 18px; pointer-events: auto;
-  display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-pop); color: var(--fg);
+  display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--glass-line); border-radius: var(--r-panel); background: var(--glass); box-shadow: var(--shadow-pop); color: var(--fg);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 .ops .update-notice { left: calc(50% + (var(--left) - var(--right)) / 2); }
 .update-kind { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent); }
@@ -33,7 +34,7 @@
 .ops > .bar { position: absolute; inset: var(--gap) var(--gap) auto; padding: 0; background: none; border: 0; pointer-events: none; }
 .ops > .bar > .bar-group {
   height: var(--head); padding: 0 6px; pointer-events: auto; border: 1px solid var(--glass-line); border-radius: var(--r-panel); background: var(--glass); box-shadow: var(--shadow-panel);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 
 /* 潜る画面への入口。業務の操作と分けて、水の中の青緑で示す */
@@ -51,11 +52,3 @@
 @media (max-width: 1360px) { .news-btn .lbl { display: none; } }
 @media (max-width: 1260px) { .roles button span, .help-btn .lbl { display: none; } }
 @media (max-width: 1060px) { .tabs a svg { display: none; } .tabs a { padding: 0 9px; } }
-@media (max-width: 900px) {
-  .bar, .ops > .bar { position: relative; inset: auto; flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
-  .ops > .bar > .bar-group { height: auto; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .bar-group { flex-wrap: wrap; }
-  .update-notice, .ops .update-notice { left: 50%; bottom: 12px; }
-  .bar h1 { padding-left: 0; }
-  .tabs { overflow-x: auto; max-width: calc(100vw - 20px); }
-}

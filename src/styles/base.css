@@ -21,7 +21,7 @@ code, pre, kbd { font-family: var(--mono); }
 /* ぼかしは -webkit- を先に書く。逆の順だと、ビルドの圧縮で backdrop-filter が落ち、Chrome と Firefox でぼけない */
 .float, .glass {
   background: var(--glass); border: 1px solid var(--glass-line); border-radius: var(--r-panel); color: var(--fg);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
 }
 .float { box-shadow: var(--shadow-panel); }
 .glass { position: absolute; margin: 0; border-radius: var(--r-ctl); padding: 6px 10px; font-size: 12px; }
