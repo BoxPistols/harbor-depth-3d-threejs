@@ -77,3 +77,14 @@ test("潜る画面：横にはみ出さず、スティックと浮上・潜降�
   const [a, b] = await Promise.all([".dive-gauges", ".dive-rise"].map((s) => page.locator(s).boundingBox()));
   expect(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
 });
+
+test.describe("更新の知らせ", () => {
+  test.use({ newsUnread: true });
+  test("狭い画面でもはみ出さず、内容を開ける", async ({ page }) => {
+    await page.goto("/?fps=1");
+    const notice = page.getByRole("region", { name: "更新の知らせ" });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await notice.getByRole("button", { name: "更新の内容を見る" }).click();
+    await expect(page.getByRole("dialog", { name: "お知らせ" })).toBeVisible();
+  });
+});

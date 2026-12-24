@@ -4,6 +4,8 @@ import { Icon, type IconName } from "./Icon";
 import type { ThemeChoice } from "./useTheme";
 import { DivePreview } from "./DivePreview";
 import { NewsDrawer } from "./news/NewsDrawer";
+import { UpdateNotice } from "./news/UpdateNotice";
+import { useNewVersion } from "./news/newVersion";
 import { useNews } from "./news/useNews";
 
 export type Page = "ops" | "guide" | "noto";
@@ -19,6 +21,7 @@ export function AppHeader({ page, choice, setChoice, onHelp, children }: {
   // 開いた時点の未読の数。開くとすぐ既読にするので、一覧の「新着」はこの数で決める
   const [newsOpenUnread, setNewsOpenUnread] = useState<number | null>(null);
   const openNews = () => { setNewsOpenUnread(news.unread); news.markRead(); };
+  const newer = useNewVersion(), [later, setLater] = useState(false);
   return (
     <header className="bar">
       <div className="bar-group">
@@ -46,6 +49,10 @@ export function AppHeader({ page, choice, setChoice, onHelp, children }: {
           ))}
         </div>
       </div>
+      <UpdateNotice
+        update={news.unread ? news.updates[0] : null} newer={newer && !later}
+        onOpen={openNews} onClose={() => { if (newer && !later) setLater(true); else news.markRead(); }}
+      />
       {newsOpenUnread !== null && <NewsDrawer updates={news.updates} unread={newsOpenUnread} onClose={() => setNewsOpenUnread(null)} />}
     </header>
   );

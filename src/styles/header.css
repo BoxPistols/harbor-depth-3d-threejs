@@ -16,6 +16,19 @@
 
 .news-count { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 
+/* 更新の知らせ。3Dの下の、操作の帯のすぐ上に出す。一覧と詳細には重ねない */
+.update-notice {
+  position: fixed; z-index: 30; left: calc(50% - 190px); bottom: 104px; translate: -50% 0; width: min(440px, calc(100vw - 24px)); padding: 16px 18px; pointer-events: auto;
+  display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--line); border-radius: var(--r-panel); background: var(--surface); box-shadow: var(--shadow-pop); color: var(--fg);
+}
+.ops .update-notice { left: calc(50% + (var(--left) - var(--right)) / 2); }
+.update-kind { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--accent); }
+.update-title { margin-top: 4px; font-size: 15px; font-weight: 700; line-height: 1.5; text-wrap: balance; word-break: auto-phrase; }
+.update-text { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.update-actions { display: flex; gap: 8px; }
+.bar .update-actions .btn { padding: 0 14px; border-color: var(--line); }
+.bar .update-actions .btn.primary { background: var(--accent); border-color: var(--accent); }
+
 /* 業務の画面では、見出しも眺めの上に浮く2つの板にする */
 .ops > .bar { position: absolute; inset: var(--gap) var(--gap) auto; padding: 0; background: none; border: 0; pointer-events: none; }
 .ops > .bar > .bar-group {
@@ -42,6 +55,7 @@
   .bar, .ops > .bar { position: relative; inset: auto; flex-wrap: wrap; gap: 4px 12px; padding: 6px 10px; background: var(--surface); border-bottom: 1px solid var(--line); }
   .ops > .bar > .bar-group { height: auto; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .bar-group { flex-wrap: wrap; }
+  .update-notice, .ops .update-notice { left: 50%; bottom: 12px; }
   .bar h1 { padding-left: 0; }
   .tabs { overflow-x: auto; max-width: calc(100vw - 20px); }
 }
