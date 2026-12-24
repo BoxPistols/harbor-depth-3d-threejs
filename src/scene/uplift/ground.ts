@@ -117,7 +117,7 @@ const linear = (t: THREE.DataTexture) => { t.minFilter = t.magFilter = THREE.Lin
 const pair = (a: Float32Array, b: Float32Array, swap: readonly [number, number][] = [], out = new Uint16Array(a.length * 2)) => {
   const half = THREE.DataUtils.toHalfFloat;
   for (let i = 0; i < a.length; i++) { out[i * 2] = half(a[i]); out[i * 2 + 1] = half(b[i]); }
-  for (const [cell, from] of swap) out[cell * 2] = out[from * 2];
+  for (const [cell, from] of swap) if (a[from] < a[cell]) out[cell * 2] = half(a[from]);
   return out;
 };
 
@@ -156,7 +156,7 @@ function near(corners: Wall["at"], x: number, z: number, margin: number) {
   return edges.every(([a, b, c, d]) => ((c - a) * (z - b) - (d - b) * (x - a)) / Math.hypot(c - a, d - b) * turn > -margin);
 }
 
-/** 防波堤は別の形で描く。その下とまわりは、測った高さに防波堤が混ざっているので、描くときだけ外側のいちばん近い升の高さに替える。[替える升, 使う升] の並び */
+/** 防波堤は別の形で描く。その下とまわりは、測った高さに防波堤が混ざっているので、描くときだけ外側のいちばん近い升の高さに下げる。[替える升, 使う升] の並び */
 function besideWalls(walls: readonly Wall[], margin = 6) {
   const { cols, rows } = GRID, tall = GRID.heightM / (rows - 1), mixed = new Set<number>(), out: [number, number][] = [];
   const spots = (x0: number, x1: number, z0: number, z1: number, visit: (cell: number, x: number, z: number) => void) => {
@@ -302,7 +302,9 @@ ${wall ? "  vec3 face = normalize(vWall.xyz);" : /* glsl */ `  // 地面の向�
   vec3 face = normalize(vec3(slope.x, 1.0, slope.y));`}
   {
     float k = smoothstep(4.0, 90.0, inset(vPlace, PHOTO));
-    vec3 c = mix(photoAt(tCloseBefore, tBefore, tAroundBefore, vPlace, k), photoAt(tCloseAfter, tAfter, tAroundAfter, vPlace, k), uMix);
+    vec3 c = vec3(0.0);
+    if (uMix < 1.0) c += (1.0 - uMix) * photoAt(tCloseBefore, tBefore, tAroundBefore, vPlace, k);
+    if (uMix > 0.0) c += uMix * photoAt(tCloseAfter, tAfter, tAroundAfter, vPlace, k);
     // 写真の1画素（約0.4〜2m）より近づいたときに、のっぺりしないよう細かい濃淡を足す
     float close = 1.0 - smoothstep(0.25, 1.2, mpp);
     c *= (1.0 + close * (grain(vPlace * 1.7) * 0.6 + grain(vPlace * 6.1) * 0.4 - 0.5) * 0.3)${wall ? "" : " * skin"};
@@ -330,7 +332,8 @@ ${wall ? "  vec3 face = normalize(vWall.xyz);" : /* glsl */ `  // 地面の向�
       c = mix(c, concrete, bare);
     }
     // 地震前に海の中だった岩は、海藻に覆われて暗い（見た目のための値）。海から出て、写真のように白く乾いていく。砂は砂の色のまま
-    float stone = 1.0 - smoothstep(1.24, 1.38, c.r / max(c.b, 1e-3)), sunk = smoothstep(0.15, -0.3, raw.x);
+    // 地震後も深い所は写真に写っていないので、岩か砂かを分けず、同じ暗さにする
+    float stone = mix(1.0 - smoothstep(1.24, 1.38, c.r / max(c.b, 1e-3)), 0.75, smoothstep(-0.5, -2.5, raw.x + raw.y)), sunk = smoothstep(0.15, -0.3, raw.x);
     c = mix(c, c * 0.25 + vec3(0.012, 0.014, 0.008), ${wall ? "0.0" : "stone * sunk * max(1.0 - uMix, smoothstep(0.0, -0.8, dry))"});
     // 水ぎわと海の底は、濡れて暗い
     c *= mix(1.0, 0.62, smoothstep(0.55, 0.05, dry));
@@ -338,12 +341,16 @@ ${wall ? "  vec3 face = normalize(vWall.xyz);" : /* glsl */ `  // 地面の向�
     c = mix(c, vec3(0.030, 0.036, 0.028), 0.8 * smoothstep(1.35, 0.85, length((vPlace - vec2(360.0, -590.0)) / vec2(150.0, 125.0))) * smoothstep(0.1, -0.7, after));
     diffuseColor.rgb = c;
     vec2 seen = mix(vec2(1.0, 0.95), texture2D(tShade, shadeUv).rg, inner);
-    groundLit = seen.r${wall ? "" : " * (1.0 - 0.7 * hollow)"}; groundOpen = seen.g${wall ? "" : " * (1.0 - hollow)"};
+    groundLit = seen.r${wall ? "" : " * (1.0 - 0.7 * hollow)"}; groundOpen = ${wall ? "max(seen.g, 0.7)" : "seen.g * (1.0 - hollow)"};
   }`)
       .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
   normal = normalize((viewMatrix * vec4(face, 0.0)).xyz);`)
       .replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );", "getDirectionalLightInfo( directionalLight, directLight );\ndirectLight.color *= groundLit;"))
-      .replace("#include <aomap_fragment>", "reflectedLight.indirectDiffuse *= groundOpen; reflectedLight.indirectSpecular *= groundOpen;")
+      .replace("#include <aomap_fragment>", `reflectedLight.indirectDiffuse *= groundOpen; reflectedLight.indirectSpecular *= groundOpen;${wall ? /* glsl */ `
+  #if NUM_DIR_LIGHTS > 0
+    // 日陰の側面には、日の当たった地面と海がはね返す光（日差しのおよそ1割）が届く
+    reflectedLight.indirectDiffuse += directionalLights[0].color * max(dot(directionalLights[0].direction, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.0) * 0.12 * BRDF_Lambert(material.diffuseColor);
+  #endif` : ""}`)
       .replace("#include <tonemapping_fragment>", `
   // ここから下は霞のあとに塗る。色と線が、離れても薄れず、凡例と同じに見える
   if (uMode > 0.0) {

@@ -14,6 +14,7 @@ import sys
 import cv2
 from scipy.ndimage import binary_dilation, distance_transform_edt
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from terrain import piles
 from tiles import *
 
 PHOTO = (136.7125, SOUTH, EAST, NORTH)                        # 写真を貼る範囲。これより西は、岩礁も写っていない海
@@ -129,11 +130,12 @@ def grounds(a, sa, b, sb, before, after, step, harbor=None):
     return soften(early, step), soften(late, step)
 
 
-def save(name, ground, quality):
+def save(name, ground, quality, small=None):
+    """そのままの大きさと、縦横半分（-s）を書く。small は、半分のほうだけ別の画像にするとき"""
     h, w = ground.shape[:2]
-    for suffix, size in (("", (w, h)), ("-s", (w // 2, h // 2))):
+    for suffix, size, image in (("", (w, h), ground), ("-s", (w // 2, h // 2), ground if small is None else small)):
         path = os.path.join(OUT, f"{name}{suffix}.webp")
-        Image.fromarray(display(cv2.resize(ground, size, interpolation=cv2.INTER_AREA))).save(path, quality=quality, method=6)
+        Image.fromarray(display(cv2.resize(image, size, interpolation=cv2.INTER_AREA))).save(path, quality=quality, method=6)
         print(f"{name}{suffix}.webp: {os.path.getsize(path) / 1024:.0f} KB")
 
 
@@ -185,8 +187,13 @@ def main():
         colour, seen = read(layer, 18, lon, lat, (west - margin, south - margin, east + margin, north + margin))
         photos += [level(colour, before, step, SUN[layer], measured[layer]) * gain, seen]
     early, late = grounds(*photos, before, after, step, within(HARBOR, lon, lat))
-    save("close-before", early, 84)
-    save("close-after", late, 84)
+    # 消波ブロックを1つずつ置く表示では、下の地面に写っているブロックを、すき間の陰として暗くする。置かない表示（-s）は写真のまま
+    under = np.zeros(early.shape[:2], np.float32)
+    for corners, *_ in piles():
+        cv2.fillPoly(under, [np.round((np.array(corners) - CLOSE[:2]) / step).astype(np.int32)], 1)
+    gaps = 1 - 0.7 * cv2.GaussianBlur(under, (0, 0), 0.8 / step)[..., None]
+    save("close-before", early * gaps, 84, early)
+    save("close-after", late * gaps, 84, late)
     blocks(late)
 
 
