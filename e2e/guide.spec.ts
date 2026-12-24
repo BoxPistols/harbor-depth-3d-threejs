@@ -108,6 +108,7 @@ test("どの章でも、海の上を2か所押すと断面が出て、消せる"
   await expect(p.getByText("終点を押してください")).toBeVisible();
   await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.65);
   await expect(p.getByRole("img", { name: /^断面図/ })).toBeInViewport();
+  for (const end of ["A", "B"]) await expect(page.locator(".label-host").getByText(end, { exact: true })).toBeVisible(); // 図の両端が、3Dの線のどちら側か
   await clear.click();
   await expect(clear).toHaveCount(0);
 });

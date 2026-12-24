@@ -19,6 +19,8 @@
 .compare .seg button { min-height: 36px; }
 .compare .seg button:disabled { opacity: 0.55; cursor: default; }
 .compare small { color: var(--muted); font-size: 12px; line-height: 1.6; }
+/* 断面の両端の A・B は、名札を出さない章でも、図と見比べられるように出す */
+.label-host .slabel { visibility: visible; }
 .cut { display: grid; gap: 8px; justify-items: start; }
 .cut .profile { width: 100%; }
 .toggle:disabled { opacity: 0.5; border-color: var(--line); cursor: default; }
