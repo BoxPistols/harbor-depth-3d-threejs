@@ -282,7 +282,7 @@ vec3 judged = over < 0. ? mix(uDanger, uDanger * vec3(.62, .5, .56), clamp(-over
       "判定は、浅い方から5%の深さで決める。1点だけの外れた値に引きずられない",
     ],
     where: "時期のつまみ、「あと何年」の見込み、掘る土量と費用の目安。",
-    tryIt: "いまと3年後を切り替えて、下の2つの数と、赤い所の広がりを見てください。",
+    tryIt: "いまと3年後を切り替えて、上の2つの数と、赤い所の広がりを見てください。",
     file: "src/site/field.ts",
     code: `export function futureHeight(h: number, rate: number, years: number): number {
   return h < FILL_TOP ? Math.min(h + rate * years, FILL_TOP) : h;
