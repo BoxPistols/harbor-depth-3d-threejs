@@ -178,6 +178,8 @@ export interface Waves {
   uniforms: Uniforms;
   /** 波を進める。wind は風速（m/s）。風が変わったときだけ、波の強さの表を作り直す */
   update(wind: number, time: number, dt: number): void;
+  /** 描画の環境が失われて戻ったあと、次の update で波の画像を作り直す */
+  restore(): void;
   dispose(): void;
 }
 
@@ -251,6 +253,7 @@ function createChop(gl: THREE.WebGLRenderer, { draw }: Drawer, n: number): Waves
       step(time, dt);
       at = time;
     },
+    restore() { current = -1; at = NaN; },
     dispose() {
       [...all, spectrum, evolve, butterfly, assemble].forEach((item) => item.dispose());
     },
@@ -325,6 +328,7 @@ function createRipples(): Waves {
       };
       uniforms.uDrift.value.set(go(RIPPLE, 0, 0), go(RIPPLE, 0, 1), go(RIPPLE * 0.31, 0.75, 0), go(RIPPLE * 0.31, 0.75, 1));
     },
+    restore() {},                                                      // 画像は手元の値から、描画の側が送り直す
     dispose() { texture?.dispose(); },
   };
 }

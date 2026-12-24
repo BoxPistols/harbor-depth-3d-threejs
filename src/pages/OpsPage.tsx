@@ -266,7 +266,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
           {failed ? (
             <div className="fallback">
               <p><Icon name="alert" size={20} />{failed === "webgl" ? "この環境ではWebGLが使えないため、3Dを表示できません。" : "3Dのデータを読み込めませんでした。通信の状態を確かめてください。"}左右の一覧と詳細はそのまま使えます。</p>
-              {failed === "data" && <button type="button" className="btn" onClick={() => setFailed("")}><Icon name="refresh" />もう一度読み込む</button>}
+              {failed === "data" && <button type="button" className="btn" onClick={() => { track.set({ t: 1, playing: false }); setFailed(""); }}><Icon name="refresh" />もう一度読み込む</button>}
             </div>
           ) : (
             <canvas ref={canvasRef} tabIndex={0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールで拡大、区画をクリックで選択、矢印キーで移動" />

@@ -57,6 +57,20 @@ test("描画の環境が失われて戻っても、3Dが出続ける", async ({ 
   await page.goto("/");
   await waitForScene(page);
   const canvas = page.locator(".view canvas");
+  /** 3Dの真ん中あたりの、赤・緑・青の平均 */
+  const colour = async () => {
+    const box = (await canvas.boundingBox())!;
+    const shot = await page.screenshot({ clip: { x: box.x + box.width * 0.35, y: box.y + box.height * 0.6, width: box.width * 0.3, height: box.height * 0.25 } });
+    return page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const c = new OffscreenCanvas(1, 1).getContext("2d")!;
+      c.drawImage(image, 0, 0, 1, 1);
+      return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    }, `data:image/png;base64,${shot.toString("base64")}`);
+  };
+  const before = await colour();
   await canvas.evaluate(async (c: HTMLCanvasElement) => {
     const lose = c.getContext("webgl2")!.getExtension("WEBGL_lose_context")!;
     const back = new Promise((r) => c.addEventListener("webglcontextrestored", r, { once: true }));
@@ -66,4 +80,6 @@ test("描画の環境が失われて戻っても、3Dが出続ける", async ({ 
     await back;
   });
   await expect(page.locator(".zlabel:visible").first()).toBeVisible();
+  // 名札は HTML なので、3Dが真っ黒でも残る。3Dの色も、前と同じくらいに戻ることを見る
+  await expect.poll(async () => Math.max(...(await colour()).map((v, i) => Math.abs(v - before[i]))), { timeout: 20_000 }).toBeLessThan(16);
 });

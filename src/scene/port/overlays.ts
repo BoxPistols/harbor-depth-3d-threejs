@@ -295,8 +295,8 @@ export class PortOverlays {
       if (!l.w && l.el.offsetWidth) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
       tmp.copy(l.object.position).project(camera);
       if (Math.abs(tmp.z) > 1) continue;
-      // 作ったばかりの名札は、1回描かれるまで画面に無く、幅を測れない
-      if (!l.el.isConnected) fresh = true;
+      // 作ったばかりの名札と、隠していた名札は、1回描かれるまで幅を測れない
+      if (!l.el.isConnected || l.el.style.display === "none") fresh = true;
       const x = (tmp.x * 0.5 + 0.5) * width, y = (0.5 - tmp.y * 0.5) * height, box: [number, number, number, number] = [x - l.w / 2 - 3, y - l.h - 3, x + l.w / 2 + 3, y + 3];
       const hit = placed.some((p) => p[0] < box[2] && p[2] > box[0] && p[1] < box[3] && p[3] > box[1]);
       l.el.classList.toggle("is-dot", hit);

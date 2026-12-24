@@ -403,7 +403,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
 
   return {
     object,
-    restore() { draw(foamPass, foam); },
+    restore() { draw(foamPass, foam); waves.restore(); },
     setSite(site) {
       clearMaps();
       own.uSite.value = site ? 1 : 0;
