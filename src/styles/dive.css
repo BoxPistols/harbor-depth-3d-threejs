@@ -24,7 +24,7 @@
 .dive-loading { left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 48px); padding: 14px 20px; }
 .dive-loading progress { width: 100%; height: 4px; border: 0; border-radius: 2px; background: var(--veil-strong); accent-color: var(--accent); }
 .dive-drift { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); z-index: 2; white-space: nowrap; }
-.dive-drift[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.dive-drift[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
 .dive-stick, .dive-rise { display: none; position: absolute; bottom: 28px; z-index: 2; }
 .dive-stick { left: 24px; width: 132px; height: 132px; touch-action: none; place-items: center; }
 /* スティックは広いので、後ろの海が見えるように、面を薄く敷いて縁を線で示す */
