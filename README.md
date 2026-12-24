@@ -107,7 +107,7 @@
 <td width="33%"><img src="docs/images/noto.jpg" alt="地震の隆起"></td>
 <td width="33%"><img src="docs/images/dive.jpg" alt="潜る"></td>
 </tr><tr>
-<td>技術ガイド</td><td>地震の隆起</td><td>潜る</td>
+<td>技術ガイド</td><td>地震の隆起</td><td>潜る（絵は架空の海「南国の海」）</td>
 </tr></table>
 
 ## 作り方
