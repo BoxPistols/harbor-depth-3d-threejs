@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { displacement, momentMagnitude, okada85 } from "./okada";
 import { inflateRawSync } from "node:zlib";
 import { readFileSync } from "node:fs";
-import { AROUND, GRID, Kind, NOTO_FAULTS, applySoundings, aroundToScene, decodeGrid, emergedArea, lonLatAt, parseSoundingsCsv, sceneAt, sceneToAround, sectionOf, spotAt, toKm, upliftGrid, type Terrain } from "./noto";
+import { AROUND, GRID, Kind, NOTO_FAULTS, applySoundings, aroundToScene, decodeGrid, emergedArea, lonLatAt, parseSoundingsCsv, photoText, sceneAt, sceneToAround, sectionOf, spotAt, toKm, upliftGrid, type Terrain } from "./noto";
 import fixture from "./okada.fixture.json";
 
 describe("okada85", () => {
@@ -63,6 +63,10 @@ describe("能登のモデル", () => {
     expect(sceneAt(t, 136.73, 37.29)).toEqual({ x: expect.closeTo(440, 6), z: expect.closeTo(-555, 6) });   // 東と北の端
     expect(aroundToScene(sceneToAround(-3210))).toBeCloseTo(-3210, 6);
     expect(aroundToScene(1)).toBeCloseTo(AROUND.reach, 6);
+  });
+
+  it("写真の説明は、地震前と地震後だけ日付を出し、途中は計算と書く", () => {
+    expect([0, 0.01, 0.99, 1].map(photoText)).toEqual(["写真は地震前（2020年8〜10月）", "途中は計算でつないだ姿", "途中は計算でつないだ姿", "写真は地震後（2024年1月11日）"]);
   });
 
   it("地点と断面の高さを、格子の間も補間して読む", () => {

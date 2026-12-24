@@ -89,3 +89,20 @@ test("測深のCSVを読み込むと、海底の一部を置き換える", async
   await p.locator('input[type="file"]').setInputFiles({ name: "soundings.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
   await expect(p.getByRole("status", { name: "測深の読み込み" })).toHaveText(/2点の測深で海底を置き換えました/);
 });
+
+test("展示会モードの能登の場面でも、写真の日付と海岸線の説明を出す", async ({ page }) => {
+  await page.goto("/#/showcase");
+  // 港の3Dの読み込みが終わってから、能登の場面を選ぶ
+  await expect(page.locator(".view canvas")).toBeVisible();
+  await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
+  // キーを見張り始めるのは表示の少しあとなので、場面が替わるまで押し直す
+  await expect(async () => {
+    await page.keyboard.press("7");
+    await expect(page.getByRole("status", { name: "展示会モード" }).locator(".cap")).toHaveText("能登半島地震の隆起（2024年）", { timeout: 3000 });
+  }).toPass({ timeout: 20_000 });
+  // 場面を止めても、地震後まで動く。地震後の写真に替わるのを待つ
+  await page.keyboard.press(" ");
+  const note = page.locator(".showcase-uplift .legend");
+  await expect(note).toContainText("写真は地震後（2024年1月11日）", { timeout: 30_000 });
+  await expect(note).toContainText("地震前の海岸線");
+});
