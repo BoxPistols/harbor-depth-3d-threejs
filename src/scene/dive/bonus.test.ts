@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { caveDistance, caveFloorBelow, inCave, swimDistance, DRIFT as CAVE_DRIFT, OUTSIDE } from "./cave/shape";
+import { caveDistance, caveFloorBelow, inCave, sandAt, swimDistance, DRIFT as CAVE_DRIFT, OUTSIDE } from "./cave/shape";
 import { sampleDistance } from "./cave/grid";
 import { bakeLight } from "./cave/light";
 import { surfaceNets } from "./cave/mesh";
+import { plantWall } from "./cave/plant";
 import { SWIM_SPEED, stepDiver, type DiverState } from "./diver";
 import { nearestOnDrift, pointOnDrift, stepDrift } from "./drift";
 import { makeHover, stepHover } from "./hover";
 import { randoms } from "./noise";
 import { HABIT, plantReef, withCanopy } from "./reef/plant";
-import { DRIFT as REEF_DRIFT, SPAN, heightAt, reefGround, sampleBed } from "./reef/shape";
+import { DRIFT as REEF_DRIFT, MANTA_PATH, SPAN, TURTLE_PATH, heightAt, reefGround, sampleBed } from "./reef/shape";
 import { BONUS, startAt } from "./sites";
 import { CLEARANCE, SURFACE_CAP, canEnter, offRock, onGround, type Confine } from "./terrain";
 
@@ -58,6 +59,14 @@ describe("青の洞窟", () => {
     expect(at(2, -5, 24)).toBeGreaterThan(at(3, -5, 11));
     expect(at(3, -5, 11)).toBeGreaterThan(at(0, -4, -12));
   });
+  it("岩壁の生き物は、水の中の岩に付き、洞窟の奥と砂の上には付かない", () => {
+    const { position, normal } = surfaceNets(sampleDistance(caveDistance, { x0: -30, y0: -27, z0: -27, x1: 30, y1: 6, z1: 47 }, 0.8), caveDistance), surface = new Float32Array((position.length / 3) * 2);
+    for (let i = 0; i < position.length / 3; i++) { surface[i * 2] = 1; surface[i * 2 + 1] = sandAt(position[i * 3], position[i * 3 + 1], position[i * 3 + 2]); }
+    const grown = plantWall(position, normal, surface, 1);
+    expect(new Set(grown.map((c) => c.kind)).size).toBeGreaterThan(5);
+    expect(grown.filter((c) => c.y > -1 || Math.abs(caveDistance(c.x, c.y, c.z)) > 0.8 || sandAt(c.x, c.y, c.z) > 0.5)).toEqual([]);
+    expect(grown.filter((c) => Math.abs(c.x) < 15 && c.z < 5)).toEqual([]);
+  });
 });
 
 describe("南国の海", () => {
@@ -80,6 +89,13 @@ describe("南国の海", () => {
     expect(new Set(colonies.map((c) => c.kind)).size).toBe(Object.keys(HABIT).length);
     const sizes = colonies.map((c) => c.size).sort((a, b) => a - b);
     expect(sizes[Math.floor(sizes.length * 0.95)] / sizes[Math.floor(sizes.length * 0.05)]).toBeGreaterThan(4);
+  });
+  it("ウミガメとマンタの道は、底とサンゴから離れ、海面の下にある", () => {
+    for (const [path, room] of [[TURTLE_PATH, 0.5], [MANTA_PATH, 1.2]] as const) for (let at = 0; at < path.length; at += 0.05) {
+      const p = pointOnDrift(path, at);
+      expect(p.y - reef.floorAt(p.x, p.z), `${at.toFixed(2)}番（${p.x.toFixed(1)}, ${p.z.toFixed(1)}）`).toBeGreaterThan(room);
+      expect(p.y).toBeLessThan(-0.8);
+    }
   });
   it("北の端は、深い所へ落ち込む", () => {
     expect(heightAt(bed, 0, 20)).toBeGreaterThan(-12);

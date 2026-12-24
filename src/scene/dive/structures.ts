@@ -6,7 +6,7 @@ import { CONCRETE, OUTPUT, colorUniform as c, diveMaterial, type Optics } from "
 import { PILE_CORE_BELOW, floorY, pileAt } from "./world";
 
 /** いくつかの形を1つにまとめる（頂点を共有しない形にして、位置と法線をつなぐ） */
-export function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const flat = parts.map((g) => (g.index ? g.toNonIndexed() : g));
   const count = flat.reduce((n, g) => n + g.attributes.position.count, 0);
   const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3);
@@ -68,7 +68,7 @@ type Place = (ix: number, iz: number, x: number, z: number, out: THREE.Object3D)
  * 泳ぐ人のまわりにだけ、同じ形を並べる。世界に固定した格子の1マスに1個ずつ、乱数で位置をずらして置くので、
  * 離れて戻っても同じ所に同じ物がある
  */
-export class Scatter {
+class Scatter {
   readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private shade: THREE.InstancedBufferAttribute;
   private cx = NaN;

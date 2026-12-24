@@ -111,6 +111,8 @@ for (const { name, place, href } of [
   { name: "南国の海", place: "南国の海（架空の海）・砂地", href: /#\/dive\?sea=tropical$/ },
 ]) {
   test(`架空の海「${name}」を選んで泳げる。架空の海だと分かり、計器は泳いだ分だけ動く`, async ({ page }) => {
+    // ソフトウェア描画では重いので、画面を小さくする
+    await page.setViewportSize({ width: 800, height: 500 });
     await page.goto("/?fps=2#/dive");
     await sites(page).getByRole("button", { name: new RegExp(name) }).click();
     await expect(sites(page)).toBeHidden();

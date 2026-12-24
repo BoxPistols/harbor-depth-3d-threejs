@@ -17,9 +17,9 @@ interface Place {
 }
 
 /** 福田漁港のポイント。aboveは底からの高さ（m） */
-export interface HarborSite extends Place { sea: "harbor"; above: number }
+interface HarborSite extends Place { sea: "harbor"; above: number }
 /** 架空の海。yは潜り始めの高さ（m）、pitchは見上げる角度（度） */
-export interface BonusSite extends Place { sea: "blue-cave" | "tropical"; y: number; pitch: number }
+interface BonusSite extends Place { sea: "blue-cave" | "tropical"; y: number; pitch: number }
 export type DiveSite = HarborSite | BonusSite;
 export type SeaId = DiveSite["sea"];
 

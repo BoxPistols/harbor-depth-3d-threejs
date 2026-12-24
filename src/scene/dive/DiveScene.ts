@@ -38,6 +38,8 @@ const HUD_EVERY = 100;
 const PREVIEW_TURN = 0.12;
 /** 段ごとの、画素の密度の上限 */
 const PIXEL_RATIO: Record<Tier, number> = { high: 1.5, medium: 1.25, low: 1 };
+/** lowで描く画素の数の上限。GPUの無い環境でも動かせるよう、大きい画面では粗く描いて引き伸ばす */
+const LOW_PIXELS = 600_000;
 
 const MOVE_KEYS: Record<string, [keyof DiverInput, number]> = {
   KeyW: ["forward", 1], KeyS: ["forward", -1], KeyD: ["strafe", 1], KeyA: ["strafe", -1],
@@ -206,7 +208,8 @@ export class DiveScene {
 
   private resize() {
     const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
-    this.gl.setPixelRatio(this.ratio);
+    const ratio = this.tier === "low" ? Math.min(this.ratio, Math.sqrt(LOW_PIXELS / (w * h))) : this.ratio;
+    this.gl.setPixelRatio(ratio);
     this.gl.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -214,7 +217,7 @@ export class DiveScene {
     if (!this.now) return;
     this.now.post?.setSize(this.canvas.width, this.canvas.height);
     // 点で描く物（粒・泡）の大きさを、画面の高さと画角に合わせる
-    const pixels = (h * this.ratio) / (2 * Math.tan((FOV * Math.PI) / 360));
+    const pixels = (h * ratio) / (2 * Math.tan((FOV * Math.PI) / 360));
     this.now.snow.setPixels(pixels);
     this.now.bubbles.setPixels(pixels);
   }

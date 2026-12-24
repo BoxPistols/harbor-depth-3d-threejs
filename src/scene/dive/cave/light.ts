@@ -5,7 +5,7 @@ import type { Vec3 } from "../terrain";
 import { lookup, type DistanceGrid } from "./grid";
 import { PORTALS, inCave } from "./shape";
 
-export interface LightField {
+interface LightField {
   nx: number; ny: number; nz: number;
   x0: number; y0: number; z0: number;
   step: number;

@@ -27,7 +27,7 @@ export const SURFACE_CAP = -0.6;
 /** 底や岩から離す距離（m）。体がめり込まない */
 export const CLEARANCE = 0.7;
 /** 範囲の端から離す距離（m） */
-export const EDGE_MARGIN = 12;
+const EDGE_MARGIN = 12;
 
 /** その地点に入れるか。底から離す距離を取っても海面の下に収まり、範囲の中にある所だけ入れる */
 export const canEnter = (x: number, z: number, g: Ground) => g.inside(x, z, EDGE_MARGIN) && g.floorAt(x, z) + CLEARANCE <= SURFACE_CAP;

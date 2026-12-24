@@ -17,6 +17,16 @@ export const DRIFT: readonly Vec3[] = [
   { x: 5, y: -7.4, z: -40 }, { x: 17, y: -9, z: -46 }, { x: 28, y: -7.6, z: -39 }, { x: 30, y: -6, z: -28 }, { x: 28, y: -5.6, z: -17 }, { x: 24, y: -5, z: -5 }, { x: 27, y: -5, z: 8 }, { x: 24, y: -5.2, z: 21 }, { x: 13, y: -5, z: 31 },
 ];
 
+/** ウミガメの道。潜り始めに、水路の先を横切る */
+export const TURTLE_PATH: readonly Vec3[] = [
+  { x: -2.6, y: -5, z: 24.5 }, { x: 1.2, y: -4.6, z: 21 }, { x: 2, y: -3.9, z: 13 }, { x: 0, y: -3.9, z: 5 }, { x: -1, y: -4, z: -6 }, { x: -7.5, y: -3, z: -11 }, { x: -6, y: -2.6, z: -1 }, { x: -5, y: -2.4, z: 8 }, { x: -8.5, y: -2.3, z: 15.5 }, { x: -9, y: -3.6, z: 24 },
+];
+
+/** マンタの道。崖の縁の沖を、大きく回る */
+export const MANTA_PATH: readonly Vec3[] = [
+  { x: 2, y: -5.4, z: -47 }, { x: 14, y: -6.2, z: -52 }, { x: 27, y: -7, z: -50 }, { x: 33, y: -8, z: -58 }, { x: 22, y: -10, z: -66 }, { x: 4, y: -9, z: -64 }, { x: -6, y: -6.5, z: -55 },
+];
+
 const line = Array.from({ length: DRIFT.length * 8 }, (_, i) => pointOnDrift(DRIFT, i / 8));
 /** 水路の真ん中までの距離（m） */
 export function toChannel(x: number, z: number): number {
@@ -31,7 +41,7 @@ const KNOLLS = [
 ];
 
 /** 底の形：高さ（m）と、砂の割合（0〜1）。式が重いので、画面では格子（HeightGrid）にしてから使う */
-export function reefBed(x: number, z: number): { y: number; sand: number } {
+function reefBed(x: number, z: number): { y: number; sand: number } {
   // 砂地は北へ向かってゆるく下り、崖の縁から急に落ちる
   const edge = -40 + 5 * noise3(x * 0.045, 1.3, 0.5) - z;
   let sandY = mix(-6.6, -9.4, smooth(40, -30, z)) + 0.7 * noise3(x * 0.05, 4.2, z * 0.05) + 0.12 * noise3(x * 0.4, 8.1, z * 0.4);

@@ -10,12 +10,12 @@ import type { Tier } from "../engine/types";
 import { CAUSTIC_MAX, CAUSTIC_SIZES, CAUSTIC_TILE } from "./caustics";
 
 /** 水の屈折率 */
-export const WATER_IOR = 1.333;
+const WATER_IOR = 1.333;
 
 /** 水の性質。1mあたりの減り方（下向きの光kd・視線c）と、水が散らして目に届く光の色 */
 export interface WaterKind { kd: THREE.Vector3; c: THREE.Vector3; tint: THREE.Color }
 
-export interface DiveUniforms {
+interface DiveUniforms {
   [name: string]: THREE.IUniform;
   uTime: THREE.IUniform<number>;
   /** 画面に出すときの明るさ。目の慣れに合わせて変わる */
@@ -249,7 +249,7 @@ vec3 concreteAlbedo(vec3 wp, vec3 n, float seed) {
 `;
 
 /** 頂点シェーダー：世界の位置と法線を渡す。インスタンス（同じ形を何個も置く描き方）にも対応する */
-export const WORLD_VERTEX = /* glsl */ `
+const WORLD_VERTEX = /* glsl */ `
 varying vec3 vWorld;
 varying vec3 vNormal;
 #ifdef USE_INSTANCING

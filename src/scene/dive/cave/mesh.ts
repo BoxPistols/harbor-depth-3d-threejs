@@ -3,7 +3,7 @@
 import { awayFromRock, type Distance } from "../terrain";
 import type { DistanceGrid } from "./grid";
 
-export interface RockMesh {
+interface RockMesh {
   position: Float32Array;
   normal: Float32Array;
   index: Uint32Array;

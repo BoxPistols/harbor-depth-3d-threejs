@@ -20,7 +20,7 @@ export interface HoverStyle {
   floorAt?: (x: number, z: number) => number;
 }
 
-export interface Hover {
+interface Hover {
   n: number;
   pos: Float32Array;
   vel: Float32Array;

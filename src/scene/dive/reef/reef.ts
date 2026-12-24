@@ -17,7 +17,7 @@ import { Cruiser } from "./cruiser";
 import type { GrowAsk, Grown } from "./grow.worker";
 import { manta } from "./manta";
 import { HABIT, type Colony, type Kind } from "./plant";
-import { DRIFT, heightAt, reefGround, toChannel } from "./shape";
+import { DRIFT, MANTA_PATH, TURTLE_PATH, heightAt, reefGround, toChannel } from "./shape";
 import { turtle } from "./turtle";
 
 const WATER = { kd: new THREE.Vector3(0.062, 0.036, 0.03), c: new THREE.Vector3(0.1, 0.06, 0.05), tint: threeColor(COLOR.waterReef) };
@@ -86,16 +86,6 @@ void main() {
   gl_FragColor = vec4(diveWater(col, vWorld), 1.0);
   ${OUTPUT}
 }`;
-
-/** ウミガメの道。潜り始めに、水路の先を横切る */
-const TURTLE_PATH: readonly Vec3[] = [
-  { x: -2.6, y: -5, z: 24.5 }, { x: 1.2, y: -4.6, z: 21 }, { x: 2, y: -3.9, z: 13 }, { x: 0, y: -3.9, z: 5 }, { x: -1, y: -4, z: -6 }, { x: -9, y: -3, z: -11 }, { x: -13, y: -1.9, z: 0 }, { x: -11, y: -2.8, z: 15 }, { x: -8, y: -4, z: 26 },
-];
-
-/** マンタの道。崖の縁の沖を、大きく回る */
-const MANTA_PATH: readonly Vec3[] = [
-  { x: 2, y: -5.4, z: -47 }, { x: 14, y: -6.2, z: -52 }, { x: 27, y: -7, z: -50 }, { x: 33, y: -8, z: -58 }, { x: 22, y: -10, z: -66 }, { x: 4, y: -9, z: -64 }, { x: -6, y: -6.5, z: -55 },
-];
 
 export async function openReef(tier: Tier, onProgress: (v: number) => void, signal: AbortSignal): Promise<Sea> {
   const detail = DETAILS[tier], worker = new Worker(new URL("./grow.worker.ts", import.meta.url), { type: "module" });

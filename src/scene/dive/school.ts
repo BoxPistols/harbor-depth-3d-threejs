@@ -9,7 +9,7 @@ import { fishGeometry, type Species } from "./species";
 import type { Ground, Vec3 } from "./terrain";
 
 /** 1つの群れ。dirは向き（長さは揃えていない） */
-export interface Shoal {
+interface Shoal {
   n: number;
   pos: Float32Array;
   dir: Float32Array;
