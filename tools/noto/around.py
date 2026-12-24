@@ -6,7 +6,7 @@
 import sys
 import cv2
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from photo import BEFORE_PHOTO, AFTER_PHOTO, SUN, grounds, level, read, save
+from photo import BEFORE_PHOTO, AFTER_PHOTO, SUN, grounds, level, measure, read, save
 from terrain import fill
 from tiles import *
 
@@ -73,7 +73,7 @@ def main():
     photos = []
     for layer, gain in zip((BEFORE_PHOTO, AFTER_PHOTO), np.load(os.path.join(CACHE, "gains.npy"))):
         colour, seen = read(layer, 15, lon, lat, BOX)
-        photos += [level(colour, seen, before, fine_step, SUN[layer]) * gain, seen]
+        photos += [level(colour, before, fine_step, SUN[layer], measure(colour, seen, before, fine_step, SUN[layer])) * gain, seen]
     edge = (np.maximum(np.abs(lon - LON0) * KX, np.abs(lat - LAT0) * KY) > NEAR - 4000) & (before > 1)
     for name, ground in zip(("around-before", "around-after"), grounds(*photos, before, after, fine_step)):
         plain = np.broadcast_to(np.median(ground[edge], 0).astype(np.float32), (3, 3, 3)).copy()

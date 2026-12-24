@@ -2,11 +2,13 @@
 
   python3 -I tools/noto/photo.py   （先に terrain.py を動かしておく）
 
-手を入れるのは次の4つだけ。写っている物の形は変えない。
+手を入れるのは次の5つ。陸に写っている物の形は変えない。
 1. 空気のかすみ（どの画素にも足されている明るさ）を引く
 2. 斜面の向きによる明るさの差をならす（3Dの側で、もう一度日差しを当てるため）
 3. 道・岸壁・浜のように、地震の前後で変わらない所の明るさと色合いをそろえる
-4. 海の水と白波は、まわりの岩と砂の色で埋める（海はブラウザで描く）
+4. 白く写りすぎる岩と砂の明るさを抑え、輪郭を少し立てる
+5. 海の水と白波を消す（海はブラウザで描く）。海の底は、地震後の写真に写っている所はその色、写っていない所は近くの色で埋める。
+   地震前の写真の海の底にも、この色を使う。海に浮かぶ船は消える
 """
 import sys
 import cv2
@@ -16,6 +18,9 @@ from tiles import *
 
 PHOTO = (136.7125, SOUTH, EAST, NORTH)                        # 写真を貼る範囲。これより西は、岩礁も写っていない海
 SIZE = (3072, 4096)                                           # 横・縦の画素数（1画素が約 0.94m）
+CLOSE = (0, -1000, 640, -290)                                 # 漁港と岩礁だけを細かく貼る範囲（場面の座標の西・北・東・南。m）。src/scene/uplift/ground.ts の CLOSE と同じ
+CLOSE_SIZE = (1600, 1776)                                     # 1画素が 0.4m
+HARBOR = (232, -760, 520, -495)                               # 漁港の中（同上）
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
 SUN = {BEFORE_PHOTO: (226, 50), AFTER_PHOTO: (207, 29)}       # 写真に写っている日差しの方角と高さ（度）。斜面の明るさから求めた
 
@@ -39,19 +44,39 @@ def read(layer, z, lon, lat, box):
     return np.stack([sample(colour[..., k], at, lon, lat, z) for k in range(3)], -1), seen
 
 
-def level(photo, seen, height, step, sun):
-    """かすみを引き、斜面の向きによる明るさの差をならす"""
-    land = seen & (height > 6)
-    photo = np.maximum(photo - np.percentile(photo[land][::7], 0.6, axis=0) * 0.9, 0)
+def facing(height, step, sun):
+    """日の当たり方（0〜1）と、斜面の急さ"""
     gy, gx = np.gradient(cv2.GaussianBlur(height, (0, 0), 9 / step), step)
     a, e = np.radians(sun)
-    facing = np.maximum((-gx * np.sin(a) * np.cos(e) + gy * np.cos(a) * np.cos(e) + np.sin(e)) / np.sqrt(1 + gx ** 2 + gy ** 2), 0)
-    hill = land & (np.hypot(gx, gy) > 0.15)
-    for k in range(3):                                        # 明るさ = a × 日の当たり方 + b に当てはめ、平らな所の明るさへ直す
-        slope, base = np.polyfit(facing[hill][::11], photo[..., k][hill][::11], 1)
-        c = max(base, 0) / max(slope, 1e-6) + 0.12
-        photo[..., k] *= np.clip((np.sin(e) + c) / (facing + c), 0.5, 2.6)
-    return photo
+    lit = np.maximum((-gx * np.sin(a) * np.cos(e) + gy * np.cos(a) * np.cos(e) + np.sin(e)) / np.sqrt(1 + gx ** 2 + gy ** 2), 0)
+    return lit, np.hypot(gx, gy)
+
+
+def measure(photo, seen, height, step, sun):
+    """かすみの明るさと、斜面の明るさの変わり方。変わり方は、明るさ = 傾き × (日の当たり方 + c) に当てはめた c"""
+    land = seen & (height > 6)
+    haze = np.percentile(photo[land][::7], 0.6, axis=0) * 0.9
+    lit, steep = facing(height, step, sun)
+    hill, out = land & (steep > 0.15), []
+    for k in range(3):
+        slope, base = np.polyfit(lit[hill][::11], np.maximum(photo[..., k][hill][::11] - haze[k], 0), 1)
+        out.append(max(base, 0) / max(slope, 1e-6) + 0.12)
+    return haze, np.array(out, np.float32)
+
+
+def level(photo, height, step, sun, measured):
+    """かすみを引き、斜面の向きによる明るさの差をならす"""
+    haze, c = measured
+    lit, _ = facing(height, step, sun)
+    return np.maximum(photo - haze, 0) * np.clip((np.sin(np.radians(sun[1])) + c) / (lit[..., None] + c), 0.5, 2.6)
+
+
+def soften(photo, step):
+    """白く写りすぎる岩と砂を、実物に近い反射率（岩と乾いた砂でおよそ 0.3）まで抑える。まわり 3m の明るさで決め、割れ目の濃淡は残す"""
+    l = photo @ LUMA
+    wide = cv2.GaussianBlur(l, (0, 0), 3 / step)
+    crisp = np.clip(l / np.maximum(cv2.GaussianBlur(l, (0, 0), 0.6 / step), 1e-3), 0.72, 1.25)          # 拡大してもぼけないように、輪郭を少し立てる
+    return photo * (crisp / (1 + 3.0 * np.maximum(wide - 0.12, 0)))[..., None]
 
 
 def spread(colour, known):
@@ -86,19 +111,22 @@ def match(a, sa, b, sb, before):
     return GREY / np.median(a[same], 0), GREY / np.median(b[same], 0)
 
 
-def grounds(a, sa, b, sb, before, after, step):
-    """海を取り除いた、地震前と地震後の地面の色"""
-    # 地震後：海面より上の所と、海面のすぐ下に写っている砂だけを使い、あとは近くの色で埋める
-    warm = b[..., 0] > 1.12 * b[..., 2]
+def grounds(a, sa, b, sb, before, after, step, harbor=None):
+    """海を取り除いた、地震前と地震後の地面の色。harbor は漁港の中の印"""
+    # 地震後：海面より上の所と、海面のすぐ下に写っている砂だけを使い、あとは近くの色で埋める。白波と、漁港に浮かぶ船は使わない
+    warm = (b[..., 0] > 1.12 * b[..., 2]) & (b[..., 0] > 1.02 * b[..., 1])
     near = distance_transform_edt(after <= 0) * step < 120
-    known = sb & ((after > 0.1) & ~(water(b) & (after < 1)) | near & warm & ~water(b))
+    if harbor is not None:
+        near &= ~harbor
+    foam = (after < 0.6) & (b @ LUMA > 0.45)
+    known = sb & ((after > 0.1) & ~(water(b) & (after < 1)) | near & warm & ~water(b)) & ~foam
     known &= ~binary_dilation(~sb, iterations=6)
     late = spread(np.where(known[..., None], b, 0), known)
     # 地震前の写真に写っていない海の底には、地震後の地面の色を使う（海から出たあとに写った、同じ場所の岩と砂）
     known = sa & (before > 0.15) & ~(water(a) & (before < 4))
     land = cv2.GaussianBlur(known.astype(np.float32), (0, 0), 1.2)[..., None]
     early = spread(np.where(known[..., None], a, 0), known) * land + late * (1 - land)
-    return early, late
+    return soften(early, step), soften(late, step)
 
 
 def save(name, ground, quality):
@@ -109,38 +137,84 @@ def save(name, ground, quality):
         print(f"{name}{suffix}.webp: {os.path.getsize(path) / 1024:.0f} KB")
 
 
-def main():
+def place(x, z):
+    """場面の座標 → 経度・緯度"""
+    return (WEST + EAST) / 2 + x / KX, (SOUTH + NORTH) / 2 - z / KY
+
+
+def heights(lon, lat):
+    """地震前と地震後の高さ"""
     core = np.load(os.path.join(CACHE, "core.npz"))
-    lon, lat = np.meshgrid(np.linspace(PHOTO[0], PHOTO[2], SIZE[0]), np.linspace(PHOTO[3], PHOTO[1], SIZE[1]))
-    step = (PHOTO[2] - PHOTO[0]) * KX / SIZE[0]
     at = np.array([(NORTH - lat) / (NORTH - SOUTH) * (ROWS - 1), (lon - WEST) / (EAST - WEST) * (COLS - 1)])
     before = map_coordinates(core["height"], at, order=1, output=np.float32)
-    after = before + map_coordinates(core["up"], at, order=1, output=np.float32)
-    photos = []
+    return before, before + map_coordinates(core["up"], at, order=1, output=np.float32)
+
+
+def within(box, lon, lat):
+    x, z = (lon - (WEST + EAST) / 2) * KX, ((SOUTH + NORTH) / 2 - lat) * KY
+    return (x > box[0]) & (x < box[2]) & (z > box[1]) & (z < box[3])
+
+
+def main():
+    lon, lat = np.meshgrid(np.linspace(PHOTO[0], PHOTO[2], SIZE[0]), np.linspace(PHOTO[3], PHOTO[1], SIZE[1]))
+    step = (PHOTO[2] - PHOTO[0]) * KX / SIZE[0]
+    before, after = heights(lon, lat)
+    photos, measured = [], {}
     for layer in (BEFORE_PHOTO, AFTER_PHOTO):
         colour, seen = read(layer, 17, lon, lat, PHOTO)
-        photos += [level(colour, seen, before, step, SUN[layer]), seen]
+        measured[layer] = measure(colour, seen, before, step, SUN[layer])
+        photos += [level(colour, before, step, SUN[layer], measured[layer]), seen]
     a, sa, b, sb = photos
     gains = match(a, sa, b, sb, before)
     np.save(os.path.join(CACHE, "gains.npy"), np.stack(gains))
     print("色をそろえる倍率 前", gains[0], "後", gains[1])
     a, b = a * gains[0], b * gains[1]
-    early, late = grounds(a, sa, b, sb, before, after, step)
+    early, late = grounds(a, sa, b, sb, before, after, step, within(HARBOR, lon, lat))
     save("before", early, 80)
     save("after", late, 80)
     canopy(a, before, step)
+
+    # 漁港と岩礁：同じ加工を、もう1段細かい写真にかける
+    (west, north), (east, south) = place(*CLOSE[:2]), place(*CLOSE[2:])
+    margin = 40 / KX                                          # 縁の近くの色が、範囲の外を使って決まるように、広めに作ってから切り取る
+    lon, lat = np.meshgrid(np.linspace(west, east, CLOSE_SIZE[0]), np.linspace(north, south, CLOSE_SIZE[1]))
+    step = (CLOSE[2] - CLOSE[0]) / CLOSE_SIZE[0]
+    before, after = heights(lon, lat)
+    photos = []
+    for layer, gain in zip((BEFORE_PHOTO, AFTER_PHOTO), gains):
+        colour, seen = read(layer, 18, lon, lat, (west - margin, south - margin, east + margin, north + margin))
+        photos += [level(colour, before, step, SUN[layer], measured[layer]) * gain, seen]
+    early, late = grounds(*photos, before, after, step, within(HARBOR, lon, lat))
+    save("close-before", early, 84)
+    save("close-after", late, 84)
+    blocks(late)
+
+
+def blocks(photo):
+    """blocks.bin：消波ブロックの位置（terrain.py が決めた）に、写真の明るさを足して書き出す"""
+    x, z, top, size = np.load(os.path.join(CACHE, "blocks.npy"))
+    at = lambda v, low, high, n: np.clip(((v - low) / (high - low) * n).astype(int), 0, n - 1)
+    light = cv2.GaussianBlur(photo @ LUMA, (0, 0), 3)[at(z, CLOSE[1], CLOSE[3], CLOSE_SIZE[1]), at(x, CLOSE[0], CLOSE[2], CLOSE_SIZE[0])]
+    tone = np.where(x < CLOSE[2], np.clip(light / 0.5 * 255, 0, 255), 100)    # 砂浜の列は細かい写真の外なので、ならした値
+    raw = np.uint32(len(x)).tobytes() + np.round(np.concatenate([x * 20, z * 20, top * 100])).astype(np.int16).tobytes() + (size > 1.2).astype(np.uint8).tobytes() + tone.astype(np.uint8).tobytes()
+    c = zlib.compressobj(9, zlib.DEFLATED, -15)
+    with open(os.path.join(OUT, "blocks.bin"), "wb") as f:
+        f.write(c.compress(raw) + c.flush())
+    print(f"blocks.bin: {os.path.getsize(os.path.join(OUT, 'blocks.bin')) / 1024:.0f} KB")
 
 
 def canopy(photo, height, step):
     """林の樹冠の高さ（見た目のための推定）。夏の写真で緑が濃く、こまかい陰のある所を林とみなし、梢の明るさから凹凸をつける"""
     l = photo @ LUMA
-    green = photo[..., 1] / np.maximum(photo[..., 0], 1e-4)
+    # 青黒い瓦屋根を林と間違えないように、緑が青よりはっきり強い所だけを使う
+    leaf = cv2.GaussianBlur(photo, (0, 0), 4 / step)
     soft = cv2.GaussianBlur(l, (0, 0), 6 / step)
     rough = np.sqrt(np.maximum(cv2.GaussianBlur((l - soft) ** 2, (0, 0), 6 / step), 0)) / np.maximum(soft, 1e-3)
-    wood = (cv2.GaussianBlur(green, (0, 0), 4 / step) > 1.16) & (soft < 0.13) & (rough > 0.17) & (height > 3)
+    wood = (leaf[..., 1] > 1.16 * leaf[..., 0]) & (leaf[..., 1] > 1.3 * leaf[..., 2]) & (soft < 0.13) & (rough > 0.17) & (height > 3)
     disk = lambda m: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(m / step) | 1,) * 2)
     wood = cv2.morphologyEx(cv2.morphologyEx(wood.astype(np.uint8), cv2.MORPH_OPEN, disk(9)), cv2.MORPH_CLOSE, disk(14))
     crown = np.clip((cv2.GaussianBlur(l, (0, 0), 1.6 / step) - soft) / np.maximum(soft, 1e-3) / 0.35, -1, 1)
+    wood[leaf[..., 1] < 1.08 * leaf[..., 0]] = 0             # 林の中の道は、盛り上げない
     tall = cv2.GaussianBlur(wood.astype(np.float32), (0, 0), 2.5 / step) * (7.5 + 3.5 * crown)
     lon, lat = grid()
     at = np.array([(PHOTO[3] - lat) / (PHOTO[3] - PHOTO[1]) * (SIZE[1] - 1), (lon - PHOTO[0]) / (PHOTO[2] - PHOTO[0]) * (SIZE[0] - 1)])

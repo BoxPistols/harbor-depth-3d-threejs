@@ -110,6 +110,7 @@ export class UpliftScene {
     e.sun.castShadow = false;
     e.sun.shadow.matrix.makeScale(0, 0, 0).setPosition(-1, -1, -1);
     this.ground = createGround(data, this.tier, this.drawer, e.air, this.tier !== "low" || this.gl.extensions.has("EXT_color_buffer_float"));
+    this.ground.setPixel(this.ratio);
     const image = (bytes: Uint8Array, size: number, format: THREE.PixelFormat) => new THREE.DataTexture(bytes as Uint8Array<ArrayBuffer>, size, size, format);
     this.field = [image(data.sea, SEA.near, THREE.RGBAFormat), image(data.seaFar, SEA.far, THREE.RGFormat)];
     this.rig = new CameraRig(canvas, this.home, 1900, (x, z) => this.heightAt(x, z));
@@ -310,6 +311,7 @@ export class UpliftScene {
     if (ratio === this.ratio) return;
     this.ratio = ratio;
     this.engine.setSize(this.w, this.h, ratio);
+    this.ground.setPixel(ratio);
   }
   /** 描くのが追いつかない端末では、画素の細かさを少しずつ下げる。上げ直すと行き来するので、下げるだけ */
   private pace(ms: number) {

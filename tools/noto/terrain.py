@@ -1,9 +1,12 @@
 """地形：地震前の高さの格子（bed.bin）と、値の出どころ（kind.bin）、まわりの低い細かさの地形（around.bin）を作る。
 
 1. 測ってある陸（地震前）  標高タイル dem5a のテキスト版。更新が止まっていて、地震前の測量のまま残っている
-2. 地震で海から出た所      標高タイル dem1a_png（2024年3〜5月の航空レーザ測量）から、断層モデルの隆起を引く
+2. 地震で海から出た所      標高タイル dem1a_png（地震後の航空レーザ測量。時期の記載は見つかっていない）から、断層モデルの隆起を引く
    漁港の防波堤と岸壁も、こちらを使う（1 の 5m の升では、斜めの防波堤が階段の形になるため）
 3. 今も海の下の所          推定。地震後の海岸線からの距離と、砂浜の平衡断面（水深 = 0.1 × 距離^(2/3)。Dean 1977）
+4. 消波ブロックの山        推定。標高タイルでは取り除かれているので、写真で範囲を読み、山の形を足す
+
+ほかに、岩場の細かい起伏（relief.bin）と、消波ブロックを1つずつ置く位置（blocks.bin）を書く。
 """
 import json
 import sys
@@ -16,8 +19,16 @@ LAND, SURVEYED, GUESS = 0, 1, 2                               # kind.bin の値�
 BOX = (WEST, SOUTH, EAST, NORTH)
 DEAN = 0.1
 PORT = (180, -780, 580, -280)                                 # 漁港のまわり（場面の座標の西・北・東・南。m）
-# 消波ブロックの列（写真から読んだ、両端の経度・緯度）。標高タイルでは取り除かれているので、海面から 1.2m 出ていたとみなす
-BLOCKS = [
+BOAT = (398, -526, 428, -502)                                 # 漁港に浮かぶ船。標高タイルに船の高さが入っているので、海として扱う（同上）
+# 消波ブロックの山（写真から読んだ範囲。角は場面の座標。m）。地震前の、すその高さ（m）・山の高さ（m）・ブロックの足の長さ（0.9 か 1.6）は、写真からの見込み
+PILES = [
+    ([(228, -645), (210, -655), (206, -620), (204, -580), (199, -556), (199, -536), (208, -510), (221, -482), (231, -457), (236, -440), (263, -440), (247, -482.5), (240, -492), (220.5, -553), (226.5, -640)], -3.5, 4.0, 1.6),
+    ([(293, -800), (282, -797), (268, -755), (250, -720), (237, -698), (226, -672), (210, -655), (228, -645), (240, -665), (256, -700), (266, -722), (281, -757)], -1.5, 3.0, 0.9),
+    ([(301, -328), (312, -334), (314.5, -330.5), (327, -303.5), (318, -297), (303, -304)], -3.5, 2.2, 1.6),
+    ([(407, -492), (413, -482), (428, -477), (440, -480), (470, -481), (497, -485), (502, -494)], -2.0, 1.8, 0.9),
+]
+# 砂浜の沖の、消波ブロックの列（両端の経度・緯度）。幅は 13m
+ROWS_OFF = [
     ((136.73102, 37.29265), (136.73159, 37.29235)),
     ((136.73193, 37.29220), (136.73239, 37.29163)),
     ((136.73252, 37.29140), (136.73312, 37.29065)),
@@ -27,6 +38,13 @@ BLOCKS = [
     ((136.73145, 37.27891), (136.73118, 37.27812)),
     ((136.73104, 37.27783), (136.73088, 37.27708)),
     ((136.73073, 37.27683), (136.73034, 37.27608)),
+]
+# 漁港の岸壁の縁（1m の標高タイルで高さが急に変わる所に、直線を当てはめた。陸の側へ 5m の幅をつけた形。同上）
+QUAYS = [
+    [(236, -636.5), (332.2, -656), (331.2, -661), (235, -641.4)],
+    [(332.2, -656), (363, -735), (358.3, -736.8), (327.5, -657.8)],
+    [(363, -735), (500, -660), (502.4, -664.4), (365.4, -739.4)],
+    [(502, -598), (471.2, -501.8), (476, -500.4), (506.8, -596.6)],
 ]
 # 漁港の防波堤と突堤の輪郭（1m の標高タイルから読んだ、角の場面の座標。x が東、z が南。m）。高さの違う所ごとに、凸の形に分ける
 WALLS = [
@@ -93,17 +111,86 @@ def survey(image, origin, lon, lat):
 def walls(image, origin):
     """防波堤と突堤の輪郭と、地震前の天端の高さ（m）。高さは、輪郭の中の標高の中央値から、断層モデルの隆起を引く"""
     out = []
-    for corners in WALLS:
+    for corners in WALLS + QUAYS:
+        quay = corners in QUAYS
         x0, z0 = np.floor(np.min(corners, 0)).astype(int)
         x, z = np.meshgrid(x0 + np.arange(110) + 0.5, z0 + np.arange(110) + 0.5)
         inside = np.zeros(x.shape, np.uint8)
         cv2.fillPoly(inside, [np.round((np.array(corners) - (x0, z0)) * 16).astype(np.int32)], 1, shift=4)
         lon, lat = (WEST + EAST) / 2 + x / KX, (SOUTH + NORTH) / 2 - z / KY
         height = (sample(image, origin, lon, lat, 17, 0) - model_uplift(lon, lat))[inside > 0]
-        out.append({"at": corners, "top": round(float(np.nanmedian(height)), 2)})
+        # 岸壁の上は陸の面と同じ高さなので、重なってちらつかないように 0.1m だけ高く描く
+        out.append({"at": corners, "top": round(float(np.nanmedian(height)) + 0.1 * quay, 2), "quay": quay})
         print(f"防波堤 {corners[0]}: 地震前の天端 {out[-1]['top']}m")
     with open(os.path.join(OUT, "walls.json"), "w") as f:
         json.dump(out, f, separators=(",", ":"))
+
+
+def piles():
+    """消波ブロックの山：範囲の角、すその高さ、山の高さ、ブロックの足の長さ"""
+    out = list(PILES)
+    for ends in ROWS_OFF:
+        a, b = (np.array([(lon - (WEST + EAST) / 2) * KX, ((SOUTH + NORTH) / 2 - lat) * KY]) for lon, lat in ends)
+        side = np.array([a[1] - b[1], b[0] - a[0]]) / np.hypot(*(b - a)) * 6.5
+        out.append(([tuple(p) for p in (a + side, b + side, b - side, a - side)], -3.0, 1.4, 1.6))
+    return out
+
+
+def inside(corners, x, z):
+    """点の表 x・z が、多角形の中か"""
+    shape = np.array(corners, np.float32).reshape(-1, 1, 2)
+    return np.array([cv2.pointPolygonTest(shape, (float(a), float(b)), False) >= 0 for a, b in zip(x.ravel(), z.ravel())]).reshape(x.shape)
+
+
+def raise_piles(height, kind, x, z):
+    """山の形：すそから 1:1.2 で上がり、山の高さで頭打ち。芯の高さなので、ブロックの分だけ低くする"""
+    for corners, toe, crown, size in piles():
+        (x0, z0), (x1, z1) = np.min(corners, 0) - 3, np.max(corners, 0) + 3
+        part = (slice(*np.searchsorted(z[:, 0], (z0, z1))), slice(*np.searchsorted(x[0], (x0, x1))))
+        within = inside(corners, x[part], z[part])
+        rise = np.minimum(toe + distance_transform_edt(np.pad(within, 1))[1:-1, 1:-1] * STEP / 1.2, crown) - size * 0.4
+        higher = within & (rise > height[part])
+        height[part][higher], kind[part][higher] = rise[higher], GUESS
+
+
+def blocks(height, x, z):
+    """消波ブロックを1つずつ置く位置（blocks.bin。形式は sites/fukude と同じ）。山の範囲に、重なりすぎない間隔で散らす"""
+    random, found = np.random.default_rng(7), []
+    for corners, _, _, size in piles():
+        near, (low, high) = size * 1.55, (np.min(corners, 0), np.max(corners, 0))
+        tries = random.uniform(low, high, (int(np.prod(high - low) / size ** 2 * 14), 2))
+        tries, kept = tries[inside(corners, tries[:, 0], tries[:, 1])], np.empty((0, 2))
+        for p in tries:
+            if not len(kept) or np.min(np.hypot(*(kept - p).T)) > near:
+                kept = np.vstack([kept, p])
+        found += [(px, pz, size) for px, pz in kept]
+    px, pz, size = np.array(found).T
+    at = np.array([(pz / HEIGHT + 0.5) * (ROWS - 1), (px / WIDTH + 0.5) * (COLS - 1)])
+    top = map_coordinates(height, at, order=1) + size * 0.75
+    np.save(os.path.join(CACHE, "blocks.npy"), np.stack([px, pz, top, size]))
+    print("消波ブロック", len(px), "個")
+
+
+RELIEF = (-160, -1941, 640, -280)                             # 細かい起伏を持つ範囲（場面の座標の西・北・東・南。m）。1m 格子
+def relief(image, origin, height, up, kind):
+    """岩場と岸壁の細かい起伏（m）：1m の標高タイルから、2.5m 格子の高さと、10m ほどより大きいずれを引いた残り。どれも測った値"""
+    fx, fz = np.meshgrid(np.arange(RELIEF[0], RELIEF[2]) + 0.5, np.arange(RELIEF[1], RELIEF[3]) + 0.5)
+    fine = sample(image, origin, (WEST + EAST) / 2 + fx / KX, (SOUTH + NORTH) / 2 - fz / KY, 17)
+    at = np.array([(fz / HEIGHT + 0.5) * (ROWS - 1), (fx / WIDTH + 0.5) * (COLS - 1)])
+    base = map_coordinates(height + up, at, order=1, output=np.float32)
+    rock = map_coordinates((kind != LAND).astype(np.float32), at, order=0) > 0
+    known = np.isfinite(fine)
+    gap, weight = np.where(known, fine - base, 0), known.astype(np.float32)
+    gap -= cv2.GaussianBlur(gap, (0, 0), 6) / np.maximum(cv2.GaussianBlur(weight, (0, 0), 6), 0.05)
+    # 山の斜面と道の1mの値には、木を取り除いた跡の段が残っているので使わない。消波ブロックと防波堤は、別の形で描く
+    keep = known & (rock | (base < 6)) & (base < 9)
+    for corners in [c for c, *_ in piles()] + WALLS + QUAYS:
+        shape = np.round((np.array(corners) - (RELIEF[0], RELIEF[1])) * 16).astype(np.int32)
+        cut = np.zeros(keep.shape, np.uint8)
+        cv2.fillPoly(cut, [shape], 1, shift=4)
+        keep &= cv2.dilate(cut, np.ones((5, 5), np.uint8)) == 0
+    soft = np.minimum(cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 1), keep)
+    write_grid("relief.bin", np.clip(gap, -2, 2) * soft, 0.05)
 
 
 def core():
@@ -112,6 +199,7 @@ def core():
     dem5, at5 = mosaic("dem5a", 15, BOX, "txt", height_text, 0)
     dem1, at1 = mosaic("dem1a_png", 17, BOX, "png", height_png, 0)
     before, up, (after, cover) = sample(dem5, at5, lon, lat, 15), model_uplift(lon, lat), survey(dem1, at1, lon, lat)
+    cover[(x > BOAT[0]) & (x < BOAT[2]) & (z > BOAT[1]) & (z < BOAT[3])] = 0
     mean, after = after, np.where(cover > 0.5, after, np.nan)
     port = np.clip(np.minimum(np.minimum(x - PORT[0], PORT[2] - x), np.minimum(z - PORT[1], PORT[3] - z)) / 30, 0, 1)
     known = np.where(port == 0, before, np.where(port < 1, before + (np.where(np.isfinite(after), after - up, before) - before) * port, np.nan))
@@ -119,12 +207,7 @@ def core():
     # 陸と海の境目の升は、陸が占める割合で高さを混ぜる。境目の線が、升の階段の形にならないようにするため
     edge = (cover > 0) & (cover < 1) & ~np.isfinite(known) & (cv2.dilate((kind == GUESS).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)
     height[edge] = (cover * mean - (1 - cover) * 0.15 - up)[edge]
-    for (lon0, lat0), (lon1, lat1) in BLOCKS:
-        line = np.zeros(height.shape, np.uint8)
-        ends = [(round((x - WEST) / (EAST - WEST) * (COLS - 1)), round((NORTH - y) / (NORTH - SOUTH) * (ROWS - 1))) for x, y in ((lon0, lat0), (lon1, lat1))]
-        cv2.line(line, *ends, 1, 4)
-        height[line > 0] = np.maximum(height[line > 0], 1.2)
-        kind[line > 0] = GUESS
+    raise_piles(height, kind, x, z)
 
     # モデルと測量の差：地震の前後どちらも測ってある、平らな陸で比べる
     gy, gx = np.gradient(before, STEP)
@@ -137,6 +220,8 @@ def core():
     print(f"海から陸になった面積 {emerged.sum() * STEP * HEIGHT / (ROWS - 1) / 1e4:.1f}ha、うち推定の升 {(emerged & (kind == GUESS)).sum() * STEP ** 2 / 1e4:.2f}ha")
     np.savez_compressed(os.path.join(CACHE, "core.npz"), height=height, kind=kind, up=up, after=after)
     walls(dem1, at1)
+    blocks(height, x, z)
+    relief(dem1, at1, height, up, kind)
     write_grid("bed.bin", height, 0.05)
     write_grid("kind.bin", kind.astype(np.float32), 1)
     return height
