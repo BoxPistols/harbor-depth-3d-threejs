@@ -78,7 +78,7 @@ test("展示会モード：サウンドをONにしても続き、最初の場面
   await expect(sound).toHaveAttribute("aria-pressed", "true");
   await expect(sound).toContainText("ON");
   await expect(show).toBeVisible();
-  // 拍は最初の場面から刻む
+  // 和音と鈴は最初の場面から鳴る
   await expect.poll(() => page.evaluate(() => (window as unknown as { __tones: number }).__tones), { timeout: 15_000 }).toBeGreaterThan(5);
   // 画面に触れて抜けると音は止まり、次に始めたときはOFFから始まる
   // （音のボタンにフォーカスがあるとキーは見張りに届かないので、3Dに触れて抜ける）
