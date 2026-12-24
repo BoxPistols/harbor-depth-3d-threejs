@@ -150,10 +150,11 @@ export class DiveScene {
 
   /** シェーダーを先に用意する。仕上げのある段では、画面ではなく画像へ描くときの形で用意する */
   private async compile({ scene, post }: Dressed) {
-    const target = post && new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-    this.gl.setRenderTarget(target);
-    const ready = this.gl.compileAsync(scene, this.camera);
-    this.gl.setRenderTarget(null);
+    const { gl } = this, target = post && new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    gl.setRenderTarget(target);
+    // 並行して用意する機能が無い環境では、終わるのを待てないので、始めるだけにする
+    const ready = gl.extensions.has("KHR_parallel_shader_compile") ? gl.compileAsync(scene, this.camera) : gl.compile(scene, this.camera);
+    gl.setRenderTarget(null);
     await ready;
     target?.dispose();
   }

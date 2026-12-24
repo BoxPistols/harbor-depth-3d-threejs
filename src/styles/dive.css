@@ -2,18 +2,22 @@
 .dive { position: fixed; inset: 0; overflow: hidden; background: var(--sunken); }
 .dive canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -2px; }
 .dive canvas.dragging { cursor: grabbing; }
-.glass-btn { background: var(--glass); border-color: var(--glass-line); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); min-height: 44px; border-radius: 12px; }
+/* 海に重ねる板は、どれも後ろの眺めが透ける薄い板にする。薄い板の上の文字は、読めるように --fg だけを使う */
+.dive .glass { background: var(--glass-thin); }
+.glass-btn { background: var(--glass-thin); border-color: var(--glass-line); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); min-height: 44px; border-radius: 12px; }
 .dive-top { position: absolute; left: 12px; top: 12px; z-index: 2; display: flex; gap: 8px; }
 .dive-top .btn { align-self: auto; }
-.dive-site { color: var(--muted); padding-left: 8px; margin-left: 2px; border-left: 1px solid var(--glass-line); }
+.dive-site { font-weight: 400; padding-left: 8px; margin-left: 2px; border-left: 1px solid var(--glass-line); }
 .dive-gauges { left: 12px; top: 68px; z-index: 2; display: grid; grid-template-columns: auto auto; gap: 6px 20px; padding: 14px 18px; min-width: 230px; border-radius: var(--r-panel); pointer-events: none; }
 .dive-gauges > div { display: flex; flex-direction: column; }
 .dive-gauges .main, .dive-gauges .wide { grid-column: 1 / -1; }
-.dive-gauges dt { font-size: 12px; color: var(--muted); }
+.dive-gauges dt { font-size: 12px; }
 .dive-gauges dd { font-variant-numeric: tabular-nums; font-size: 16px; font-weight: 600; }
 .dive-gauges .main dd { font-size: 34px; line-height: 1.1; letter-spacing: -0.02em; }
 .dive-gauges .wide dd { font-size: 14px; font-weight: 400; }
 .dive .compass { top: 12px; bottom: auto; z-index: 2; transform: none; }
+.dive .compass span { color: var(--fg); }
+.dive .compass .c-tick { stroke: var(--fg); }
 .dive-keys { left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 2; display: flex; gap: 16px; padding: 8px 14px; font-size: 13px; white-space: nowrap; pointer-events: none; }
 .dive-keys span { display: inline-flex; align-items: center; gap: 4px; }
 .dive-keys kbd { margin: 0; min-width: 22px; padding: 1px 5px; border-radius: 5px; background: var(--veil-strong); text-align: center; opacity: 1; }
@@ -67,6 +71,17 @@
 /* 広い画面では右へ寄せ、泳ぐ先の正面を空ける */
 @media (min-width: 1100px) {
   .dive-sites { margin: auto 84px auto auto; }
+}
+/* 携帯では、架空の海の行までスクロールせずに見えるよう、福田漁港のポイントを2列に詰め、説明を省く */
+@media (max-width: 720px), (max-height: 520px) {
+  .dive-sites-head { padding: 8px 8px 4px 16px; }
+  .dive-sites h2 { font-size: 16px; }
+  .dive-sites-in { padding: 0 16px 14px; gap: 12px; }
+  .dive-sites p { margin-bottom: 6px; line-height: 1.5; }
+  .dive-sites .two { display: grid; grid-template-columns: 1fr 1fr; }
+  .dive-sites .two .dive-site-btn { height: 100%; grid-template-columns: 1fr; padding: 4px 10px; }
+  .dive-sites .two .depth { justify-self: start; }
+  .dive-sites .two .note { display: none; }
 }
 /* 縦に持った携帯では、下から6割までに収め、上に海を残す */
 @media (max-width: 720px) and (orientation: portrait) {

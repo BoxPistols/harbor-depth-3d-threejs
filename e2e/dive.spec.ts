@@ -31,6 +31,8 @@ test("見出しの「潜る」から開き、ポイントを選ぶと計器が�
   await expect(gauge(page, "水深")).toHaveText(/^\d+\.\dm$/);
   const start = await meters(page, "水深");
   expect(start).toBeGreaterThan(6);
+  // 最大水深は、潜り始めの深さから数える
+  expect(await meters(page, "最大水深")).toBeGreaterThanOrEqual(start - 0.05);
   await expect(gauge(page, "現在地")).toHaveText("外海");
   expect(await meters(page, "海底まで")).toBeGreaterThan(0.5);
 
@@ -171,6 +173,8 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
       const box = (await sites(page).boundingBox())!;
       // 一覧は画面の6割までで、残りに海が見える。長い分は、一覧の中でスクロールする
       expect((box.width * box.height) / (width * height)).toBeLessThanOrEqual(0.6);
+      // 縦に持てば架空の海の行まで、横に持ってもその見出しまでは、スクロールせずに見える
+      await expect(height > width ? sites(page).getByRole("button", { name: /青の洞窟/ }) : sites(page).getByRole("heading", { name: "スキューバダイビング（架空の海）" })).toBeInViewport({ ratio: 1 });
       const item = sites(page).getByRole("button", { name: /南国の海/ });
       await item.scrollIntoViewIfNeeded();
       await item.tap();

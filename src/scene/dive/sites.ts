@@ -34,8 +34,8 @@ export const SITES: (HarborSite & { depth: number })[] = [
 
 /** 架空の海 */
 export const BONUS: BonusSite[] = [
-  { sea: "blue-cave", id: "blue-cave", name: "青の洞窟", note: "岩の口から日が差し込み、水が青く光る洞窟。口の外は岩壁と砂の棚", x: 1, y: -4.6, z: -3, heading: 176, pitch: 2 },
-  { sea: "tropical", id: "tropical", name: "南国の海", note: "白い砂の水路とサンゴ礁。小魚の群れとウミガメが泳ぐ", x: 0, y: -5.2, z: 31, heading: 0, pitch: 1 },
+  { sea: "blue-cave", id: "blue-cave", name: "青の洞窟", note: "岩の口と天井の割れ目から日が差し、水が青く光る", x: 1, y: -4.6, z: -3, heading: 176, pitch: 2 },
+  { sea: "tropical", id: "tropical", name: "南国の海", note: "白い砂の水路とサンゴ礁。魚の群れとウミガメ", x: 0, y: -5.2, z: 31, heading: 0, pitch: 1 },
 ];
 
 /** ポイントから潜り始めるときの状態。底からの高さは、海面の下に収まる範囲に丸める */

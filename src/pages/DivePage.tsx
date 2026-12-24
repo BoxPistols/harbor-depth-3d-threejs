@@ -164,7 +164,10 @@ function SiteDialog({ current, onChoose, onClose }: { current: DiveSite; onChoos
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
-    if (d && !d.open) d.showModal();
+    if (!d || d.open) return;
+    d.showModal();
+    // 一覧が長くて隠れるときも、今いる所の行が見えるようにする
+    d.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }, []);
   const row = (s: DiveSite, depth?: number) => (
     <li key={s.id}>
@@ -184,12 +187,12 @@ function SiteDialog({ current, onChoose, onClose }: { current: DiveSite; onChoos
       <div className="dive-sites-in">
         <section aria-labelledby="dive-harbor">
           <h3 id="dive-harbor">福田漁港（実測の海底）</h3>
-          <p>実測の水深から作った海底を、実際の大きさで泳げます。水の色・にごり・魚は雰囲気のための表現です。</p>
-          <ul>{SITES.map((s) => row(s, s.depth))}</ul>
+          <p>実測の水深から作った海底を、実寸で泳げます。水の色と魚は、雰囲気のための表現です。</p>
+          <ul className="two">{SITES.map((s) => row(s, s.depth))}</ul>
         </section>
         <section aria-labelledby="dive-bonus">
           <h3 id="dive-bonus">スキューバダイビング（架空の海）</h3>
-          <p>実在の場所ではなく、計算で作った海です。計器には、その海の中で泳いでいる位置の値を出します。</p>
+          <p>実在の場所ではなく、計算で作った海です。計器の値も、その海の中のものです。</p>
           <ul>{BONUS.map((s) => row(s))}</ul>
         </section>
       </div>
