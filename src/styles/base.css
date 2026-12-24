@@ -9,6 +9,12 @@ body {
 }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 button { -webkit-tap-highlight-color: transparent; }
+/* 押す・引く部品と3Dの上では、押し続けても文字を選ばせない。iPhoneでは、長押しするといちばん近い文字が選ばれ、
+   「コピー・調べる」のメニューが操作の上に出る。文章と入力欄は、これまでどおり選べる。
+   -webkit- はSafariが使う名前（ビルドは足してくれない） */
+button, label, summary, input[type="range"], .btn, .tabs a, .view, .dive, .grip, .board[data-size="peek"], .profile svg { -webkit-user-select: none; user-select: none; }
+button, .view, .dive, .grip { -webkit-touch-callout: none; }
+input:not([type="range"]), textarea, dialog { -webkit-user-select: text; user-select: text; }
 h1, h2, h3, p, dl, dd, ol, ul, figure { margin: 0; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 code, pre, kbd { font-family: var(--mono); }

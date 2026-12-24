@@ -8,6 +8,7 @@ import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRe
 import { uplift as U } from "../design/tokens";
 import { threeColor } from "../design/three";
 import { sceneAt, spotAt, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
+import { blockDoubleTouch } from "../lib/touch";
 import { createEngine, detectTier, paintFor, tierFrom, type Engine, type SeaPlace, type Tier, type Weather } from "./engine";
 import { createDrawer, type Drawer } from "./engine/passes";
 import { CameraRig, type Insets, type View } from "./port/camera";
@@ -83,6 +84,7 @@ export class UpliftScene {
   private h = 0;
   private ratio: number;
   private minFrameMs = 0;
+  private unblock: () => void;
   private lastDraw = -Infinity;
   private lastInput = -Infinity;
   private dirty = true;
@@ -127,6 +129,7 @@ export class UpliftScene {
       this.addLabel("zlabel", PORT.name, x, 24, z);
     }
     this.applyWeather();
+    this.unblock = blockDoubleTouch(canvas);
     canvas.addEventListener("pointerdown", this.handleDown);
     canvas.addEventListener("pointerup", this.handleUp);
     canvas.addEventListener("pointermove", this.handleMove);
@@ -375,6 +378,7 @@ export class UpliftScene {
     c.removeEventListener("wheel", this.handleWheel);
     c.removeEventListener("webglcontextlost", this.handleLost);
     c.removeEventListener("webglcontextrestored", this.handleRestored);
+    this.unblock();
     this.setSection(null, null);
     this.setMarks([]);
     this.rig.dispose();
