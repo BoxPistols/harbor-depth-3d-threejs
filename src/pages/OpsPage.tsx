@@ -32,6 +32,8 @@ import { BoatDetail, Overview, SectionDetail, ZoneDetail } from "./ops/Detail";
 import { ShowcasePanel } from "./ops/ShowcasePanel";
 import { SourcesDialog } from "./ops/SourcesDialog";
 import { DEFAULT_LAYERS, LayersMenu, Legend, LookSwitch, TrackPlayer, ViewTools, YearSlider } from "./ops/Stage";
+import { loadUplift } from "../scene/uplift/load";
+import { StatusBar } from "../ui/StatusBar";
 import { Readout, ScaleBar, StatusStrip } from "./ops/StatusStrip";
 import { ROLES, makeDraft, type Role, type Selection, type Tab, type ZoneRow } from "./ops/model";
 import { SHOW_START, showScenes, shownAt, useShowcase } from "./ops/showcase";
@@ -164,13 +166,16 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   useEffect(() => { sceneRef.current?.setTracks(BOATS, boat?.id ?? null); }, [ready, boat, sceneRef]);
   useEffect(() => { sceneRef.current?.setDig(digging && zoneId ? [zoneId] : []); }, [ready, digging, zoneId, sceneRef]);
   useEffect(() => { sceneRef.current?.setPlan(plan && !showcase); }, [ready, plan, showcase, sceneRef]);
-  // 隆起を重ねている間は、下の港の3Dが隠れるので、描く回数を落として計算を譲る
+  // 隆起を重ねている間は、下の港の3Dが隠れるので、ほとんど描かずに計算を譲る
   useEffect(() => {
     if (!on?.uplift) return;
     const sc = sceneRef.current;
-    sc?.setMaxFps(2);
+    sc?.setMaxFps(0.1);
     return () => sc?.setMaxFps(Number(new URLSearchParams(window.location.search).get("fps")) || 0);
   }, [on?.uplift, sceneRef]);
+
+  // 能登の場面の地形は、1つ前の日の入りの場面のうちに読んでおく
+  useEffect(() => { if (on?.dusk) void loadUplift().catch(() => {}); }, [on?.dusk]);
 
   // 板に隠れていない所の真ん中に、見ている所が来るようにする
   useEffect(() => {
@@ -375,7 +380,8 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
         </section>
       </main>
 
-      <StatusStrip meta={site?.data.meta ?? null} hover={hover} scale={scale} zoneNameAt={zoneNameAt} years={year} exag={layers.exag} onSources={() => setSources(true)} />
+      {/* 能登の場面では、福田漁港の縮尺と「地形と水深は実測」の断りを出さない */}
+      {on?.uplift && !failed ? <StatusBar items={[]} note="研究・検証用の暫定モデル。防災の判断には使わない" /> : <StatusStrip meta={site?.data.meta ?? null} hover={hover} scale={scale} zoneNameAt={zoneNameAt} years={year} exag={layers.exag} onSources={() => setSources(true)} />}
 
       {welcome && <Welcome onStart={startTour} onSkip={() => setWelcome(false)} />}
       {help && <HelpDrawer page="ops" onClose={() => setHelp(false)} onTour={startTour} />}

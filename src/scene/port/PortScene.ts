@@ -548,8 +548,8 @@ export class PortScene {
     this.bed?.setStyle({
       ramp: DEPTH.ramp.map((c) => threeColor(c)), danger: themeColor(mark.danger, dark), caution: themeColor(mark.caution, dark), safe: themeColor(mark.safe, dark),
       unknown: threeColor(SCENE.unknown), line: threeColor(SCENE.sectionLine), clay: threeColor(SCENE.clayBed), mesh: threeColor(SCENE.meshLine),
-      // 夕方の低い日差しで陰影を付けると、測量の細かいばらつきがまだらになり、凡例の色が読めない。昼の高さの光にそろえる（業務の画面の見え方は変えない）
-      relief: sunDirection(dark && !this.opts.stages ? DUSK : DAY),
+      // 夕方の低い日差しで陰影を付けると、測量の細かいばらつきがまだらになり、凡例の色が読めない。昼の高さの光にそろえる
+      relief: sunDirection(DAY),
     });
   }
   /** 海底の升に書いた区画の並び。区画の並び（急ぐ順）が変わっても、番号は変えない */
@@ -587,7 +587,7 @@ export class PortScene {
   private applyEased() {
     const { mode, exag, years, clarity, clean, contours, clay, bare, mesh, waves, shadows, haze, grade } = this.eased;
     this.bed?.set({ mode, exag, years, contours, clay, mesh, clean, digs: this.digs });
-    if (this.opts.stages) this.land?.setWalls(exag, bare); // 業務の画面の見え方は変えない
+    this.land?.setWalls(exag, bare);
     this.bare.value = bare;
     this.engine.setSea({ clarity, clean, exag, waves });
     this.engine.setAir(haze);

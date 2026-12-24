@@ -148,6 +148,7 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: 
   ${skyGlsl(rich)}${waveGlsl(detail.waves)}${PLACE_GLSL(rich, place)}
   uniform sampler2D tWater; uniform float uClear, uClean, uExag, uTime, uFoam; uniform vec3 uChop;
   ${detail.shadow ? "uniform sampler2DShadow tShade; uniform mat4 uShadeMatrix; uniform float uShadeTexel, uShadeDark;" : ""}
+  const float MURK = ${place.murk.toFixed(2)};                                 // 濁り。深さ1mで光が減る割合
   in vec3 vW; in vec2 vP; in float vLift; out vec4 o;
 
   float schlick(float c) { return 0.02 + 0.98 * pow(1.0 - clamp(c, 0.0, 1.0), 5.0); }   // フレネル：水は、浅い角度ほど鏡になる
@@ -279,8 +280,9 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: 
     // 水の透け。測った範囲だけ、海底までの本当の深さから、残る光を求める
     float through = 0.0;
     if (at.seen > 0.01 && uSite > 0.5) {
-      float deep = waterDepth(vP, v, mix(${(6.3 / place.murk).toFixed(1)}, 11.0, step(0.01, uClear + uClean)));
-      float loss = mix(${place.murk.toFixed(2)}, mix(uMoving > 0.5 ? 0.0 : 0.035, 0.12, uClean), max(uClear, uClean));
+      float lucid = uMoving > 0.5 ? 0.0 : 0.035;                               // 海底を読む表示。地面が動く所では、凡例とぴったり同じ色にする
+      float deep = waterDepth(vP, v, mix(6.3 / MURK, 11.0, step(0.01, uClear + uClean)));
+      float loss = mix(MURK, mix(lucid, 0.12, uClean), max(uClear, uClean));
       through = exp(-loss * (deep + 0.3 * (1.0 - max(uClear, uClean)))) * at.seen;
     }
     vec3 water = body * light * (1.0 - through);

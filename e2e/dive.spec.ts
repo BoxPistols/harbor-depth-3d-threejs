@@ -72,6 +72,7 @@ test("ポイントを変えると場所と時間が変わり、「戻る」で�
 
   // ダイアログは、選ばずに閉じられる。開いている間は、潜水時間を進めない
   await page.getByRole("button", { name: /ポイント/ }).click();
+  await expect(sites(page)).toBeVisible();
   const opened = await seconds(page);
   await page.waitForTimeout(2500);
   await page.keyboard.press("Escape");

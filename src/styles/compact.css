@@ -119,6 +119,8 @@
   .layout .glass.hint { display: none; }
   .layout .glass.legend { top: var(--top); left: calc(var(--gap) + var(--side)); }
   .layout .glass.exag { top: calc(var(--top) + 34px); left: calc(var(--gap) + var(--side)); right: auto; }
+  .layout .noto-notes { top: var(--top); left: calc(var(--gap) + var(--side)); max-width: calc(100% - var(--side) - var(--gap) * 2); gap: 4px; }
+  .noto-loading.glass { left: calc(50% + var(--side) / 2); top: calc((100% - var(--board, 44dvh)) / 2); }
   .layout .glass.readout { left: calc(var(--gap) + var(--side)); bottom: calc(var(--foot) + var(--board, 44dvh) + var(--gap)); max-width: calc(100% - var(--side) - 76px); }
   .layout .compass { right: var(--gap); bottom: calc(var(--foot) + var(--board, 44dvh) + var(--gap)); padding: 4px; }
   .layout .compass span { display: none; }

@@ -70,7 +70,7 @@ export function showScenes(urgent: Zone): ShowScene[] {
       show: { dusk: true, tracks: true }, camera: (s) => drift(s, { position: [470, 62, 640], target: [60, 0, 90] }, 0.72, 15000),
     },
     {
-      caption: "能登半島地震の隆起（2024年）", sub: "輪島市門前町 鹿磯漁港の周りの地震前から地震後へ。隆起の量は暫定モデルの計算値", ms: 13000, sound: "uplift",
+      caption: "能登半島地震の隆起（2024年）", sub: "輪島市門前町 鹿磯漁港の周り。地震前と地震後は空中写真、途中は計算。隆起の量は暫定モデルの計算値", ms: 13000, sound: "uplift",
       show: { uplift: true }, camera: () => {},
     },
   ];

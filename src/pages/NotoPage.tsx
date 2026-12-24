@@ -8,6 +8,7 @@ import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { Board } from "../ui/board/Board";
 import type { BoardSize } from "../ui/board/heights";
+import { useCoarse, useCompact } from "../ui/useCompact";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import type { useTheme } from "../ui/useTheme";
 import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, nowText, parseSoundingsCsv, photoText, sectionOf, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
@@ -28,6 +29,8 @@ const KIND_NOTE: Record<number, string> = { [Kind.after]: "（逆算）", [Kind.
 
 export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const { choice, setChoice, dark } = theme;
+  const compact = useCompact(), press = useCoarse() ? "タップ" : "クリック";
+  const viewRef = useRef<HTMLElement>(null), notesRef = useRef<HTMLDivElement>(null), readRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<UpliftScene | null>(null);
@@ -95,6 +98,19 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   }, [data]);
 
   useEffect(() => { sceneRef.current?.update({ t, slip, exag, upExag, color, water, coast, dark }); }, [t, slip, exag, upExag, color, water, coast, dark]);
+  // 携帯の画面では、板と3Dの上の札に隠れていない所の真ん中に、見ている所が来るようにする
+  useEffect(() => {
+    const view = viewRef.current, notes = notesRef.current, read = readRef.current;
+    if (!view || !notes || !read) return;
+    const tell = () => {
+      const v = view.getBoundingClientRect(), n = notes.getBoundingClientRect(), r = read.getBoundingClientRect();
+      sceneRef.current?.setInsets(compact ? { left: n.left - v.left, right: 0, top: n.bottom - v.top, bottom: v.bottom - r.top } : { left: 0, right: 0, top: 0, bottom: 0 });
+    };
+    tell();
+    const watch = new ResizeObserver(tell);
+    for (const el of [view, notes, view.parentElement?.querySelector(".board")]) if (el) watch.observe(el);
+    return () => watch.disconnect();
+  }, [data, ready, compact, board]);
   useEffect(() => { sceneRef.current?.setSection(sec.a, sec.b); }, [sec, rise, exag, upExag, terrain]);
 
   // 再生：地震前から地震後まで PLAY_SECONDS 秒で動かす
@@ -137,7 +153,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
       </AppHeader>
 
       <main className="layout">
-        <section className="view" aria-label="3D表示">
+        <section className="view" ref={viewRef} aria-label="3D表示">
           {loadError ? (
             <div className="fallback">地形のデータを読めませんでした。</div>
           ) : failed ? (
@@ -146,7 +162,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             <canvas ref={canvasRef} tabIndex={0} aria-label="鹿磯漁港の周りの地形の3D表示。ドラッグで回転、ホイールで拡大、矢印キーで移動、クリックで地点と断面を選ぶ" />
           )}
           <div ref={labelRef} className="label-host" />
-          <div className="noto-notes">
+          <div className="noto-notes" ref={notesRef}>
             <div className="glass legend" aria-label="色の凡例">
               {color === "uplift" ? (
                 <><span>隆起 {UP_MIN}m以下</span><span className="ramp" style={{ background: `linear-gradient(90deg, ${UPLIFT_COLOR.up.join(",")})` }} /><span>{UP_MAX}m</span></>
@@ -165,7 +181,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           </div>
           {!ready && !failed && !loadError && <p className="glass noto-loading" role="status">地形と写真を読み込み中</p>}
           {!failed && <Compass heading={heading} />}
-          <div className="glass readout" aria-live="polite">
+          <div className="glass readout" ref={readRef} aria-live="polite">
             <Icon name="pin" />
             {spot ? <span>{elevText(spot.before)}{KIND_NOTE[spot.kind]} → <b>{elevText(spot.before + spot.uplift * rise)}</b>（隆起 {fmt(spot.uplift * rise, 2)}m）</span> : "地形を選ぶと、地震前と後の高さを表示"}
           </div>
@@ -226,12 +242,12 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
                 <div><dt>{now}</dt><dd>{elevText(picked.before + picked.uplift * rise)}</dd></div>
                 <div className="wide"><dt>地震前の高さの出どころ</dt><dd>{KIND_TEXT[picked.kind]}</dd></div>
               </dl>
-            ) : <p className="muted">地形をクリックすると、その地点の地震前と後の高さを表示</p>}
+            ) : <p className="muted">地形を{press}すると、その地点の地震前と後の高さを表示</p>}
           </section>
 
           <section className="card">
             <h2><Icon name="section" />断面</h2>
-            {profile.length ? <UpliftProfile profile={profile} now={now} /> : <p className="muted">{sec.a ? "終点をクリック" : "地形を2回クリックすると、その間の断面（地震前・後）を表示"}</p>}
+            {profile.length ? <UpliftProfile profile={profile} now={now} /> : <p className="muted">{sec.a ? `終点を${press}` : `地形を2回${press}すると、その間の断面（地震前・後）を表示`}</p>}
             {sec.a && <button type="button" className="btn" onClick={() => setSec({ a: null, b: null })}><Icon name="x" />断面を消す</button>}
           </section>
 

@@ -234,8 +234,8 @@ vec2 h = cmul(h0.xy, e) + cmul(h0.zw, vec2(e.x, -e.y)), ih = mulI(h), d = k / le
     where: "「実際の見た目」から「水深」へ切り替えるときに、水が透けていく動き。",
     tryIt: "「濁りの少ない水」にして、防波堤の足もとの浅い所と、船の通る深い所を見比べてください。",
     file: "src/scene/engine/sea.ts",
-    code: `float deep = waterDepth(vP, v, mix(3.0, 11.0, step(0.01, uClear + uClean)));
-float loss = mix(2.1, mix(0.035, 0.12, uClean), max(uClear, uClean));
+    code: `float deep = waterDepth(vP, v, mix(6.3 / MURK, 11.0, step(0.01, uClear + uClean)));
+float loss = mix(MURK, mix(lucid, 0.12, uClean), max(uClear, uClean));
 through = exp(-loss * (deep + 0.3 * (1.0 - max(uClear, uClean)))) * at.seen;`,
     show: WAVES, compare: { off: "濁りの少ない水", on: "いまの濁り", without: { murk: false } },
     view: { position: [130, 70, 200], target: [20, 0, 70] },

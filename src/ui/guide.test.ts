@@ -92,7 +92,7 @@ describe("章に書いた数", () => {
     expect(CHAPTERS.find((c) => c.id === "sky")!.tryIt).toContain(`${DUSK.sun}度の夕方`);
     const patch = /PATCH = \[(\d+), (\d+), (\d+)\]/.exec(source("src/scene/engine/waves.ts"))!;
     expect(textOf("waves")).toContain(`${patch[1]}m・${patch[2]}m・${patch[3]}m`);
-    const dirty = Number(/loss = mix\(([\d.]+),/.exec(source("src/scene/engine/sea.ts"))![1]), left = (loss: number) => `約${Math.round(Math.exp(-loss) * 100)}%`;
+    const dirty = Number(/murk: ([\d.]+)/.exec(source("src/scene/engine/sea.ts"))![1]), left = (loss: number) => `約${Math.round(Math.exp(-loss) * 100)}%`;
     expect(textOf("murk")).toContain(`深さ1mごとに光が${left(dirty)}まで減り`);
     const [red, green] = CLEAN_LOSS.map((k) => left(k * THERE_AND_BACK * 5));
     expect(textOf("murk")).toContain(`深さ5mの海底から戻るのは赤が${red}、緑が${green}`);

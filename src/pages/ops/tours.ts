@@ -45,7 +45,7 @@ export function tourSteps(role: Role, tools: TourTools): TourStep[] {
 
 function stepsOf(role: Role, { setTab, setSel, home, look, compact, touch, urgent, stalest }: TourTools): TourStep[] {
   const move = touch ? "1本指で回し、2本指で寄せたり、ずらしたりできます。" : "ドラッグで回し、ホイールで寄ります。";
-  const dive: TourStep = { target: "dive-tab", title: "潜る画面", body: `${compact ? "「メニュー」" : "上"}の「潜る」から、この港の海底を、泳ぐ人の目の高さで見られます。業務とは別の遊びの画面です。区画の詳細の「ここから潜る」からも入れます。` };
+  const dive: TourStep = { target: "dive-tab", title: "潜る画面", body: `${compact ? "「メニュー」" : "上"}の「潜る」から、この港の海底を、泳ぐ人の目の高さで見られます。青の洞窟と南国の海（どちらも架空の海）でも泳げます。業務とは別の遊びの画面です。区画の詳細の「ここから潜る」からも入れます。` };
   const flow: TourStep = { target: "flow", title: "業務の流れ", body: "いま、どの段階にいるかを示します。線を押すと、その段階の画面に移れます。" };
   const view: TourStep = { target: "view", title: "実際の港の3D", body: `福田漁港の地形と水深を、公開されている測量から作っています。${move}区画の名札か、その場所を押すと選べます。${compact ? "一覧の板は、上の端を引くと高さが変わります。" : ""}` };
   if (role === "admin") return [
