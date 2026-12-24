@@ -21,7 +21,7 @@ import { CameraRig, type Insets, type View } from "./camera";
 import { createLand, decodeLand, type Land } from "./land";
 import { loadPhoto } from "./files";
 import { createNumbers, soundingsIn, type DepthNumbers } from "./numbers";
-import { ORDER, PortOverlays, type PlaceView, type TrackView, type ZoneView } from "./overlays";
+import { ORDER, PortOverlays, type Box, type PlaceView, type TrackView, type ZoneView } from "./overlays";
 import { createSeabed, MODE, type Seabed, type SeabedColor } from "./seabed";
 import { createStructures } from "./structures";
 import { createSurroundings, type Surroundings } from "./surroundings";
@@ -368,6 +368,8 @@ export class PortScene {
 
   /** 板に隠れる幅（CSS の画素）。空いている所の真ん中に、見ている所が来るようにする */
   setInsets(i: Insets) { this.rig.setInsets(i); this.dirty = true; }
+  /** 3Dの上に重ねた板の場所。名札が板の下で切れないようにする */
+  setCovers(boxes: Box[]) { this.overlays.setCovers(boxes); this.dirty = true; }
   go(view: View, ms?: number) { this.rig.go(view, ms); this.dirty = true; }
   /** 板に隠れていない所に収まる視点を make に作らせて、そこへ移る */
   frameTo(make: (lens: Lens) => View, ms?: number) {

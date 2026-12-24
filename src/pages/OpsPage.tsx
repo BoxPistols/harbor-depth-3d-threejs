@@ -42,6 +42,8 @@ const HOME = VIEWS[0];
 /** 展示会用の画面（#/showcase）で、操作が止まってから展示会モードに戻るまで（ミリ秒） */
 const KIOSK_IDLE_MS = 30_000;
 
+/** 3Dの上に重ねる板。名札が、この下で切れないようにする */
+const PANELS = ".bar-group, .browser, .detail, .board.is-sheet, .stage-top > *, .legend, .tools, .dock";
 /** 携帯の画面で板をたたんだときに見せる高さ。名前と、いちばん大事な値までが入る */
 const PEEK = { list: 116, zone: 176, boat: 156, section: 104, record: 104, new: 104 } as const;
 
@@ -181,12 +183,12 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       const [above, below] = [".stage-top", ".dock"].map((q) => (compact ? stage.querySelector(q)?.getBoundingClientRect() : undefined));
       const top = above?.height ? above.bottom : s.top, bottom = below?.height ? below.top : s.bottom;
       sceneRef.current?.setInsets(showcase ? { left: 0, right: 0, top: 0, bottom: 0 } : { left: s.left - v.left, right: v.right - s.right, top: top - v.top, bottom: v.bottom - bottom });
+      sceneRef.current?.setCovers(panels.map((el) => el.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - v.left, r.top - v.top, r.right - v.left, r.bottom - v.top]));
     };
+    const panels = [...(view.closest(".app")?.querySelectorAll(PANELS) ?? [])], above = stage.querySelector(".stage-top");
     tell();
     const watch = new ResizeObserver(tell);
-    watch.observe(view);
-    watch.observe(stage);
-    const above = stage.querySelector(".stage-top");
+    for (const el of [view, stage, ...panels]) watch.observe(el);
     if (above) watch.observe(above);
     return () => watch.disconnect();
   }, [ready, showcase, compact, sceneRef]);

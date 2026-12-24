@@ -57,6 +57,8 @@
   .board .actions.stick { margin: 0 -16px -16px; padding: 10px 16px; }
   .board[data-size="peek"] .actions.stick { display: none; }
   .actions .btn { min-height: 44px; }
+  /* 16px より小さい欄に入ると、iPhone は画面を拡大してしまい、板と3Dの配置が崩れる */
+  .board :is(input:not([type="range"], [type="checkbox"]), select, textarea) { font-size: 16px; }
 
   /* ---- 3Dの上の操作 ---- */
   .stage { top: calc(var(--gap) * 2 + var(--head)); left: calc(var(--gap) + var(--side)); right: var(--gap); bottom: calc(var(--foot) + var(--board, 44dvh) + var(--gap)); }

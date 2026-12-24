@@ -205,19 +205,25 @@ for (const path of ["/#/guide", "/#/noto"]) {
   });
 }
 
-// 業務の画面の色の凡例は、狭い画面では3Dの下の端に置き、区画の名札に重ならない
-test("業務の画面：色の凡例が区画の名札に重ならない", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.locator(".zlabel").first()).toBeVisible();
-  const hits = await page.evaluate(() => {
-    const l = document.querySelector(".view .legend")!.getBoundingClientRect();
-    return [...document.querySelectorAll(".zlabel")].filter((z) => {
-      const r = z.getBoundingClientRect();
-      return l.left < r.right && r.left < l.right && l.top < r.bottom && r.top < l.bottom;
-    }).map((z) => z.textContent);
+// 板に掛かる名札は、文字が途中で切れないように、色の点に縮める
+for (const [size, viewport] of [["縦", undefined], ["横", { width: 844, height: 390 }]] as const) {
+  test.describe(`名札（${size}）`, () => {
+    if (viewport) test.use({ viewport });
+    test("業務の画面：区画の名札の文字が、凡例や板の下で切れない", async ({ page }) => {
+      await page.goto("/");
+      await waitForScene(page);
+      const cut = () => page.evaluate(() => {
+        const panels = [...document.querySelectorAll(".bar-group, .board, .looks, .legend, .tools, .dock")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+        return [...document.querySelectorAll(".zlabel:not(.is-dot, .is-selected)")].filter((z) => {
+          const r = z.getBoundingClientRect();
+          return r.width && panels.some((l) => l.left < r.right && r.left < l.right && l.top < r.bottom && r.top < l.bottom);
+        }).map((z) => z.textContent);
+      });
+      await expect.poll(cut).toEqual([]);
+      await expect(page.locator(".zlabel:not(.is-dot)").first()).toBeVisible(); // 全部が点になってしまわない
+    });
   });
-  expect(hits).toEqual([]);
-});
+}
 
 test("潜る画面：横にはみ出さず、スティックと浮上・潜降のボタンで操作できる", async ({ page }) => {
   await page.goto("/?fps=2#/dive");

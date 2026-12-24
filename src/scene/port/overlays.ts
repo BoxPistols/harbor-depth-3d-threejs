@@ -11,6 +11,9 @@ import { centerOf } from "../../site/polygon";
 import type { Pt } from "../../site/types";
 import { paintFor } from "../engine/tone";
 
+/** 画面の上の四角（CSS の画素。左・上・右・下） */
+export type Box = [number, number, number, number];
+
 export type ZoneMark = "danger" | "caution" | "ok" | "fishing";
 
 export interface ZoneView {
@@ -131,6 +134,7 @@ export class PortOverlays {
   private progress = 1;
   private playing = false;
   private lastLayout = -Infinity;
+  private covers: Box[] = [];
   /** 名札を最後に並べたときのカメラ */
   private laid = new THREE.Matrix4();
 
@@ -286,10 +290,13 @@ export class PortOverlays {
     for (const l of this.labels) if (which(l)) { l.object.removeFromParent(); l.el.remove(); }
     this.labels = this.labels.filter((l) => !which(l));
   }
-  /** 重なる名札は、急ぐ区画を優先して残し、ほかは色の点だけに縮める（点も押せる） */
+  /** 板に隠れている所（CSS の画素。左・上・右・下）。ここに掛かる名札は、文字が板の下で切れるので点に縮める */
+  setCovers(boxes: Box[]) { this.covers = boxes; this.lastLayout = -Infinity; }
+
+  /** 重なる名札は、急ぐ区画を優先して残し、ほかは色の点だけに縮める（点も押せる）。選んでいる区画は、いつも名前を出す */
   private layout(camera: THREE.Camera, width: number, height: number): boolean {
     let fresh = false;
-    const placed: [number, number, number, number][] = [];
+    const placed: Box[] = [];
     for (const l of [...this.labels].sort((a, b) => a.priority - b.priority)) {
       if (!l.object.parent?.visible) continue;
       if (!l.w && l.el.offsetWidth) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
@@ -297,8 +304,9 @@ export class PortOverlays {
       if (Math.abs(tmp.z) > 1) continue;
       // 作ったばかりの名札と、隠していた名札は、1回描かれるまで幅を測れない
       if (!l.el.isConnected || l.el.style.display === "none") fresh = true;
-      const x = (tmp.x * 0.5 + 0.5) * width, y = (0.5 - tmp.y * 0.5) * height, box: [number, number, number, number] = [x - l.w / 2 - 3, y - l.h - 3, x + l.w / 2 + 3, y + 3];
-      const hit = placed.some((p) => p[0] < box[2] && p[2] > box[0] && p[1] < box[3] && p[3] > box[1]);
+      const x = (tmp.x * 0.5 + 0.5) * width, y = (0.5 - tmp.y * 0.5) * height, box: Box = [x - l.w / 2 - 3, y - l.h - 3, x + l.w / 2 + 3, y + 3];
+      const over = (p: Box) => p[0] < box[2] && p[2] > box[0] && p[1] < box[3] && p[3] > box[1];
+      const hit = placed.some(over) || (l.priority >= 0 && this.covers.some(over));
       l.el.classList.toggle("is-dot", hit);
       if (!hit) placed.push(box);
     }
