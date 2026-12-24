@@ -8,7 +8,7 @@ import os
 
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../public/data/sites/fukude/site.json")
 SOURCES = [
-    dict(name="VIRTUAL SHIZUOKA（静岡県 3次元点群データ）", url="https://registry.opendata.aws/virtual-shizuoka/", licence="CC BY 4.0 / ODbL 1.0",
+    dict(name="VIRTUAL SHIZUOKA（静岡県 3次元点群データ）", url="https://registry.opendata.aws/virtual_shizuoka/", licence="CC BY 4.0 / ODbL 1.0",
          note="海底は2025年の測深、陸・建物・木・空中写真は2021年の航空測量。格子・面・画像に加工した"),
     dict(name="© OpenStreetMap contributors", url="https://www.openstreetmap.org/copyright", licence="ODbL 1.0", note="道・川・土地の使い方・建物の輪郭・地名。線を間引き、港の座標に直した"),
     dict(name="Overture Maps Foundation", url="https://docs.overturemaps.org/attribution/", licence="ODbL 1.0", note="上の地図データの受け取り元（2026-12-16.0）"),

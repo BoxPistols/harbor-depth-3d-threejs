@@ -253,7 +253,7 @@
 
 | データ | 使った所 | 利用条件 |
 |---|---|---|
-| [VIRTUAL SHIZUOKA（静岡県 3次元点群データ）](https://registry.opendata.aws/virtual-shizuoka/) | 海底の水深、陸・建物・木の形、空中写真 | CC BY 4.0 / ODbL 1.0 |
+| [VIRTUAL SHIZUOKA（静岡県 3次元点群データ）](https://registry.opendata.aws/virtual_shizuoka/) | 海底の水深、陸・建物・木の形、空中写真 | CC BY 4.0 / ODbL 1.0 |
 | [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | 道・川・土地の使い方・建物の輪郭・地名 | ODbL 1.0 |
 | [Overture Maps Foundation](https://docs.overturemaps.org/attribution/) | 上の地図データの受け取り元 | ODbL 1.0 |
 | [Microsoft Global ML Building Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) | 周りの街の建物の輪郭の一部 | ODbL 1.0 |
@@ -263,7 +263,7 @@
 
 - **データはMITライセンスの対象ではありません。** 上の利用条件に従います。地図と建物から作ったデータ（`map.json`・`buildings.json`・`around*`）は ODbL 1.0 で公開します（[public/data/README.md](public/data/README.md)）
 - 必要水深の仮の値は、静岡県の公開資料（[福田漁港のサンドバイパス](http://doboku.pref.shizuoka.jp/desaki/fukuroi/works/seashore/pdf/sand-bypass.pdf)など）に出てくる「-5m航路」「-3.0m 陸揚用岸壁」という言い方を参考に置いた
-- 水深は、測量の高さの基準（T.P.とみられる。未確認）からの値で、海図の水深（最低水面から）とは違う
+- 水深は東京湾平均海面（T.P.）からの値で、海図の水深（最低水面から）とは違う。測量の陸の部分を国土地理院の5m標高（T.P.）と平らな所で比べ、差の中央値が0.13mであることを確かめた（`tools/site/check_datum.py`）
 - データの作り直しは `tools/site`（Python）。地震の隆起の画面のデータの出典は、その章に書いた
 
 ## 開発とテスト
