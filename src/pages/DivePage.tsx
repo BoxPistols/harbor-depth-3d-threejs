@@ -131,8 +131,8 @@ export function DivePage() {
       </p>
       <Stick onMove={(x, y) => stage.current?.scene.setStick(x, y)} />
       <div className="dive-rise" role="group" aria-label="浮上と潜降">
-        <HoldButton label="浮上" icon="up" onHold={(on) => stage.current?.scene.setRise(on ? 1 : 0)} />
-        <HoldButton label="潜降" icon="down" onHold={(on) => stage.current?.scene.setRise(on ? -1 : 0)} />
+        <HoldButton label="浮上" icon="up" onHold={(on) => stage.current?.scene.setRise(on ? 1 : 0)} onTap={() => stage.current?.scene.nudgeRise(1, TAP_SECONDS)} />
+        <HoldButton label="潜降" icon="down" onHold={(on) => stage.current?.scene.setRise(on ? -1 : 0)} onTap={() => stage.current?.scene.nudgeRise(-1, TAP_SECONDS)} />
       </div>
       {swimming && bonus && !calm() && (
         <button type="button" className="btn glass-btn dive-drift" aria-pressed={drifting} onClick={() => { stage.current?.scene.setDrift(!drifting); setDrifting(!drifting); }}>
@@ -233,21 +233,17 @@ function Stick({ onMove }: { onMove: (x: number, y: number) => void }) {
   );
 }
 
-/** clickだけで押されたときに、浮上・潜降を続ける時間（ミリ秒） */
-const CLICK_BURST_MS = 600;
+/** clickだけで押されたときに、浮上・潜降を続ける時間（泳ぎの時間で数えた秒） */
+const TAP_SECONDS = 0.6;
 
 /** 押している間だけ働くボタン */
-function HoldButton({ label, icon, onHold }: { label: string; icon: "up" | "down"; onHold: (on: boolean) => void }) {
+function HoldButton({ label, icon, onHold, onTap }: { label: string; icon: "up" | "down"; onHold: (on: boolean) => void; onTap: () => void }) {
   // 指やキーで押したあとに来るclickは数えない。読み上げやスイッチの操作はclickだけが届くので、短い間だけ働かせる
   const pressed = useRef(false);
-  const burst = useRef(0);
-  useEffect(() => () => window.clearTimeout(burst.current), []);
   const press = () => { pressed.current = true; onHold(true); };
   const click = () => {
     if (pressed.current) { pressed.current = false; return; }
-    onHold(true);
-    window.clearTimeout(burst.current);
-    burst.current = window.setTimeout(() => onHold(false), CLICK_BURST_MS);
+    onTap();
   };
   return (
     <button type="button" className="btn glass-btn" aria-label={label}

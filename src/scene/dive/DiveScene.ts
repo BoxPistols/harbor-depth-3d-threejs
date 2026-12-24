@@ -85,6 +85,8 @@ export class DiveScene {
   private keys = new Set<string>();
   private stick = { x: 0, y: 0 };
   private riseButton = 0;
+  /** 1回押しただけの浮上・潜降。left は残りの秒数 */
+  private nudge = { rise: 0, left: 0 };
   private paused = false;
   /** 「流れに乗る」で進んでいる道の位置。乗っていないときはnull */
   private drift: number | null = null;
@@ -177,7 +179,9 @@ export class DiveScene {
   /** 画面のスティック。xは右が正、yは前が正（どちらも-1〜1） */
   setStick(x: number, y: number) { this.stick.x = x; this.stick.y = y; }
   /** 画面の浮上・潜降ボタン。1で浮上、-1で潜降、0で止める */
-  setRise(v: number) { this.riseButton = v; }
+  setRise(v: number) { this.riseButton = v; this.nudge.left = 0; }
+  /** 決まった量だけ浮上・潜降する。描画の遅い端末でも量が変わらないように、泳ぎの時間で数える */
+  nudgeRise(v: number, seconds: number) { this.nudge = { rise: v, left: seconds }; }
   /** 流れに乗る：海ごとに決めた道を、ゆっくり進む。自分で泳ぎ始めると終わる */
   setDrift(on: boolean) {
     const path = this.now?.sea.drift;
@@ -188,11 +192,11 @@ export class DiveScene {
     this.paused = on;
     if (!on) return;
     this.release();
-    this.stick.x = 0; this.stick.y = 0; this.riseButton = 0;
+    this.stick.x = 0; this.stick.y = 0; this.setRise(0);
   }
 
   private input(): DiverInput {
-    const out: DiverInput = { forward: this.stick.y, strafe: this.stick.x, rise: this.riseButton };
+    const out: DiverInput = { forward: this.stick.y, strafe: this.stick.x, rise: this.nudge.left > 0 ? this.nudge.rise : this.riseButton };
     for (const code of this.keys) {
       const m = MOVE_KEYS[code];
       if (m) out[m[0]] += m[1];
@@ -280,6 +284,7 @@ export class DiveScene {
       if (this.preview && !this.reduceMotion) turn += PREVIEW_TURN / KEY_TURN;
       if (turn || tilt) this.diver = lookDiver(this.diver, turn * KEY_TURN * dt, tilt * KEY_TURN * dt);
       const input = this.input();
+      this.nudge.left = Math.max(0, this.nudge.left - dt);
       if (this.drift !== null && (input.forward || input.strafe || input.rise)) {
         this.drift = null;
         this.onDriftEnd?.();
