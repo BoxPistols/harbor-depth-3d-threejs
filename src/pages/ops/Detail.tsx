@@ -36,8 +36,9 @@ const Section = ({ icon, title, children, tour, count }: { icon: IconName; title
 );
 
 // ---- 何も選んでいないとき：港の全体 ----
-export function Overview({ rows, records, role, years, geo, onZone, onTour }: {
-  rows: ZoneRow[]; records: HarborRecord[]; role: Role; years: number; geo: Geo | null; onZone: (id: string) => void; onTour: () => void;
+/** lead：画面で次に押す所として、「最初に対応する区画」の矢印を塗るか。展示会モードの大きい入口が出ている間は塗らない */
+export function Overview({ rows, records, role, years, geo, lead, onZone, onTour }: {
+  rows: ZoneRow[]; records: HarborRecord[]; role: Role; years: number; geo: Geo | null; lead: boolean; onZone: (id: string) => void; onTour: () => void;
 }) {
   const count = (test: (r: ZoneRow) => boolean) => rows.filter(test).length;
   const first = rows[0], volume = rows.reduce((s, r) => s + r.stats.volume, 0);
@@ -46,26 +47,24 @@ export function Overview({ rows, records, role, years, geo, onZone, onTour }: {
       <div className="dhead">
         <div><h2>港の全体</h2><p className="sub">{years ? `${years}年後の見込み` : "現在"}</p></div>
       </div>
-      <dl className="facts two">
-        <Fact label="必要水深を下回る" tone={count((r) => r.stats.status === "danger") ? "danger" : undefined}>{count((r) => r.stats.status === "danger")}<i>区画</i></Fact>
-        <Fact label="1年以内の見込み" tone={count((r) => r.stats.status === "caution") ? "caution" : undefined}>{count((r) => r.stats.status === "caution")}<i>区画</i></Fact>
+      {first && (
+        <button type="button" className={`next${lead ? " is-lead" : ""}`} onClick={() => onZone(first.zone.id)}>
+          <span>
+            <small>{role === "fisher" ? "まず確かめる区画" : "最初に対応する区画"}</small>
+            <b>{first.zone.name}</b>
+            <small>浅い所 <em className={`s-${first.stats.status}`}>{m(first.stats.shallow)}</em>{first.zone.need !== null && `／必要水深 ${m(first.zone.need)}`}</small>
+          </span>
+          <i className="go"><Icon name="arrow" size={18} /></i>
+        </button>
+      )}
+      <dl className="sums">
+        <Fact label="必要水深を下回る">{count((r) => r.stats.status === "danger")}<i>区画</i></Fact>
+        <Fact label="1年以内の見込み">{count((r) => r.stats.status === "caution")}<i>区画</i></Fact>
+        {role === "admin" && <Fact label="必要水深まで掘る土量" help="volume">{m3(volume)}</Fact>}
         <Fact label="データが30日より古い" help="fresh">{count((r) => r.fresh.days > STALE_DAYS)}<i>区画</i></Fact>
         <Fact label="未完了の記録">{records.filter((r) => r.status !== "done").length}<i>件</i></Fact>
       </dl>
-      {role === "admin" && <p className="total-line"><span>全区画を必要水深まで掘る土量<HelpTip id="volume" /></span><b>{m3(volume)}</b></p>}
-      {first && (
-        <button type="button" className="next" onClick={() => onZone(first.zone.id)}>
-          <span className={`sicon s-${first.stats.status}`}><Icon name={STATUS_ICON[first.stats.status]} /></span>
-          <span><small>{role === "fisher" ? "まず確かめる区画" : "最初に対応する区画"}</small><b>{first.zone.name}</b></span>
-          <Icon name="arrow" />
-        </button>
-      )}
-      <p className="muted">一覧か3Dの区画を選ぶと、ここに詳しい値と、その区画でできる操作が出ます。</p>
-      <button type="button" className="tourcard" onClick={onTour}>
-        <Icon name="book" size={18} />
-        <span><b>はじめての方へ</b><small>画面の見かたを順に案内します（1分ほど）</small></span>
-        <Icon name="arrow" />
-      </button>
+      <button type="button" className="link tourlink" onClick={onTour}><Icon name="book" />はじめての方へ<small>画面の見かた・1分</small><Icon name="arrow" /></button>
       {geo && rows.length > 0 && (
         <div className="save-as">
           <span>区画の一覧を保存</span>

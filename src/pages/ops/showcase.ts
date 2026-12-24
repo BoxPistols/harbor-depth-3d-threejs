@@ -79,6 +79,12 @@ export function showScenes(urgent: Zone): ShowScene[] {
 /** 場面の切り替えで暗くしておく時間（ミリ秒）。暗い間にカメラと表示を切り替え、切れ目を見せない */
 const FADE_MS = 320;
 
+/** 1周にかかる時間。10秒単位に丸めて書く */
+export function showLength(scenes: ShowScene[]): string {
+  const s = Math.round(scenes.reduce((sum, x) => sum + x.ms + FADE_MS, 0) / 10_000) * 10, rest = s % 60;
+  return `約${Math.floor(s / 60)}分${rest ? `${rest}秒` : ""}`;
+}
+
 /** いま何番目の場面か・途中の切り替えが済んだか・暗転しているか・止めているか */
 export interface ShowState { step: number; then: boolean; fade: boolean; paused: boolean }
 export const SHOW_START: ShowState = { step: 0, then: false, fade: false, paused: false };
@@ -91,10 +97,11 @@ export function shownAt(scenes: ShowScene[], { step, then }: ShowState): { shown
 
 /**
  * 場面を時間で進める。on の間だけ動く。
- * 3Dに触れるか Esc で終わる。←→で前後、数字でその場面、スペースで一時停止
+ * 3Dに触れるか Esc で終わる。←→で前後、数字でその場面、スペースで一時停止。
+ * loop でなければ、最後の場面のあとで終わる
  */
-export function useShowcase({ on, ready, scenes, scene, urgent, setState, onEnd, onScene }: {
-  on: boolean; ready: boolean; scenes: ShowScene[]; scene: RefObject<PortScene | null>; urgent: Zone | null;
+export function useShowcase({ on, loop, ready, scenes, scene, urgent, setState, onEnd, onScene }: {
+  on: boolean; loop: boolean; ready: boolean; scenes: ShowScene[]; scene: RefObject<PortScene | null>; urgent: Zone | null;
   setState: (f: (s: ShowState) => ShowState) => void; onEnd: () => void; onScene: (s: SoundScene) => void;
 }) {
   const nav = useRef<{ go: (k: number) => void; pause: () => void } | null>(null);
@@ -105,10 +112,10 @@ export function useShowcase({ on, ready, scenes, scene, urgent, setState, onEnd,
     if (!on) return;
     let step = 0, timer = 0, thenTimer = 0, paused = false, first = true, fading = false;
     const n = latest.current.scenes.length, reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // 再生中なら、いまの場面の長さが過ぎたら次へ進める
+    // 再生中なら、いまの場面の長さが過ぎたら次へ進める。3Dが出る前は、時間を進めずに待つ
     const schedule = () => {
       window.clearTimeout(timer);
-      if (!paused) timer = window.setTimeout(() => go(step + 1), latest.current.scenes[step].ms);
+      if (ready && !paused) timer = window.setTimeout(() => go(step + 1), latest.current.scenes[step].ms);
     };
     const show = (k: number) => {
       step = k;
@@ -123,11 +130,12 @@ export function useShowcase({ on, ready, scenes, scene, urgent, setState, onEnd,
       }
       // 途中の切り替えは、一時停止の間も進める（同じ場面の中の見比べなので、止めると片方しか見られない）
       window.clearTimeout(thenTimer);
-      if (current.then) thenTimer = window.setTimeout(() => setState((s) => ({ ...s, then: true })), current.then.at);
+      if (ready && current.then) thenTimer = window.setTimeout(() => setState((s) => ({ ...s, then: true })), current.then.at);
       schedule();
     };
     const go = (k: number) => {
-      const to = ((k % n) + n) % n;
+      if (!loop && k >= n) { latest.current.onEnd(); return; }
+      const to = loop ? ((k % n) + n) % n : Math.max(0, k);
       window.clearTimeout(timer);
       window.clearTimeout(thenTimer);
       if (first || reduce) { first = false; show(to); return; }
@@ -141,6 +149,18 @@ export function useShowcase({ on, ready, scenes, scene, urgent, setState, onEnd,
     go(0);
 
     const stop = () => latest.current.onEnd();
+    // 触れて終えると、指の下に業務の画面のボタンが戻ってくる。同じ指の動きでそれを押したことにならないよう、続くクリックを1回捨てる
+    const touch = () => {
+      const drop = (e: Event) => { e.stopPropagation(); e.preventDefault(); release(); };
+      const release = () => {
+        window.removeEventListener("click", drop, true);
+        (["pointerdown", "keydown"] as const).forEach((e) => window.removeEventListener(e, release, true));
+      };
+      window.addEventListener("click", drop, true);
+      // 指を動かして離すとクリックは来ないので、次の操作が始まったら捨てるのをやめる。いまの押し始めは数えない
+      window.setTimeout(() => (["pointerdown", "keydown"] as const).forEach((e) => window.addEventListener(e, release, true)), 0);
+      stop();
+    };
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") { stop(); return; }
       if (e.key === "ArrowRight") go(step + 1);
@@ -151,15 +171,16 @@ export function useShowcase({ on, ready, scenes, scene, urgent, setState, onEnd,
       e.preventDefault();
     };
     // 始めたときのクリックを拾わないよう、次の処理から見張る。説明の板の中の操作は、板の側で止めてここへ届かせない
-    const events = ["pointerdown", "wheel"] as const;
     const arm = window.setTimeout(() => {
-      events.forEach((e) => window.addEventListener(e, stop, { once: true }));
+      window.addEventListener("pointerdown", touch, { once: true });
+      window.addEventListener("wheel", stop, { once: true });
       window.addEventListener("keydown", key);
     }, 0);
     return () => {
       nav.current = null;
       [timer, thenTimer, arm].forEach((t) => window.clearTimeout(t));
-      events.forEach((e) => window.removeEventListener(e, stop));
+      window.removeEventListener("pointerdown", touch);
+      window.removeEventListener("wheel", stop);
       window.removeEventListener("keydown", key);
       const sc = scene.current;
       sc?.setAutoRotate(false);
@@ -167,7 +188,7 @@ export function useShowcase({ on, ready, scenes, scene, urgent, setState, onEnd,
       setState(() => SHOW_START);
     };
     // 3Dの用意ができたら、最初の場面からやり直す（用意の前は視点を動かせないため）
-  }, [on, ready, scene, setState]);
+  }, [on, loop, ready, scene, setState]);
 
   return { go: useCallback((k: number) => nav.current?.go(k), []), pause: useCallback(() => nav.current?.pause(), []) };
 }

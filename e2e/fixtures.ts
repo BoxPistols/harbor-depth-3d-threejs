@@ -8,6 +8,8 @@ type Options = {
   expectedErrors: RegExp[];
   /** 更新の知らせをまだ見ていない人として開くか。既定は、操作の邪魔にならないよう見た人として開く */
   newsUnread: boolean;
+  /** はじめて開いた人（展示会モードの大きい入口が出る人）として開くか。既定は、入口を済ませた人として開く */
+  firstVisit: boolean;
 };
 type Fixtures = { errors: string[] };
 
@@ -17,8 +19,10 @@ const IGNORE = [/GPU stall due to ReadPixels/, /Automatic fallback to software W
 export const test = base.extend<Options & Fixtures>({
   expectedErrors: [[], { option: true }],
   newsUnread: [false, { option: true }],
-  page: async ({ page, newsUnread }, use) => {
+  firstVisit: [false, { option: true }],
+  page: async ({ page, newsUnread, firstVisit }, use) => {
     if (!newsUnread) await page.addInitScript((id) => localStorage.setItem("harbor-news-seen", id), UPDATES[0].id);
+    if (!firstVisit) await page.addInitScript(() => localStorage.setItem("harbor-showcase-seen", "1"));
     await use(page);
   },
   errors: [async ({ page, expectedErrors }, use) => {

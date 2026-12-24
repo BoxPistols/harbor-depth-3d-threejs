@@ -27,7 +27,7 @@
 .wide-exit { position: absolute; z-index: 6; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
 .wide-exit kbd { margin: 0; padding: 1px 6px; border-radius: 5px; background: var(--veil-strong); font-size: 12px; font-weight: 400; opacity: 1; }
 .app:has(> .wide-exit) { position: relative; }
-.is-wide :is(.bar, .board, .browser, .detail, .panel, .fold, .stepper, .compass, .stage-row, .tools, .dock, .stage-read, .stage .legend), .is-wide .glass.hint { display: none; }
+.is-wide :is(.bar, .board, .browser, .detail, .panel, .fold, .stepper, .compass, .stage-row, .tools, .dock, .show-entry, .stage-read, .stage .legend), .is-wide .glass.hint { display: none; }
 .app.is-wide { --side: 0px; --head: 0px; --board: 0px !important; } /* 板の高さは、板が画面の要素に直に書いているので、ここで上書きする */
 .is-wide .stage { inset: var(--gap) 0 var(--foot); }
 .is-wide .layout { --top: 12px; }

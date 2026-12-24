@@ -49,7 +49,7 @@ function stepsOf(role: Role, { setTab, setSel, home, look, compact, touch, urgen
   const flow: TourStep = { target: "flow", title: "業務の流れ", body: "いま、どの段階にいるかを示します。線を押すと、その段階の画面に移れます。" };
   const view: TourStep = { target: "view", title: "実際の港の3D", body: `福田漁港の地形と水深を、公開されている測量から作っています。${move}区画の名札か、その場所を押すと選べます。${compact ? "一覧の板は、上の端を引くと高さが変わります。" : ""}` };
   if (role === "admin") return [
-    { target: "browser", title: "区画の一覧", body: "港を、管理の単位（区画）に分けています。対応を急ぐ順に並び、アイコンと文字で判定を示します。", before: () => { setTab("zones"); home(); look("real"); } },
+    { target: "browser", title: "区画の一覧", body: "港を、管理の単位（区画）に分けています。急ぐ判定の組から順に並び、棒で、浅い所と必要水深の差を示します。", before: () => { setTab("zones"); home(); look("real"); } },
     view,
     { target: "looks", title: "水を透かして見る", body: "「必要水深との差」にすると、水が透けて、足りない所が赤、1年以内に足りなくなる所が橙で見えます。「実際の見た目」で元に戻ります。", before: () => look("need") },
     { target: "when", title: "何年後かの海底", body: "つまみを動かすと、砂がたまって浅くなった海底に変わります。たまる速さは仮の値です。" },

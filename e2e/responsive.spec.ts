@@ -267,6 +267,7 @@ for (const role of ["漁港の管理者", "データ収集", "漁業者"]) {
       const title = await card.getByRole("heading").innerText();
       await expect(card).toBeInViewport({ ratio: 0.99 });
       await expect(spot).toBeInViewport({ ratio: 0.3 });
+      expect(await board(page).evaluate((e) => e.scrollTop), "板の上の端のつまみが隠れていない").toBe(0);
       // 札が対象を覆いきらない（枠は動いてから止まるので、落ち着くまで待つ）
       await expect.poll(async () => {
         const [c, t] = await Promise.all([card.boundingBox(), spot.boundingBox()]);
@@ -422,6 +423,79 @@ test.describe("更新の知らせ", () => {
     await page.getByRole("dialog", { name: "使い方" }).getByRole("button", { name: "閉じる" }).click();
     await notice.getByRole("button", { name: "更新の内容を見る" }).click();
     await expect(page.getByRole("dialog", { name: "お知らせ" })).toBeVisible();
+  });
+});
+
+test.describe("はじめて開いた人", () => {
+  test.use({ firstVisit: true });
+  const intro = (page: Page) => page.getByRole("region", { name: "展示会モードの案内" });
+
+  test("板をたたんで大きい入口を出し、どの幅でも重ならない。閉じると一覧が開く", async ({ page }) => {
+    await page.goto("/?fps=1");
+    const start = intro(page).getByRole("button", { name: /7つの場面を順に見る/ }), close = intro(page).getByRole("button", { name: "展示会モードの案内を閉じる" });
+    await expect(start).toBeVisible();
+    await expect(board(page)).toHaveAttribute("data-size", "peek");
+    for (const size of [{ width: 320, height: 640 }, { width: 360, height: 740 }, { width: 412, height: 839 }, { width: 768, height: 1024 }, { width: 844, height: 390 }, { width: 667, height: 375 },
+      { width: 375, height: 553 }, { width: 740, height: 300 }, { width: 667, height: 331 }, { width: 800, height: 280 }]) {
+      await page.setViewportSize(size);
+      await viewAbove(page);
+      await expect.poll(() => coveredBy(page, ".show-entry"), `${size.width}x${size.height}`).toEqual([]);
+      expect(await start.locator("b").evaluate((e) => e.clientHeight < parseFloat(getComputedStyle(e).lineHeight) * 1.5), `${size.width}px幅で題が1行`).toBe(true);
+      const c = (await close.boundingBox())!;
+      expect(Math.min(c.width, c.height)).toBeGreaterThanOrEqual(44);
+      await expectNoScroll(page);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await close.tap();
+    await expect(intro(page)).toHaveCount(0);
+    await expect(board(page)).toHaveAttribute("data-size", "half");
+    // 小さいボタンは、一覧の板の名前の行に、名前の付いた形で残る
+    const small = ui(page).browser.getByRole("button", { name: "展示会モード", exact: true });
+    await expect(small).toBeInViewport({ ratio: 1 });
+    await expect(small).toHaveText("展示会モード");
+  });
+
+  test("3Dに触れて展示会モードを終えたとき、指の下に戻った入口を続けて押さない", async ({ page }) => {
+    await page.goto("/?fps=2");
+    await waitForScene(page);
+    const start = intro(page).getByRole("button", { name: /7つの場面を順に見る/ }), show = page.getByRole("group", { name: "展示会モード" });
+    const b = (await start.boundingBox())!, at = [b.x + b.width / 2, b.y + b.height / 2] as const;
+    await start.tap();
+    await expect(show).toBeVisible();
+    // 入口の場所のうち、説明の板に隠れない高さを触る
+    const panel = (await show.boundingBox())!;
+    await page.touchscreen.tap(at[0], Math.min(at[1], panel.y - 6));
+    await expect(show).toBeHidden();
+    await page.waitForTimeout(600);
+    await expect(show).toBeHidden();
+    await expect(start).toBeVisible();
+    // 次の操作は、いつもどおり効く
+    await start.tap();
+    await expect(show).toBeVisible();
+  });
+
+  test.describe("港のデータを読めないとき", () => {
+    test.use({ expectedErrors: [/Failed to load resource/] });
+    test("たたんだ板を開いて、理由と読み直しのボタンを見せる", async ({ page }) => {
+      await page.route("**/data/**", (r) => r.abort());
+      await page.goto("/?fps=1");
+      await expect(page.getByRole("button", { name: "もう一度読み込む" })).toBeInViewport({ ratio: 1 });
+      await expect(intro(page)).toHaveCount(0);
+    });
+  });
+
+  test("板を引き上げると入口を引っ込め、指で始めて「終わる」で戻れる", async ({ page }) => {
+    await page.goto("/?fps=2");
+    await waitForScene(page);
+    await grip(page).click();
+    await expect(board(page)).toHaveAttribute("data-size", "half");
+    await expect(intro(page)).toHaveCount(0);
+    await ui(page).browser.getByRole("button", { name: "展示会モード", exact: true }).tap();
+    const show = page.getByRole("group", { name: "展示会モード" });
+    await expect(show).toContainText("福田漁港");
+    await show.getByRole("button", { name: "終わる" }).tap();
+    await expect(show).toBeHidden();
+    await expect(board(page)).toBeVisible();
   });
 });
 

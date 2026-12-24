@@ -1,6 +1,7 @@
 // 業務の画面。対象物（区画・漁船・記録・断面）を選び、その対象物に対してできる操作を並べる（OOUI）。
 // 3Dを画面いっぱいに敷き、その上に、左：対象物の一覧　右：選んだ対象物の詳細と操作　中央：地図の操作 を浮かべる
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { HarborSound } from "../lib/harbor-sound";
 import { usePortScene } from "../react/usePortScene";
 import { createSignal } from "../react/signal";
@@ -20,18 +21,20 @@ import { AppHeader } from "../ui/AppHeader";
 import { Board } from "../ui/board/Board";
 import type { BoardSize } from "../ui/board/heights";
 import { Icon } from "../ui/Icon";
+import { useIntro } from "../ui/intro";
 import { RecordPanel } from "../ui/RecordEditor";
 import { ShowcaseUplift } from "../ui/ShowcaseUplift";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import { Tour } from "../ui/help/Tour";
 import { Welcome } from "../ui/help/Welcome";
-import { useCoarse, useCompact } from "../ui/useCompact";
+import { useCoarse, useCompact, useSide } from "../ui/useCompact";
 import { Fold } from "../ui/wide/Fold";
 import { WideExit } from "../ui/wide/WideButton";
 import { useWide } from "../ui/wide/useWide";
 import type { useTheme } from "../ui/useTheme";
 import { Browser } from "./ops/Browser";
 import { BoatDetail, Overview, SectionDetail, ZoneDetail } from "./ops/Detail";
+import { ShowcaseButton, ShowcaseEntry } from "./ops/ShowcaseEntry";
 import { ShowcasePanel } from "./ops/ShowcasePanel";
 import { SourcesDialog } from "./ops/SourcesDialog";
 import { DEFAULT_LAYERS, LayersMenu, Legend, LookSwitch, TrackPlayer, ViewTools, YearSlider } from "./ops/Stage";
@@ -46,11 +49,13 @@ import { tourSteps } from "./ops/tours";
 const HOME = VIEWS[0];
 /** 展示会用の画面（#/showcase）で、操作が止まってから展示会モードに戻るまで（ミリ秒） */
 const KIOSK_IDLE_MS = 30_000;
+/** 展示会モードを、この番号の場面（0から）まで見たら、最後まで見なくても、見た人として扱う */
+const SEEN_STEP = 3;
 
 /** 3Dの上に重ねる板。名札が、この下で切れないようにする。携帯の画面では、一覧と詳細は1枚の板の中でスクロールするので、板だけを見る */
-const PANELS = ".bar-group, .board:not(.is-sheet) > .board-in > :is(.browser, .detail), .board.is-sheet, .fold, .stage-top > *, .legend, .tools, .stage-read > *, .dock";
+const PANELS = ".bar-group, .board:not(.is-sheet) > .board-in > :is(.browser, .detail), .board.is-sheet, .fold, .stage-top > *, .legend, .tools, .stage-read > *, .show-entry, .dock";
 /** 携帯の画面で板をたたんだときに見せる高さ。名前と、いちばん大事な値までが入る */
-const PEEK = { list: 124, zone: 184, boat: 164, section: 112, record: 112, new: 112 } as const;
+const PEEK = { list: 148, zone: 184, boat: 164, section: 112, record: 112, new: 112 } as const;
 
 /** 掘ったあとの断面。3D（seabed.ts）と同じ式で、縁から内側へ 1:2 の斜面を残して、必要水深＋余掘りまで下げる */
 const dredged = (points: ProfilePoint[], z: Zone): ProfilePoint[] => points.map((p) =>
@@ -78,6 +83,8 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const [help, setHelp] = useState(false);
   const [sources, setSources] = useState(false);
   const [showcase, setShowcase] = useState(kiosk);
+  // はじめて開いた人には、展示会モードの大きい入口を出す。見るか閉じるかすると、小さいボタンになる
+  const [introOpen, finishIntro] = useIntro();
   // 展示会モードの音。ブラウザは操作なしに音を出せないので、既定は出さない
   const sound = useMemo(() => new HarborSound(), []), [soundOn, setSoundOn] = useState(false);
   useEffect(() => () => sound.dispose(), [sound]);
@@ -97,9 +104,13 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     return zones.map((zone) => ({ zone, stats: zoneStats(site.field, zone), fresh: freshness(zone, surveyed) })).sort(byUrgency);
   }, [site, zones, today]);
   const urgent = rowsNow[0]?.zone ?? null;
+  // 3Dか港のデータを読めず、見せるものが無いか。このときは、展示会モードを始めさせない
+  const broken = !!failed || state.status === "error";
 
   // 携帯の画面では、一覧と詳細を1枚の板にまとめ、3Dを見ながら操作できる高さで止める
-  const compact = useCompact(), coarse = useCoarse(), [board, setBoard] = useState<BoardSize>("half");
+  // はじめて開いたときは、入口と3Dを広く見せるため、下に置く板はたたんで始める
+  const compact = useCompact(), side = useSide(), coarse = useCoarse();
+  const [board, setBoard] = useState<BoardSize>(introOpen && !kiosk && !side ? "peek" : "half");
   // 広い画面では、左右の板を1枚ずつたためる。「広く見る」では、板と操作をまとめて隠す
   const [fold, setFold] = useState({ left: false, right: false }), [wide, setWide] = useWide(!!failed || showcase, !!cutting);
   // 記録を書くときと、引いた断面を見せるときは、板をたたんだままにしない。断面を引く間は、海を広く見せる
@@ -115,9 +126,10 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const viewRef = useRef<HTMLElement>(null), stageRef = useRef<HTMLDivElement>(null);
 
   // ---- 展示会モード。業務の画面の状態には触れず、見せるものだけを上から重ねる ----
-  const scenes = useMemo(() => (urgent ? showScenes(urgent) : []), [urgent]);
+  // 何場面・何分かを入口に書くのと、読み込みを待つ間も「終わる」を押せるようにするため、区画の判定が出る前から場面を用意しておく
+  const scenes = useMemo(() => showScenes(urgent ?? zones[0]), [urgent, zones]);
   const [showState, setShowState] = useState(SHOW_START);
-  const show = showcase && scenes.length ? shownAt(scenes, showState) : null, on = show?.shown;
+  const show = showcase ? shownAt(scenes, showState) : null, on = show?.shown;
 
   const year = on ? on.years : years;
   const rows: ZoneRow[] = useMemo(() => {
@@ -126,6 +138,9 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   }, [site, rowsNow, year]);
   const rowOf = (id: string) => rows.find((r) => r.zone.id === id);
   const zoneName = (id: string) => zones.find((z) => z.id === id)?.name ?? "—";
+
+  // 大きい入口は、全体を見ている間だけ出す。区画を選ぶ・板を広げる・断面を引く・ツアーの間は、小さいボタンに譲る
+  const entry = introOpen && !kiosk && !broken && !sel && !cutting && !tourRole && (!compact || side || board === "peek");
 
   // ---- 記録（モックAPI） ----
   const store = useRecords(), { records } = store;
@@ -161,7 +176,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   });
   const { ref: sceneRef, ready } = port;
   const { go, pause } = useShowcase({
-    on: !!show, ready, scenes, scene: sceneRef, urgent, setState: setShowState, onEnd: () => setShowcase(false), onScene: (s) => sound.setScene(s),
+    on: !!show, loop: kiosk, ready, scenes, scene: sceneRef, urgent, setState: setShowState, onEnd: () => setShowcase(false), onScene: (s) => sound.setScene(s),
   });
 
   const record = sel?.type === "record" ? records.find((r) => r.id === sel.id) : undefined;
@@ -195,7 +210,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       const v = view.getBoundingClientRect(), s = stage.getBoundingClientRect();
       if (!v.width) return;
       // 携帯の画面では、3Dの上の操作の列が占める割合も大きいので、その間を空いている所とみなす
-      const [above, below, tools] = [".stage-top", ".dock", ".tools"].map((q) => (compact ? stage.querySelector(q)?.getBoundingClientRect() : undefined));
+      const [above, below, tools] = [".stage-top", entry ? ".show-entry" : ".dock", ".tools"].map((q) => (compact ? stage.querySelector(q)?.getBoundingClientRect() : undefined));
       const top = above?.height ? above.bottom : s.top;
       let right = s.right, bottom = below?.height ? below.top : s.bottom;
       // 低い画面で操作が横に広がったときは、その左か上を空いている所とみなす
@@ -208,7 +223,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     const watch = new ResizeObserver(tell);
     for (const el of [view, stage, ...panels(), ...stage.querySelectorAll(".stage-top, .stage-read")]) watch.observe(el);
     return () => watch.disconnect();
-  }, [ready, showcase, compact, sceneRef]);
+  }, [ready, showcase, compact, entry, sceneRef]);
 
   // 選んだ区画・漁船へ寄る。何も選んでいなければ動かさない（自分で動かした視点を戻さない）
   const flat = plan ? { tilt: 89.99 } : null;
@@ -243,19 +258,32 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
 
   // ブース用の画面では、しばらく触られなかったら展示会モードに戻る
   useEffect(() => {
-    if (!kiosk || showcase) return;
+    if (!kiosk || showcase || broken) return;
     const begin = () => setShowcase(true), events = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
     let timer = window.setTimeout(begin, KIOSK_IDLE_MS);
     const reset = () => { window.clearTimeout(timer); timer = window.setTimeout(begin, KIOSK_IDLE_MS); };
     events.forEach((e) => window.addEventListener(e, reset));
     return () => { window.clearTimeout(timer); events.forEach((e) => window.removeEventListener(e, reset)); };
-  }, [kiosk, showcase]);
+  }, [kiosk, showcase, broken]);
   // 展示会モードを抜けたら、音を止めて、全体の表示から操作を始められるようにする
   const wasShow = useRef(false);
   useEffect(() => {
-    if (wasShow.current && !showcase) { sound.disable(); setSoundOn(false); if (!ownZoneId) { setPlan(false); sceneRef.current?.go(HOME); } }
+    if (wasShow.current && !showcase) {
+      sound.disable(); setSoundOn(false);
+      if (!ownZoneId) { setPlan(false); sceneRef.current?.go(HOME); }
+      // 始めたときに押したボタンは隠れていたので、キーボードの位置を入口に戻す
+      if (document.activeElement === document.body) document.querySelector<HTMLElement>(".show-entry .go, .show-btn")?.focus({ preventScroll: true });
+    }
     wasShow.current = showcase;
   }, [showcase, ownZoneId, sound, sceneRef]);
+
+  // 途中まで見れば十分とみなす。1つ目や2つ目の場面で3Dに触れてしまった人には、入口を残す
+  useEffect(() => { if (showcase && ready && showState.step >= SEEN_STEP) finishIntro(); }, [showcase, ready, showState.step, finishIntro]);
+  // 入口が済んだら、携帯の画面では板を開いて、次に見る一覧を出す。読み込めなかったときも、板の中の説明と読み直しのボタンを見せる
+  useEffect(() => { if (!introOpen || broken) setBoard((b) => (b === "peek" ? "half" : b)); }, [introOpen, broken]);
+  useEffect(() => { if (broken) setShowcase(false); }, [broken, showcase]);
+  // 閉じるボタンは入口ごと消えるので、キーボードと読み上げの位置を、代わりに出る小さいボタンへ移す
+  const closeEntry = () => { flushSync(finishIntro); document.querySelector<HTMLElement>(".show-btn")?.focus({ preventScroll: true }); };
 
   // ---- 操作 ----
   const goHome = () => { setSel(null); setCutting(null); if (plan) setPlan(false); sceneRef.current?.go(HOME); };
@@ -289,7 +317,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
 
   return (
     <div className={`app ops${showcase ? " is-showcase" : ""}${wide ? " is-wide" : ""}${!compact && fold.left ? " fold-left" : ""}${!compact && fold.right ? " fold-right" : ""}`}>
-      <AppHeader page="ops" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)} onWide={failed ? undefined : () => setWide(true)}>
+      <AppHeader page="ops" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)} onWide={failed ? undefined : () => setWide(true)} quiet={introOpen && !kiosk}>
         <div className="seg roles" role="group" aria-label="使う人の立場" data-tour="roles">
           {ROLES.map((r) => (
             <button key={r.id} type="button" aria-pressed={role === r.id} onClick={() => changeRole(r.id)} title={r.label}><Icon name={r.icon} /><span>{r.label}</span></button>
@@ -302,6 +330,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
           <Browser
             role={role} tab={tab} setTab={setTab} sel={sel} setSel={setSel} rows={rows} records={records} zoneName={zoneName} onFlow={onFlow}
             loading={state.status === "loading"} place={site?.data.meta ?? null}
+            action={compact && !entry && !broken ? <ShowcaseButton scenes={scenes} onStart={() => setShowcase(true)} className="btn small" /> : undefined}
           />
           <aside className="detail float" aria-label="詳細" data-tour="detail">
             {state.status === "error" ? (
@@ -311,7 +340,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
                 <div className="actions"><button type="button" className="btn primary" onClick={retry}><Icon name="refresh" />もう一度読み込む</button></div>
               </div>
             ) : sel === null || (sel.type !== "section" && !rows.length) ? (
-              <Overview rows={rows} records={records} role={role} years={year} geo={site?.data.meta.geo ?? null} onZone={pickZone} onTour={() => setWelcome(true)} />
+              <Overview rows={rows} records={records} role={role} years={year} geo={site?.data.meta.geo ?? null} lead={!entry} onZone={pickZone} onTour={() => setWelcome(true)} />
             ) : null}
             {sel?.type === "zone" && row && (
               <ZoneDetail
@@ -366,7 +395,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
               <div className="stage-row">
                 <div data-tour="looks"><LookSwitch look={look} setLook={setLook} /></div>
                 <LayersMenu layers={layers} setLayers={setLayers} />
-                <button type="button" className="float ctl" onClick={() => setShowcase(true)} aria-label="展示会モード" title={`展示会モード（${scenes.length}つの場面を自動で案内。画面に触れると止まる）`}><Icon name="presentation" /></button>
+                {!compact && !entry && !broken && <ShowcaseButton scenes={scenes} onStart={() => setShowcase(true)} className="float ctl" />}
               </div>
               <Legend look={look} zones={layers.zones} tracks={layers.tracks} short={compact} />
               {cutting && <p className="float hint" role="status">{cutting.a ? "断面の終わりの点を押してください" : "断面の初めの点を、海の上で押してください"}<button type="button" onClick={() => setCutting(null)}>やめる</button></p>}
@@ -384,6 +413,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
                 {!failed && <ScaleBar scale={scale} />}
               </div>
             )}
+            {entry && <ShowcaseEntry scenes={scenes} onStart={() => setShowcase(true)} onClose={closeEntry} />}
             <div className="float dock" data-tour="when">
               <YearSlider years={years} setYears={setYears} />
               {layers.tracks && !failed && <TrackPlayer track={track} onPlay={(p) => sceneRef.current?.playTracks(p)} onSeek={(t) => sceneRef.current?.setTrackProgress(t)} />}
@@ -392,7 +422,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
           {show && (
             <ShowcasePanel
               scenes={scenes} state={showState} caption={show.caption} sub={show.sub} go={go} pause={pause}
-              sound={soundOn} onSound={() => { if (soundOn) sound.disable(); else sound.enable(); setSoundOn(!soundOn); }}
+              sound={soundOn} onSound={() => { if (soundOn) sound.disable(); else sound.enable(); setSoundOn(!soundOn); }} onEnd={() => setShowcase(false)} waiting={!ready}
             />
           )}
         </section>

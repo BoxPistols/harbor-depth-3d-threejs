@@ -130,7 +130,7 @@ test("展示会モードの能登の場面でも、写真の日付と海岸線�
   // キーを見張り始めるのは表示の少しあとなので、場面が替わるまで押し直す
   await expect(async () => {
     await page.keyboard.press("7");
-    await expect(page.getByRole("status", { name: "展示会モード" }).locator(".cap")).toHaveText("能登半島地震の隆起（2024年）", { timeout: 3000 });
+    await expect(page.getByRole("group", { name: "展示会モード" }).locator(".cap")).toHaveText("能登半島地震の隆起（2024年）", { timeout: 3000 });
   }).toPass({ timeout: 20_000 });
   // 場面を止めても、地震後まで動く。地震後の写真に替わるのを待つ
   await page.keyboard.press(" ");

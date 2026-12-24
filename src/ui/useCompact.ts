@@ -13,5 +13,7 @@ const media = (query: string) => {
   return () => useSyncExternalStore(subscribe, () => window.matchMedia(query).matches);
 };
 export const useCompact = media(COMPACT);
+/** 携帯の画面のうち、板を左に置く形か（横に倒した携帯）。幅の下限は heights.ts の SIDE_WIDTH と同じ */
+export const useSide = media("(orientation: landscape) and (min-width: 560px)");
 /** 指で操作する端末か。画面を拡大して狭くなったパソコンでは、携帯の形になっても、操作はマウスとキーボードのまま */
 export const useCoarse = media("(pointer: coarse)");

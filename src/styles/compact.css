@@ -51,8 +51,11 @@
   .board[data-view="detail"] .browser { display: none; }
   .board[data-view="list"] .detail { border-top: 1px solid var(--line); }
   .place { padding-top: 0; }
+  .place:has(.show-btn) { align-items: center; }
+  .place .show-btn { margin: 0 0 -4px auto; min-height: 40px; }
   .olist { overflow: visible; }
   .oitem { min-height: 56px; }
+  .oitem.is-zone { min-height: 48px; align-content: center; }
   .otabs button { min-height: 44px; }
   .board input[type="range"] { height: 40px; }
   .board .dcard { padding: 4px 16px 16px; }
@@ -85,6 +88,11 @@
   .stage-read .readout { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; max-width: min(260px, 66vw); font-variant-numeric: tabular-nums; }
   .stage-read .readout svg { color: var(--accent); }
   .stage-read .scalebar { min-width: 0; }
+
+  /* はじめて開いた人への大きい入口。右の操作の列をよけて、時期の帯の上に出す */
+  .show-entry { left: 0; bottom: 52px; translate: none; width: calc(100cqw - 54px); max-width: 420px; padding: 5px; }
+  .show-entry .poster { height: 58px; }
+  .stage:has(.show-entry) .stage-read { bottom: 128px; }
 
   /* 読み込みの間の知らせと、3Dを出せないときの説明は、板と操作に隠れない所の真ん中に出す */
   .app .veil, .app .fallback { padding: calc(var(--gap) * 2 + var(--head) + 52px) var(--gap) calc(var(--foot) + var(--board, 44dvh) + var(--gap) + 50px) calc(var(--gap) + var(--side)); align-content: center; gap: 12px; }
@@ -132,12 +140,13 @@
 }
 
 /* 板に隠れていない3Dが低いとき（板を広げた・画面が小さい）は、操作を減らして3Dを残す */
-@container (max-height: 370px) { .is-sheet ~ .view .tools { display: grid; grid-template-columns: 1fr 1fr; } }
+@container (max-height: 370px) { .is-sheet ~ .view .tools { display: grid; grid-template-columns: 1fr 1fr; } .is-sheet ~ .view .show-entry { width: calc(100cqw - 100px); } }
 @container (max-width: 320px) { .stage-row { gap: 4px; } .looks button { padding: 2px 4px; } }
 @container (max-height: 240px) {
   .is-sheet ~ .view .legend { display: none; }
   .is-sheet ~ .view .tools { grid-template-columns: repeat(3, 1fr); bottom: 50px; }
   .is-sheet ~ .view .stage-read .readout { max-width: calc(100% - 146px); }
+  .is-sheet ~ .view .show-entry { width: calc(100cqw - 142px); }
 }
 @container (max-height: 194px) { .is-sheet ~ .view :is(.tools, .stage-read) { display: none; } }
 @media (forced-colors: active) { .grip-bar i { background: ButtonText; opacity: 1; forced-color-adjust: none; } }
@@ -148,6 +157,10 @@
   .stage { bottom: calc(var(--foot) + var(--gap)); }
   .layout .glass.readout, .layout .compass { bottom: calc(var(--foot) + var(--gap)); }
   .app .update-notice { bottom: calc(var(--foot) + var(--gap) + 50px); padding: 8px 12px; }
+  /* 高さが無いので、大きい入口は時期と航跡の帯の場所に出す。右は2列に並ぶ操作の分を空ける */
+  .show-entry { bottom: 0; width: calc(100cqw - 100px); }
+  .app:not(:has(.update-notice)) .stage:has(.show-entry) .dock { display: none; }
+  .stage:has(.show-entry) .stage-read { bottom: 76px; }
   .update-kind { display: none; }
   .update-title { font-size: 13px; }
   .app .veil, .app .fallback { padding-bottom: calc(var(--foot) + var(--gap) + 50px); }
@@ -157,6 +170,9 @@
     .is-sheet ~ .view .stage-read { display: flex; bottom: 104px; }
     .is-sheet ~ .view .stage-read .scalebar { display: none; }
     .is-sheet ~ .view .stage-read .readout { max-width: 100%; }
+    .is-sheet ~ .view .show-entry { width: 100cqw; }
+    .is-sheet ~ .view .stage:has(.show-entry) .tools { bottom: 76px; }
+    .is-sheet ~ .view .stage:has(.show-entry) .stage-read { display: none; }
   }
   .showcase { padding: 10px 14px; }
   .showcase .chint { display: none; }

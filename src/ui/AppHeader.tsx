@@ -8,19 +8,22 @@ import { Popover } from "./Popover";
 import { NewsDrawer } from "./news/NewsDrawer";
 import { UpdateNotice } from "./news/UpdateNotice";
 import { useNewVersion } from "./news/newVersion";
+import { FIRST_VISIT } from "./intro";
 import { useNews } from "./news/useNews";
 import { WideButton } from "./wide/WideButton";
 
 export type Page = "ops" | "guide" | "noto";
 const PAGE_NAME: Record<Page, string> = { ops: "業務の画面", guide: "技術ガイド", noto: "地震の隆起" };
 
-export function AppHeader({ page, choice, setChoice, onHelp, onWide, children }: {
+export function AppHeader({ page, choice, setChoice, onHelp, onWide, quiet, children }: {
   page: Page;
   choice: ThemeChoice;
   setChoice: (c: ThemeChoice) => void;
   onHelp: () => void;
   /** 広く見る。3Dを出せないときは渡さない */
   onWide?: () => void;
+  /** 展示会モードの大きい入口が済むまで、更新の知らせを控える */
+  quiet?: boolean;
   children?: ReactNode;
 }) {
   const news = useNews();
@@ -80,8 +83,9 @@ export function AppHeader({ page, choice, setChoice, onHelp, onWide, children }:
           {themes}
         </>}
       </div>
+      {/* はじめて開いた人には、比べる前の版が無いので「更新しました」とは出さない。右上の件数だけにする */}
       <UpdateNotice
-        update={news.unread ? news.updates[0] : null} newer={newer && !later}
+        update={news.unread && !quiet && !FIRST_VISIT ? news.updates[0] : null} newer={newer && !later}
         onOpen={openNews} onClose={() => { if (newer && !later) setLater(true); else news.markRead(); }}
       />
       {newsOpenUnread !== null && <NewsDrawer updates={news.updates} unread={newsOpenUnread} onClose={() => setNewsOpenUnread(null)} />}

@@ -26,9 +26,6 @@
 .fact dd small { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .fact.t-danger dd { color: var(--danger); }
 .fact.t-caution dd { color: var(--caution); }
-.total-line { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
-.total-line span { color: var(--muted); font-size: 12px; }
-.total-line b { font-size: 17px; font-variant-numeric: tabular-nums; }
 
 .dsec { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
 .dsec h3 { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
@@ -55,13 +52,25 @@
 .actions .push { margin-left: auto; }
 kbd { font-size: 12px; opacity: 0.75; margin-left: 2px; }
 
-.next, .tourcard { display: flex; align-items: center; gap: 12px; padding: 12px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
-.next:hover, .tourcard:hover { border-color: var(--accent); background: var(--accent-soft); }
-.next span:nth-child(2), .tourcard span { flex: 1; display: flex; flex-direction: column; }
-.next small, .tourcard small { font-size: 12px; color: var(--muted); }
-.next b, .tourcard b { font-size: 14px; }
-.tourcard { background: none; }
-.tourcard > svg:first-child { color: var(--accent); }
+/* 最初に対応する区画。矢印の丸は、画面で次に押す所になったとき（.is-lead）だけ塗る */
+.next { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 14px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; }
+.next:hover { border-color: var(--accent); }
+.next > span { flex: 1; display: flex; flex-direction: column; }
+.next small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.next b { font-size: 18px; line-height: 1.45; }
+.next em { font-style: normal; font-weight: 600; }
+.next em.s-danger { color: var(--danger); }
+.next em.s-caution { color: var(--caution); }
+.next .go { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); }
+.next.is-lead .go { background: var(--accent); color: var(--on-accent); }
+/* 港の全体の数。1行に1つずつ */
+.sums .fact { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.sums .fact:first-child { border-top: 0; }
+.sums .fact dt { font-size: 13px; }
+.sums .fact dd { font-size: 15px; white-space: nowrap; }
+.tourlink { margin-block: -6px; white-space: nowrap; }
+.tourlink small { flex: 0 1 auto; min-width: 0; margin-left: 0; overflow: hidden; text-overflow: ellipsis; }
+.tourlink > svg:last-child { margin-left: auto; }
 .msg { white-space: pre-wrap; font: inherit; font-size: 13px; background: var(--veil); border-radius: var(--r-ctl); padding: 10px 12px; }
 .status { font-size: 12px; color: var(--muted); min-height: 1em; }
 .save-as { display: flex; align-items: center; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
