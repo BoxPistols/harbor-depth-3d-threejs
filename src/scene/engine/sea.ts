@@ -83,6 +83,8 @@ const PLACE_GLSL = (both: boolean, place: SeaPlace) => /* glsl */ `
   // 海底の高さ（m）
   float bedOf(vec2 uv) { vec2 b = textureLod(tDepth, uv, 0.0).rg; return b.r + b.g * uRise; }
   float bedAt(vec2 p) { return bedOf((p - uDepthRect.xy) / uDepthRect.zw); }
+  // 粗い場（±8192m）の縁へ近づく割合
+  float beyondAt(vec2 p) { return smoothstep(7000.0, 8160.0, max(abs(p.x), abs(p.y))); }
   Place placeAt(vec2 p) {
     if (uSite < 0.5) return Place(4000.0, 1.0, 0.0, 0.0);
     vec4 f = textureLod(tField, p / (2.0 * uHalf) + 0.5, 0.0); vec2 g = textureLod(tFar, p / 16384.0 + 0.5, 0.0).rg;
@@ -92,7 +94,8 @@ const PLACE_GLSL = (both: boolean, place: SeaPlace) => /* glsl */ `
       float h = bedAt(p); vec2 e = vec2(5.0, 0.0), rise = vec2(bedAt(p + e) - bedAt(p - e), bedAt(p + e.yx) - bedAt(p - e.yx)) / 10.0;
       near = clamp(-h / max(length(rise), 0.02), -20.0, 63.0);
       f.a = f.g * smoothstep(-2.5, -0.5, h);
-      far = mix(far, 4000.0, smoothstep(7400.0, 8160.0, max(abs(p.x), abs(p.y))));   // 粗い場の外は、どこも海として描く。陸は、地面の起伏が海面より手前に出て隠す
+      // 粗い場の外は、どこも外海として描く。陸は、地面の起伏が海面より手前に出て隠す
+      float beyond = beyondAt(p); far = mix(far, 4000.0, beyond); g.g = mix(g.g, 1.0, beyond);
     }
     near = mix(near, max(near, far), smoothstep(52.0, 63.0, near));        // 細かい場は 64m で頭打ちなので、その先は粗い場で補う
     float shore = mix(far, near, core), coast = smoothstep(150.0, 30.0, far) * g.g;
@@ -191,7 +194,8 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: 
     Place at = placeAt(vP);
     vec4 muddy = uSite > 0.5 ? textureLod(tWater, warpUv(vP), 0.0) : vec4(0.0, 9.0, 0.0, 0.0);
     if (uMoving < 0.5) at.surf = muddy.b;
-    else if (bedAt(vP) > 0.0 && max(abs(vP.x), abs(vP.y)) < uHalf) discard;   // 地面の網が粗くても、水ぎわは画素ごとに決める
+    else muddy = mix(muddy, vec4(0.0, 9.0, 0.0, 0.0), beyondAt(vP));
+    if (uMoving > 0.5 && bedAt(vP) > 0.0 && max(abs(vP.x), abs(vP.y)) < uHalf) discard;   // 地面の網が粗くても、水ぎわは画素ごとに決める
     if (at.shore < -10.0) discard;                                           // 陸の奥。陸の面に隠れるので、計算を省く
     vec3 toEye = cameraPosition - vW; float dist = length(toEye); vec3 v = toEye / dist;
     vec2 dx = dFdx(vP), dy = dFdy(vP); float foot = max(length(dx), length(dy));
@@ -243,7 +247,9 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: 
     if (uMoving > 0.5 && at.seen > 0.01) {
       vec2 ahead = normalize(r.xz + 1e-5); float rise = r.y / max(length(r.xz), 1e-3), over = -1.0, go = 22.0;
       for (int i = 0; i < 6; i++) { over = max(over, bedAt(vP + ahead * go) / go - rise); go *= 1.75; }
-      sky = mix(sky, (uSunColor * 0.12 + uSkyColor) * vec3(0.10, 0.105, 0.075), smoothstep(-0.03, 0.05, over) * at.seen);
+      // 外海では、波の面ごとに映る・映らないが白黒に分かれないように、境目を広げて弱める
+      float soft = mix(0.04, 0.30, calm);
+      sky = mix(sky, (uSunColor * 0.12 + uSkyColor) * vec3(0.10, 0.105, 0.075), smoothstep(-soft, soft, over) * at.seen * mix(1.0, 0.55, calm));
     }` : ""}
 
     // 太陽の反射。傾きの分布から、ちょうど太陽を映す面の割合を求める
@@ -408,7 +414,7 @@ export function createSea(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: Det
   /** 画面に入る海の範囲だけを覆うように、網の広がりを決める */
   function aim(camera: THREE.PerspectiveCamera) {
     camera.updateMatrixWorld();
-    const eye = camera.position, high = Math.max(eye.y, 0.8), reach = THREE.MathUtils.clamp(Math.sqrt(2 * 6.371e6 * high), 8000, 90000);
+    const eye = camera.position, high = Math.max(eye.y, 0.8), reach = Math.max(8000, Math.sqrt(2 * 6.371e6 * high), high * 100);   // 高い所から見ても、空の下の端とのあいだに、すき間を空けない
     ray.set(0, -1, 0).transformDirection(camera.matrixWorldInverse);
     const p = camera.projectionMatrix.elements, below = ray.z < 0 && Math.abs(-ray.x / ray.z * p[0] - p[8]) < 1.15 && Math.abs(-ray.y / ray.z * p[5] - p[9]) < 1.15;
     camera.getWorldDirection(ray);
