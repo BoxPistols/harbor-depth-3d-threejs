@@ -52,18 +52,24 @@ describe("場面ごとの音の作り", () => {
   });
 });
 
-describe("音の部品の片付け", () => {
-  // ブラウザの音の部品の代わり。つないだ・切り離したを数える
+describe("音を鳴らす・止める・場面を移る", () => {
+  // ブラウザの音の部品の代わり。つなぎ先と、音量などを最後にどこへ向けたかを覚える
   class FakeNode {
     static live = 0;
-    links = 0;
-    connect(n: unknown) { this.links++; FakeNode.live++; return n; }
-    disconnect() { FakeNode.live -= this.links; this.links = 0; }
+    to: FakeNode[] = [];
+    connect(n: FakeNode) { this.to.push(n); FakeNode.live++; return n; }
+    disconnect() { FakeNode.live -= this.to.length; this.to = []; }
   }
-  const param = () => ({
-    value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {},
-    setTargetAtTime() {}, cancelScheduledValues() {},
-  });
+  const param = () => {
+    const p = {
+      value: 0, goal: null as number | null,
+      setValueAtTime() {}, linearRampToValueAtTime(v: number) { p.goal = v; }, exponentialRampToValueAtTime() {},
+      setTargetAtTime(v: number) { p.goal = v; }, cancelScheduledValues() {},
+    };
+    return p;
+  };
+  /** 出口までのどの道でも、途中で音量0へ絞られているか */
+  const silenced = (n: FakeNode): boolean => (n as FakeNode & { gain?: { goal: number | null } }).gain?.goal === 0 || (n.to.length > 0 && n.to.every(silenced));
   class FakeSource extends FakeNode {
     static all: FakeSource[] = [];
     stopped = false;
@@ -93,7 +99,7 @@ describe("音の部品の片付け", () => {
     vi.stubGlobal("window", { setInterval, clearInterval, setTimeout, clearTimeout });
     const sound = new HarborSound();
     sound.enable();
-    return { sound, ctx: (sound as unknown as { ctx: FakeContext }).ctx };
+    return { sound, ...(sound as unknown as { ctx: FakeContext; master: { gain: { goal: number } } }) };
   };
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); FakeNode.live = 0; FakeSource.all = []; });
 
@@ -131,6 +137,52 @@ describe("音の部品の片付け", () => {
     ctx.currentTime += 1;
     // 必要水深より浅い所は、うならせる音がひとつ増える
     expect(made(() => sound.ping(2, true))).toBe(3);
+    // 続けて浅くても間は空けるが、ふつうの水深の音の直後なら、浅い知らせは捨てない
+    expect(made(() => sound.ping(2, true))).toBe(0);
+    ctx.currentTime += 1;
+    expect(made(() => sound.ping(4, false))).toBe(2);
+    expect(made(() => sound.ping(2, true))).toBe(3);
+    sound.dispose();
+  });
+
+  it("オンにすると音量が上がり、場面を移ると、その場面の最初の和音が始まる", () => {
+    const { sound, master } = start();
+    expect(master.gain.goal).toBeGreaterThan(0.5);
+    for (const scene of ["underwater", "dusk", "uplift"] as const) {
+      const n = FakeSource.all.length;
+      sound.setScene(scene);
+      const hz = FakeSource.all.slice(n).map((s) => s.frequency.value);
+      for (const note of SCORE[scene].chords[0]) expect(hz.some((v) => Math.abs(v / noteToHz(note) - 1) < 0.004), `${scene} ${note}`).toBe(true);
+    }
+    sound.dispose();
+  });
+
+  it("場面を移ると、前の場面の和音と、先に予約した鈴を絞る。能登の隆起へ鈴を持ち越さない", () => {
+    const { sound, ctx } = start();
+    sound.setScene("dusk");
+    // 自動で進むときの、日の入りの場面の長さ
+    for (let s = 0; s < 14.3; s += 0.2) { ctx.currentTime += 0.2; vi.advanceTimersByTime(200); }
+    const tones = () => FakeSource.all.filter((s) => s.stopped && s.frequency.value > 0);
+    const before = tones();
+    expect(before.every(silenced)).toBe(false);
+    sound.setScene("uplift");
+    expect(before.every(silenced)).toBe(true);
+    // 新しい場面の和音は絞られていない
+    expect(tones().slice(before.length).some(silenced)).toBe(false);
+    sound.dispose();
+  });
+
+  it("続けて押しても、前に止めたときの後始末で、鳴らし直した音を止めない", () => {
+    const { sound, ctx } = start(), suspend = vi.spyOn(ctx, "suspend");
+    sound.disable();
+    vi.advanceTimersByTime(300);
+    sound.enable();
+    vi.advanceTimersByTime(400);
+    sound.disable();
+    vi.advanceTimersByTime(500);
+    expect(suspend).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(600);
+    expect(suspend).toHaveBeenCalledTimes(1);
     sound.dispose();
   });
 });

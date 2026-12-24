@@ -78,8 +78,13 @@ test("展示会モード：サウンドをONにしても続き、最初の場面
   await expect(sound).toHaveAttribute("aria-pressed", "true");
   await expect(sound).toContainText("ON");
   await expect(show).toBeVisible();
-  // 和音と鈴は最初の場面から鳴る
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __tones: number }).__tones), { timeout: 15_000 }).toBeGreaterThan(5);
+  // オンの合図と海の揺れ（6つ）に加えて、最初の場面の和音（9つ）が鳴る
+  const tones = () => page.evaluate(() => (window as unknown as { __tones: number }).__tones);
+  await expect.poll(tones, { timeout: 15_000 }).toBeGreaterThanOrEqual(15);
+  // 場面を移ると、その場面の和音（9つ）が新しく始まる
+  const before = await tones();
+  await show.getByRole("group", { name: "場面" }).getByRole("button", { name: /^3\. / }).click();
+  await expect.poll(tones, { timeout: 5_000 }).toBeGreaterThanOrEqual(before + 9);
   // 画面に触れて抜けると音は止まり、次に始めたときはOFFから始まる
   // （音のボタンにフォーカスがあるとキーは見張りに届かないので、3Dに触れて抜ける）
   const box = (await page.locator(".view canvas").boundingBox())!;

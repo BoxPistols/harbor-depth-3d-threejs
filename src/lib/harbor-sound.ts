@@ -4,7 +4,7 @@
 // - 鈴：和音の上に、間を空けて置く丸い音
 // - 水深：航跡の場面では鈴の代わりに、船の真下の水深を音の高さにする（浅いほど高い）
 // - 必要水深より浅い所：わずかに高さのずれた音を重ね、うなりで知らせる
-// - 場面の切り替え：波がひとつ寄せる音
+// - 場面の切り替え：波がひとつ寄せる音。前の場面の和音と鈴は、ここで絞る
 // ブラウザは操作なしに音を出せないので、利用者が押したときに初めてAudioContextを作る
 
 /** 5音音階（ド・レ・ミ・ソ・ラ）。どの音が続いても濁らない */
@@ -62,7 +62,7 @@ export const SCORE: Record<SoundScene, Score> = {
   future: { chords: [[41, 53, 57, 60, 64], [43, 50, 55, 57, 62]], bells: { 4: 74, 9: 79 }, tone: 1000, sea: 0.45, seaTone: 1000 },
   // 日の入り：低めの和音で暖かく
   dusk: { chords: [[36, 48, 55, 59, 64], [41, 48, 57, 60, 64]], bells: { 6: 67, 12: 72 }, tone: 800, sea: 0.85, seaTone: 1100 },
-  // 能登の隆起：実際の災害を扱うので、飾りの音は置かない
+  // 能登の隆起：実際の災害を扱うので、鈴も地鳴りのような効果音も置かず、低い和音と遠い波だけにする
   uplift: { chords: [[33, 45, 52, 59]], bells: {}, tone: 420, sea: 0.35, seaTone: 600 },
 };
 
@@ -89,14 +89,20 @@ export class HarborSound {
   private reverb: GainNode | null = null;
   private sea: GainNode | null = null;
   private seaFilter: BiquadFilterNode | null = null;
-  /** 今鳴っている和音を消すための音量。場面が変わったら、これを下げて次の和音に譲る */
+  /** 今の場面の和音と鈴の通り道。場面が変わったら丸ごと絞り、先に予約した音も次の場面へ持ち越さない */
+  private layer: { pads: GainNode; bells: GainNode; cut: () => void } | null = null;
+  /** 今鳴っている和音を消すための音量。次の和音が始まるときに下げる */
   private pad: GainNode | null = null;
+  /** 主音量の動き（from から to へ、at から seconds かけて）。途中で向きを変えるとき、今の大きさを計算するのに使う */
+  private fade = { from: 0, to: 0, at: 0, seconds: 1 };
   private noise: AudioBuffer | null = null;
   private persistent: AudioScheduledSourceNode[] = [];
   private scene: SoundScene = "harbor";
-  /** 水深の音を最後に鳴らした時刻（秒） */
+  /** 水深の音と、そのうち必要水深より浅い所の音を、最後に鳴らした時刻（秒） */
   private pinged = -Infinity;
+  private warned = -Infinity;
   private timer = 0;
+  private stopping = 0;
   private step = 0;
   private next = 0;
 
@@ -106,10 +112,12 @@ export class HarborSound {
     const ctx = this.ctx!, t = ctx.currentTime;
     void ctx.resume();
     this.on = true;
-    this.ramp(this.master!.gain, 0.85, t, 1.2);
+    window.clearTimeout(this.stopping);
+    this.fadeMaster(0.85, t, 0.25);
+    this.newLayer(t);
     // オンになったことを、その場で耳で分かるようにする（上がる2音）
-    this.bell(t + 0.05, 72);
-    this.bell(t + 0.35, 79);
+    this.bell(t + 0.15, 72);
+    this.bell(t + 0.45, 79);
     this.begin(t + 0.1);
     window.clearInterval(this.timer);
     this.timer = window.setInterval(() => this.schedule(), 200);
@@ -118,14 +126,11 @@ export class HarborSound {
   disable() {
     this.on = false;
     window.clearInterval(this.timer);
+    window.clearTimeout(this.stopping);
     const ctx = this.ctx;
-    if (!ctx || !this.master) return;
-    this.ramp(this.master.gain, 0, ctx.currentTime, 0.9);
-    window.setTimeout(() => {
-      if (this.on || this.ctx !== ctx) return;   // また鳴らし始めたか、画面を離れて閉じたあと
-      this.fadePad(ctx.currentTime, 0.05);
-      void ctx.suspend();
-    }, 1000);
+    if (!ctx) return;
+    this.fadeMaster(0, ctx.currentTime, 0.9);
+    this.stopping = window.setTimeout(() => void ctx.suspend(), 1000);
   }
 
   /** 展示会モードの場面が変わったとき。波をひとつ寄せ、次の場面の和音へゆっくり移る */
@@ -134,22 +139,26 @@ export class HarborSound {
     const ctx = this.ctx;
     if (!this.on || !ctx || ctx.state !== "running") return;
     const t = ctx.currentTime;
+    this.newLayer(t);
     this.wave(t, 0.8);
     this.begin(t + 0.3);
-    if (scene === "uplift") this.rumble(t + 1.8, 6.5);
   }
 
   /** 船の真下の水深（m）を測ったとき。航跡の場面だけ、その場で鳴らす。shortは必要水深より浅いか、panは画面の左右の位置（-1〜1） */
   ping(depth: number, short: boolean, pan = 0) {
     const ctx = this.ctx;
-    if (!this.on || this.scene !== "track" || !ctx || ctx.state !== "running" || ctx.currentTime - this.pinged < PING_SECONDS) return;
+    if (!this.on || this.scene !== "track" || !ctx || ctx.state !== "running") return;
+    // 浅い所の知らせは、直前にふつうの水深の音を鳴らしていても捨てない
+    if (ctx.currentTime - (short ? this.warned : this.pinged) < PING_SECONDS) return;
     this.pinged = ctx.currentTime;
+    if (short) this.warned = ctx.currentTime;
     this.bell(ctx.currentTime + 0.02, depthToNote(depth), Math.max(-1, Math.min(1, pan)) * 0.6, short);
   }
 
   dispose() {
     this.on = false;
     window.clearInterval(this.timer);
+    window.clearTimeout(this.stopping);
     this.persistent.forEach((s) => { try { s.stop(); } catch { /* 止まっていれば何もしない */ } });
     this.persistent = [];
     void this.ctx?.close();
@@ -158,10 +167,34 @@ export class HarborSound {
 
   // ---- ここから内部の処理 ----
 
-  private ramp(p: AudioParam, value: number, t: number, seconds: number) {
-    p.cancelScheduledValues(t);
-    p.setValueAtTime(p.value, t);
-    p.linearRampToValueAtTime(value, t + seconds);
+  /** 主音量を動かす。今の大きさは、ブラウザによって読み取れる値が違うので、前の動きから計算する */
+  private fadeMaster(to: number, t: number, seconds: number) {
+    const f = this.fade, g = this.master!.gain, now = f.from + (f.to - f.from) * Math.min(1, Math.max(0, (t - f.at) / f.seconds));
+    this.fade = { from: now, to, at: t, seconds };
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(now, t);
+    g.linearRampToValueAtTime(to, t + seconds);
+  }
+
+  /** 場面ひとつぶんの通り道に差し替える。前の場面の音は、予約したものも含めて絞ってから切り離す */
+  private newLayer(t: number) {
+    const ctx = this.ctx!, old = this.layer;
+    if (old) {
+      old.pads.gain.setTargetAtTime(0, t, 0.7);
+      old.bells.gain.setTargetAtTime(0, t, 0.08);
+      window.setTimeout(old.cut, 6000);
+    }
+    const parts: AudioNode[] = [];
+    const make = (send: number) => {
+      const g = ctx.createGain(), wet = ctx.createGain();
+      wet.gain.value = send;
+      g.connect(this.master!);
+      g.connect(wet).connect(this.reverb!);
+      parts.push(g, wet);
+      return g;
+    };
+    this.layer = { pads: make(0.7), bells: make(0.9), cut: () => parts.forEach((n) => n.disconnect()) };
+    this.pad = null;
   }
 
   /** 音の通り道を作る：各音 →（残響へも送る）→ 主音量 → 圧縮 → スピーカー */
@@ -265,18 +298,12 @@ export class HarborSound {
   }
 
   /** 1回鳴らす音の部品をまとめて扱う。鳴り終わったら出力から切り離す（つないだままだと増え続ける） */
-  private oneShot(build: (ctx: AudioContext, out: AudioNode) => Built, pan = 0, to: AudioNode | null = this.master, send = 1) {
+  private oneShot(build: (ctx: AudioContext, out: AudioNode) => Built, pan: number, to: AudioNode | null | undefined) {
     const ctx = this.ctx;
     if (!ctx || !to) return;
     const out = ctx.createStereoPanner(), all: AudioNode[] = [out];
     out.pan.value = pan;
     out.connect(to);
-    if (send > 0) {
-      const g = ctx.createGain();
-      g.gain.value = send;
-      out.connect(g).connect(this.reverb!);
-      all.push(g);
-    }
     const { sources, nodes } = build(ctx, out);
     all.push(...nodes, ...sources);
     let playing = sources.length;
@@ -315,7 +342,7 @@ export class HarborSound {
       });
       this.pad = fade;
       return { sources, nodes };
-    }, 0, this.master, 0.7);
+    }, 0, this.layer?.pads);
   }
 
   /** 鳴っている和音を消していく。seconds は、およそ3分の1まで下がる時間 */
@@ -344,7 +371,7 @@ export class HarborSound {
         nodes.push(g);
       }
       return { sources, nodes };
-    }, pan, this.master, 0.9);
+    }, pan, this.layer?.bells);
   }
 
   /** 波がひとつ寄せて、引いていく */
@@ -360,24 +387,6 @@ export class HarborSound {
       s.start(t, Math.random() * 6);
       s.stop(t + 9);
       return { sources: [s], nodes: [g] };
-    }, (Math.random() - 0.5) * 0.8, this.seaFilter, 0);
-  }
-
-  /** 地震の隆起：低い唸りが静かに高まり、収まる */
-  private rumble(t: number, seconds: number) {
-    this.oneShot((ctx, out) => {
-      const s = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = ctx.createGain();
-      s.buffer = this.noise;
-      s.loop = true;
-      lp.type = "lowpass";
-      lp.frequency.value = 130;
-      g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.4, t + seconds * 0.8);
-      g.gain.setTargetAtTime(0, t + seconds * 0.8, 1.2);
-      s.connect(lp).connect(g).connect(out);
-      s.start(t);
-      s.stop(t + seconds + 6);
-      return { sources: [s], nodes: [lp, g] };
-    }, 0, this.master, 0.3);
+    }, (Math.random() - 0.5) * 0.8, this.seaFilter);
   }
 }
