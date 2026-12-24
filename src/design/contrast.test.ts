@@ -62,7 +62,7 @@ describe.each(THEMES)("コントラスト（%s）", (t) => {
     const bad = texts.flatMap(([k, c]) => [0, 1].map((under) => [`${k}／${under ? "白" : "黒"}`, ratio(c, over(under))] as const))
       .filter(([, x]) => x < 4.5).map(([k, x]) => `${k} ${x.toFixed(2)}`);
     expect(bad).toEqual([]);
-    // 広い面を覆う薄い板（glass-thin）の文字は fg だけ
+    // 薄い板（glass-thin）の文字は fg だけ
     expect(Math.min(...[0, 1].map((under) => ratio(B("fg", t), over(under, "glass-thin"))))).toBeGreaterThan(4.5);
   });
 
