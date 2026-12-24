@@ -14,40 +14,45 @@ function collectThreeWarnings(page: Page) {
 
 test.beforeEach(() => { test.slow(); });
 
-test("業務の画面の3Dを開いても Three.js の警告が出ない", async ({ page }) => {
-  const warnings = collectThreeWarnings(page);
-  await page.goto("/");
-  await waitForScene(page);
-  await page.waitForTimeout(1000); // 数フレーム描かせる
-  expect(warnings, "THREE.Clock や PCFSoftShadowMap などの警告が出ていないこと").toEqual([]);
-});
+// 業務の画面・技術ガイド・展示会モードは、描く回数を抑えずに（ふだんの見え方で）確かめる
+test.describe("描く回数を抑えない", () => {
+  test.use({ fps: 0 });
 
-test("技術ガイドで描き方を足していっても Three.js の警告が出ない", async ({ page }) => {
-  const warnings = collectThreeWarnings(page);
-  await page.goto("/#/guide");
-  const card = page.locator("aside.panel .card.guide");
-  await expect(page.locator(".view canvas")).toBeVisible();
-  await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
-  // 粘土の海底 → 色 → 空と海 → 写真 → 波 → 霞まで進める
-  for (const title of ["高さを強調する", "水深を色にする", "空と日差しを計算する", "影を落とす", "写真を貼る", "波を作る", "水の濁りを加える", "霞と仕上げを加える"]) {
-    await card.getByRole("button", { name: "次へ" }).click();
-    await expect(card.getByRole("heading", { level: 2 })).toHaveText(title);
-  }
-  await page.waitForTimeout(1000);
-  expect(warnings, "THREE.Clock や PCFSoftShadowMap などの警告が出ていないこと").toEqual([]);
-});
+  test("業務の画面の3Dを開いても Three.js の警告が出ない", async ({ page }) => {
+    const warnings = collectThreeWarnings(page);
+    await page.goto("/");
+    await waitForScene(page);
+    await page.waitForTimeout(1000); // 数フレーム描かせる
+    expect(warnings, "THREE.Clock や PCFSoftShadowMap などの警告が出ていないこと").toEqual([]);
+  });
 
-test("展示会モード（水中の質感・航跡の再生・自動の回転）でも Three.js の警告が出ない", async ({ page }) => {
-  const warnings = collectThreeWarnings(page);
-  await page.goto("/#/showcase");
-  // 最初の場面（測深のスキャン）は区画の名前のラベルを出さないので、3Dの表示を待ち、航跡の再生と水中の場面へ番号のキーで移る
-  await expect(page.locator(".view canvas")).toBeVisible();
-  await page.waitForTimeout(1500);
-  for (const key of ["4", "6"]) {
-    await page.keyboard.press(key);
+  test("技術ガイドで描き方を足していっても Three.js の警告が出ない", async ({ page }) => {
+    const warnings = collectThreeWarnings(page);
+    await page.goto("/#/guide");
+    const card = page.locator("aside.panel .card.guide");
+    await expect(page.locator(".view canvas")).toBeVisible();
+    await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
+    // 粘土の海底 → 色 → 空と海 → 写真 → 波 → 霞まで進める
+    for (const title of ["高さを強調する", "水深を色にする", "空と日差しを計算する", "影を落とす", "写真を貼る", "波を作る", "水の濁りを加える", "霞と仕上げを加える"]) {
+      await card.getByRole("button", { name: "次へ" }).click();
+      await expect(card.getByRole("heading", { level: 2 })).toHaveText(title);
+    }
+    await page.waitForTimeout(1000);
+    expect(warnings, "THREE.Clock や PCFSoftShadowMap などの警告が出ていないこと").toEqual([]);
+  });
+
+  test("展示会モード（水中の質感・航跡の再生・自動の回転）でも Three.js の警告が出ない", async ({ page }) => {
+    const warnings = collectThreeWarnings(page);
+    await page.goto("/#/showcase");
+    // 最初の場面（測深のスキャン）は区画の名前のラベルを出さないので、3Dの表示を待ち、航跡の再生と水中の場面へ番号のキーで移る
+    await expect(page.locator(".view canvas")).toBeVisible();
     await page.waitForTimeout(1500);
-  }
-  expect(warnings).toEqual([]);
+    for (const key of ["4", "6"]) {
+      await page.keyboard.press(key);
+      await page.waitForTimeout(1500);
+    }
+    expect(warnings).toEqual([]);
+  });
 });
 
 test("潜る画面（水中の光・構造物・魚の群れのシェーダー）でもThree.jsの警告が出ない", async ({ page }) => {

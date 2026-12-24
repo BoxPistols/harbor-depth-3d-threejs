@@ -14,7 +14,7 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
-  timeout: 45_000,
+  timeout: 60_000, // CIの実行機は、遅い回だと2倍以上かかる
   expect: { timeout: 10_000 },
   use: {
     baseURL: `http://localhost:${PORT}/`,
