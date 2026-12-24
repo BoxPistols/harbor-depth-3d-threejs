@@ -12,6 +12,7 @@ import { DOWNWIND, waveGlsl, waveLiftGlsl, type Waves } from "./waves";
 const ENSHU: SeaPlace = {
   downwind: DOWNWIND, swells: SWELLS, murk: 2.1,
   offshore: [0.020, 0.066, 0.071], deep: [0.010, 0.038, 0.054], coast: [0.060, 0.088, 0.059], sand: [0.160, 0.182, 0.126],
+  harbor: { water: [0.038, 0.062, 0.041], shoal: [0.076, 0.088, 0.057], ripple: 1.1 },
 };
 
 // 泡の模様。r：泡の残りやすさ（大きなむらと、ちぎれた網の目）、g：細かい気泡、b：大きなむら。端がつながる
@@ -211,7 +212,7 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: 
     heave += t1.slope; lift += t1.lift;` : ""}
 
     // 風の波。港の中では大きい波から順に消え、さざ波だけが残る。うねりの山では細かい波が立つ
-    vec3 amount = uChop * vec3(calm * sqrt(calm), mix(0.24, 1.0, calm), mix(1.1, 1.0, calm)) * vec3(1.0, gust, gust);
+    vec3 amount = uChop * vec3(calm * sqrt(calm), mix(0.24, 1.0, calm), mix(${place.harbor.ripple.toFixed(2)}, 1.0, calm)) * vec3(1.0, gust, gust);
     amount.yz *= 1.0 + clamp(lift / max(uTall, 0.01), -1.0, 1.0) * 0.25 * calm;
     amount.xy *= 1.0 + 0.35 * shallow;                                         // 浅い所では、波が立って見える
     vec4 chop = chopSlope(vP, amount);
@@ -237,6 +238,12 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: 
       for (int i = 0; i < 3; i++) go += max(wallAt(vP + ahead * go), 0.0);
       float hit = (1.0 - smoothstep(0.3, 1.6, wallAt(vP + ahead * go))) * (1.0 - smoothstep(1.4, 3.4, go * rise));
       sky = mix(sky, (uSunColor * 0.10 + uSkyColor) * vec3(0.20, 0.19, 0.16), hit);
+    }
+    // 地形の高さが分かる所では、岸の山の映り込みも同じように求める。山に囲まれた港の水が、空を映して白くならないようにする
+    if (uMoving > 0.5 && at.seen > 0.01) {
+      vec2 ahead = normalize(r.xz + 1e-5); float rise = r.y / max(length(r.xz), 1e-3), over = -1.0, go = 22.0;
+      for (int i = 0; i < 6; i++) { over = max(over, bedAt(vP + ahead * go) / go - rise); go *= 1.75; }
+      sky = mix(sky, (uSunColor * 0.12 + uSkyColor) * vec3(0.10, 0.105, 0.075), smoothstep(-0.03, 0.05, over) * at.seen);
     }` : ""}
 
     // 太陽の反射。傾きの分布から、ちょうど太陽を映す面の割合を求める
@@ -252,9 +259,9 @@ const fragmentShader = (rich: boolean, detail: Detail, skyWidth: number, place: 
     vec3 offshore = mix(${vec3(place.offshore)}, ${vec3(place.deep)}, smoothstep(900.0, 4200.0, drift));
     vec3 body = mix(offshore, ${vec3(place.coast)}, smoothstep(800.0, 100.0, drift));
     body = mix(body, ${vec3(place.sand)}, clamp(sand, 0.0, 1.0));
-    vec3 inner = mix(vec3(0.038, 0.062, 0.041), vec3(0.074, 0.104, 0.072), muddy.r * (0.8 + 0.3 * mid));
+    vec3 inner = mix(${vec3(place.harbor.water)}, vec3(0.074, 0.104, 0.072), muddy.r * (0.8 + 0.3 * mid));
     float shoal = at.seen * smoothstep(-7.5, -1.0, bedAt(vP)) * (0.75 + 0.5 * mid);
-    inner = mix(inner, vec3(0.076, 0.088, 0.057), shoal * (1.0 - 0.5 * muddy.r));                      // 浅い所は、底の泥が混じって茶色がかる
+    inner = mix(inner, ${vec3(place.harbor.shoal)}, shoal * (1.0 - 0.5 * muddy.r));                      // 浅い所は、底の泥が混じって茶色がかる
     body = mix(inner, body * (0.80 + 0.28 * wide + 0.18 * mid) * mix(vec3(1.0), vec3(1.10, 1.0, 0.86), (mid - 0.5) * 0.8), smoothstep(0.02, 0.4, calm));
 
     // 水の中へ入って返ってくる光。影の中でも、周りの水から回り込む。傾いた面ほど、日差しの入り方が変わって陰影がつく

@@ -32,6 +32,8 @@ export interface SeaPlace {
   deep: Rgb;
   coast: Rgb;
   sand: Rgb;
+  /** 港の中の水の色（深い所と浅い所）と、さざ波の強さ（外海を1とする） */
+  harbor: { water: Rgb; shoal: Rgb; ripple: number };
 }
 
 /** 海が港の形を知るための入力。どれも省ける（省けば外海として描く） */
