@@ -55,7 +55,7 @@ test("潜る画面（水中の光・構造物・魚の群れのシェーダー�
   // ソフトウェア描画では重いので、画面を小さくする
   await page.setViewportSize({ width: 480, height: 320 });
   await page.goto("/#/dive");
-  await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /西防波堤の先端/ }).click();
+  await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /沖の防波堤のすそ/ }).click();
   await expect(page.locator(".dive-gauges")).toBeVisible();
   await page.waitForTimeout(1500);
   expect(warnings).toEqual([]);

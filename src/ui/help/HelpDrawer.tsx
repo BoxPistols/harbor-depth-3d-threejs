@@ -9,16 +9,19 @@ const COLORS: { cls: string; icon: IconName; label: string; text: string }[] = [
   { cls: "danger", icon: "alert", label: "下回る", text: "必要水深より浅い所がある。対応が要る" },
   { cls: "caution", icon: "clock", label: "注意", text: "1年以内に下回る見込み" },
   { cls: "ok", icon: "check", label: "問題なし", text: "必要水深に余裕がある" },
+  { cls: "fishing", icon: "fish", label: "漁場", text: "必要水深の判定をしない区画" },
   { cls: "boat", icon: "ship", label: "漁船の航跡", text: "協力漁船が通った道筋（緑の線）" },
-  { cls: "sel", icon: "target", label: "選んでいるもの", text: "水色の枠と名札" },
+  { cls: "sel", icon: "target", label: "選んでいるもの", text: "青い枠と名札" },
 ];
 
 const OPS: [string, string][] = [
-  ["ドラッグ", "地図を回す"],
+  ["ドラッグ", "回す（右ボタンのドラッグか矢印キーで移動）"],
   ["ホイール・2本指", "拡大・縮小"],
   ["区画をクリック", "その区画を選ぶ（名札を押しても同じ）"],
-  ["地形に重ねる", "左下にその地点の水深"],
-  ["家のボタン", "全体の見え方に戻す"],
+  ["海の上を指す", "左下に、その地点の水深と緯度・経度"],
+  ["はさみのボタン", "海の上の2か所を選び、その間の断面を出す"],
+  ["方位のボタン", "北を上にする"],
+  ["地図のボタン", "真上から見る"],
   ["⌘／Ctrl＋Enter", "記録を保存（Enterは日本語の変換の確定に使うため）"],
 ];
 
@@ -39,8 +42,8 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
 
         <section>
           <h3>この画面は</h3>
-          <p>架空の漁港の海底を3Dで見ながら、浅くなった場所への対応（判定→見積もり→要望・依頼）を進める業務画面の試作です。
-            {page === "guide" ? "いま開いている「技術ガイド」は、その描画の仕組みを章ごとに説明するページです。" : "描画の仕組みは、上の「技術ガイド」で章ごとに説明しています。"}</p>
+          <p>静岡県磐田市の福田（ふくで）漁港の海底を3Dで見ながら、浅くなった場所への対応（判定→見積もり→要望・依頼）を進める業務画面の試作です。
+            {page === "guide" ? "いま開いている「技術ガイド」は、3Dの描画の基本を、小さな架空の港を使って章ごとに説明するページです。" : "3Dの描画の基本は、上の「技術ガイド」で章ごとに説明しています。"}</p>
         </section>
 
         {onTour && (
@@ -57,8 +60,8 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
         <section>
           <h3>画面の見かた</h3>
           <div className="h-map" aria-hidden="true">
-            <div className="h-top">立場の切り替え・業務の流れ（今どの段階か）</div>
-            <div className="h-row"><div>一覧<small>区画・漁船・記録</small></div><div className="main">3Dの地図<small>色・名札・航跡</small></div><div>詳細と操作<small>数値・断面・次の操作</small></div></div>
+            <div className="h-top">画面の切り替え・立場・お知らせ・使い方</div>
+            <div>一覧<small>区画・漁船・記録</small></div><div>実際の港の3D<small>見え方・重ねる情報・時期</small></div><div>詳細と操作<small>数値・断面・次の操作</small></div>
           </div>
           <p className="muted">まず左の一覧で区画を選ぶと、3Dがその区画に寄り、右に数値と「次にできること」が出ます。一覧は対応を急ぐ順です。</p>
         </section>
@@ -68,7 +71,7 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
           <ul className="h-colors">
             {COLORS.map((c) => <li key={c.label}><span className={`sicon s-${c.cls}`}><Icon name={c.icon} size={14} /></span><b>{c.label}</b><span>{c.text}</span></li>)}
           </ul>
-          <p className="muted">3Dの「必要水深との差」は、赤＝浅い、橙＝余裕1m未満、青＝余裕あり。「水深」に切り替えると、浅い（黄）〜深い（紺）の色になります。</p>
+          <p className="muted">3Dは「実際の見た目」が基本です。「水深」にすると水が透けて、浅い（黄）〜深い（紺）の色になります。「必要水深との差」は、赤＝足りない（濃いほど不足が大きい）、橙＝1年以内に足りなくなる、青＝1年後も足りるです。</p>
         </section>
 
         <section>
@@ -83,7 +86,7 @@ export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onT
 
         <section>
           <h3>この試作について</h3>
-          <p className="muted">港・区画・必要水深・堆積の速さ・単価・漁船はすべて架空のモックデータです。記録はこのブラウザの中だけに保存されます。業務時間外に個人で一から作成したもので、実在の組織・業務・データとは関係ありません。</p>
+          <p className="muted">地形・海底・建物・写真は、公開されている測量や地図のデータです（画面の右下の「出典」に一覧があります）。区画の分け方・必要水深・堆積の速さ・単価・漁船と航跡・記録は、この試作のために置いた仮の内容で、福田漁港の管理者や漁業者の業務・判断とは関係ありません。航海には使えません。記録はこのブラウザの中だけに保存されます。</p>
         </section>
       </div>
     </dialog>

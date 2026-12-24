@@ -6,8 +6,8 @@ test("業務の画面：横にはみ出さず、主な流れを進められる",
   await page.goto("/");
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow()).toBeLessThanOrEqual(1);
-  await u.item(/東側の通り道/).click();
-  await expect(u.heading()).toHaveText("東側の通り道");
+  await u.item(/中の航路/).click();
+  await expect(u.heading()).toHaveText("中の航路");
   await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
   await u.detail.getByRole("button", { name: /保存/ }).click();
   await expect(u.heading()).toHaveText("しゅんせつ要望");
@@ -44,7 +44,7 @@ test("業務の画面：色の凡例が区画の名札に重ならない", async
   await page.goto("/");
   await expect(page.locator(".zlabel").first()).toBeVisible();
   const hits = await page.evaluate(() => {
-    const l = document.querySelector(".legend2")!.getBoundingClientRect();
+    const l = document.querySelector(".view .legend")!.getBoundingClientRect();
     return [...document.querySelectorAll(".zlabel")].filter((z) => {
       const r = z.getBoundingClientRect();
       return l.left < r.right && r.left < l.right && l.top < r.bottom && r.top < l.bottom;
@@ -55,7 +55,7 @@ test("業務の画面：色の凡例が区画の名札に重ならない", async
 
 test("潜る画面：横にはみ出さず、スティックと浮上・潜降のボタンで操作できる", async ({ page }) => {
   await page.goto("/?fps=2#/dive");
-  await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /港口の航路/ }).click();
+  await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /港口/ }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   // 指で操作する端末では、キーの説明の代わりに、スティックとボタンを出す
   await expect(page.locator(".dive-keys")).toBeHidden();
@@ -76,4 +76,15 @@ test("潜る画面：横にはみ出さず、スティックと浮上・潜降�
   // 計器とボタンが重ならない
   const [a, b] = await Promise.all([".dive-gauges", ".dive-rise"].map((s) => page.locator(s).boundingBox()));
   expect(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
+});
+
+test.describe("更新の知らせ", () => {
+  test.use({ newsUnread: true });
+  test("狭い画面でもはみ出さず、内容を開ける", async ({ page }) => {
+    await page.goto("/?fps=1");
+    const notice = page.getByRole("region", { name: "更新の知らせ" });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await notice.getByRole("button", { name: "更新の内容を見る" }).click();
+    await expect(page.getByRole("dialog", { name: "お知らせ" })).toBeVisible();
+  });
 });

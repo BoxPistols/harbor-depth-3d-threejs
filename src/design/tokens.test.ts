@@ -24,19 +24,24 @@ describe("色のトークン", () => {
     expect(cssVariables("dark").map(([n]) => n)).toEqual(cssVariables("light").map(([n]) => n));
   });
 
-  it("src の中で var(--…) と書かれた変数は、すべてトークンにある", () => {
-    const defined = new Set(cssVariables("light").map(([n]) => n));
+  // 板の幅やつまみの位置のような、画面の中だけで決まる寸法の変数。色ではないので、使う所の近くで決める
+  const LAYOUT = ["--gap", "--head", "--foot", "--left", "--right", "--at"];
+
+  it("src の中で var(--…) と書かれた変数は、すべてトークンにある（寸法の変数は除く）", () => {
+    const defined = new Set([...cssVariables("light").map(([n]) => n), ...LAYOUT]);
     const used = new Set(files(SRC).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => m[1])));
     expect([...used].filter((n) => !defined.has(n))).toEqual([]);
   });
 
-  it("styles.css には色の変数の定義を書かない（tokens.ts に一本化する）", () => {
-    const styles = readFileSync(join(SRC, "styles.css"), "utf8");
-    expect(styles.match(/^\s*--[a-z0-9-]+\s*:/gm) ?? []).toEqual([]);
+  /** 画面の CSS すべて（生成した tokens.css は除く） */
+  const styles = files(SRC).filter((f) => f.endsWith(".css")).map((f) => readFileSync(f, "utf8")).join("\n");
+
+  it("画面の CSS には、寸法のほかの変数の定義を書かない（色は tokens.ts に一本化する）", () => {
+    const own = [...styles.matchAll(/(?:^|[;{\s])(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]).filter((n) => !LAYOUT.includes(n));
+    expect(own).toEqual([]);
   });
 
   it("ぼかしは-webkit-backdrop-filterを先に書く（逆の順だと、ビルドの圧縮でbackdrop-filterが落ちる）", () => {
-    const styles = readFileSync(join(SRC, "styles.css"), "utf8");
     expect(styles.match(/(?<!-webkit-)backdrop-filter:[^;]+;\s*-webkit-backdrop-filter:/g) ?? []).toEqual([]);
   });
 

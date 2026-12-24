@@ -22,14 +22,14 @@ export function Welcome({ onStart, onSkip }: { onStart: (r: RoleId) => void; onS
       <div className="w-head">
         <span className="w-mark"><Icon name="anchor" size={22} /></span>
         <div>
-          <h2 id="welcome-title">港の水深管理</h2>
-          <p>架空の漁港の海底を3Dで見ながら、「浅くなった場所への対応」を進める画面の試作です。</p>
+          <h2 id="welcome-title">福田漁港の水深管理</h2>
+          <p>静岡県磐田市に実在する福田（ふくで）漁港の、実際に測られた海底を3Dで見ながら、「浅くなった場所への対応」を進める画面の試作です。</p>
         </div>
       </div>
 
       <div className="w-layout" aria-label="画面の見かた">
         <div className="w-col"><Icon name="zone" /><b>左：一覧</b><span>区画・漁船・記録から選ぶ</span></div>
-        <div className="w-col main"><Icon name="layers" /><b>中：3Dの地図</b><span>選んだものが強調される</span></div>
+        <div className="w-col main"><Icon name="layers" /><b>中央：実際の港の3D</b><span>選んだものへ寄り、水を透かして海底も見られる</span></div>
         <div className="w-col"><Icon name="file" /><b>右：詳細と操作</b><span>数値と、次にできること</span></div>
       </div>
 
@@ -47,7 +47,7 @@ export function Welcome({ onStart, onSkip }: { onStart: (r: RoleId) => void; onS
       </div>
 
       <div className="w-foot">
-        <p><Icon name="info" />港・区画・漁船・数値はすべて架空のモックデータです。業務時間外に個人で作った試作です。</p>
+        <p><Icon name="info" />地形・水深・建物・写真は公開データです。区画の分け方・必要水深・漁船・記録は、試作のための仮の内容です。</p>
         <button type="button" className="btn" onClick={onSkip}>案内なしで触る</button>
       </div>
     </dialog>

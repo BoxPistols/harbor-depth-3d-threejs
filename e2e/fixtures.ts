@@ -1,10 +1,13 @@
 // 全テスト共通の準備：
 // - ページ内の例外と console.error を集め、テストの終わりに0件であることを確かめる
 import { test as base, expect, type Page } from "@playwright/test";
+import { UPDATES } from "../src/ui/news/updates";
 
 type Options = {
   /** そのテストで出るのが分かっている console.error（WebGL が無いときの Three.js の報告など） */
   expectedErrors: RegExp[];
+  /** 更新の知らせをまだ見ていない人として開くか。既定は、操作の邪魔にならないよう見た人として開く */
+  newsUnread: boolean;
 };
 type Fixtures = { errors: string[] };
 
@@ -13,6 +16,11 @@ const IGNORE = [/GPU stall due to ReadPixels/, /Automatic fallback to software W
 
 export const test = base.extend<Options & Fixtures>({
   expectedErrors: [[], { option: true }],
+  newsUnread: [false, { option: true }],
+  page: async ({ page, newsUnread }, use) => {
+    if (!newsUnread) await page.addInitScript((id) => localStorage.setItem("harbor-news-seen", id), UPDATES[0].id);
+    await use(page);
+  },
   errors: [async ({ page, expectedErrors }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
@@ -39,8 +47,9 @@ export const ui = (page: Page) => ({
   heading: () => page.getByRole("complementary", { name: "詳細" }).getByRole("heading", { level: 2 }).first(),
 });
 
-/** 3D の場面ができ、区画の名札が出るまで待つ */
+/** 3D の場面ができ、港のデータを読み終え、区画の名札が出るまで待つ */
 export async function waitForScene(page: Page) {
   await expect(page.locator(".view canvas")).toBeVisible();
-  await expect(page.locator(".zlabel").first()).toBeAttached({ timeout: 20_000 });
+  await expect(page.locator(".zlabel").first()).toBeAttached({ timeout: 30_000 });
+  await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
 }

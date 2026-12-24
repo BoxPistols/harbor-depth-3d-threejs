@@ -137,7 +137,7 @@ describe("保存先（localStorage）からの読み込み", () => {
     store.set("harbor-records-v1", JSON.stringify({ a: 1 }));
     expect((await (await fresh()).list()).length).toBe(3);
     const ok: HarborRecord = { id: "r-ok", kind: "memo", zoneId: "z-ground", title: "ok", value: null, status: "draft", memo: "", updatedAt: "2026-12-01", version: 1 };
-    store.set("harbor-records-v1", JSON.stringify([ok, null, { id: "r-bad", title: null }]));
+    store.set("harbor-records-v2", JSON.stringify([ok, null, { id: "r-bad", title: null }]));
     expect((await (await fresh()).list()).map((r) => r.id)).toEqual(["r-ok"]);
   });
 });

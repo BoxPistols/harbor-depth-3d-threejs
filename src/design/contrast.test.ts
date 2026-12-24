@@ -42,6 +42,29 @@ describe.each(THEMES)("コントラスト（%s）", (t) => {
     expect(below(pairs, 4.5)).toEqual([]);
   });
 
+  it("眺めの上に浮く板の文字は、下が真っ白（白波）でも真っ黒（夜の海）でも読める", () => {
+    // 半透明の重なりは、ガンマのかかった値どうしで混ざる
+    const encode = (v: number) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
+    const decode = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    const alpha = Number(/\/\s*([\d.]+)\)/.exec(B("glass", t))![1]);
+    const { r, g, b } = toLinearRgb(B("glass", t));
+    const over = (under: number) => {
+      const [R, G, Bl] = [r, g, b].map((v) => decode(encode(v) * alpha + under * (1 - alpha)));
+      return 0.2126 * R + 0.7152 * G + 0.0722 * Bl;
+    };
+    const ratio = (text: string, ground: number) => {
+      const [hi, lo] = [luminance(text), ground].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    const texts: [string, string][] = [
+      ...(["fg", "muted", "accent"] as const).map((k): [string, string] => [k, B(k, t)]),
+      ...Object.entries(semantic).map(([k, v]): [string, string] => [k, v.fg[t]]),
+    ];
+    const bad = texts.flatMap(([k, c]) => [0, 1].map((under) => [`${k}／${under ? "白" : "黒"}`, ratio(c, over(under))] as const))
+      .filter(([, x]) => x < 4.5).map(([k, x]) => `${k} ${x.toFixed(2)}`);
+    expect(bad).toEqual([]);
+  });
+
   it("意味の色の文字は、自分の淡い地と surface に対して 4.5:1 以上。淡い地の上の fg も同じ", () => {
     const pairs = Object.entries(semantic).flatMap(([k, v]): [string, string, string][] => [
       [`${k}/${k}-soft`, v.fg[t], v.soft[t]],

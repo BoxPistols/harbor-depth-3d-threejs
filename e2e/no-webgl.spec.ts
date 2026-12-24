@@ -9,8 +9,9 @@ test("業務の画面：案内が出て、区画の選択と記録の保存が�
   const u = ui(page);
   await page.goto("/");
   await expect(page.getByText("この環境ではWebGLが使えないため、3Dを表示できません")).toBeVisible();
-  await u.item(/東側の通り道/).click();
-  await expect(u.detail.getByText("3Dが使えないため断面は出せません")).toBeVisible();
+  await u.item(/中の航路/).click();
+  // 断面は、3Dが無くても水深のデータから描く
+  await expect(u.detail.getByRole("img", { name: /^断面図/ })).toBeVisible();
   await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
   await u.detail.getByRole("button", { name: /保存/ }).click();
   await expect(u.heading()).toHaveText("しゅんせつ要望");

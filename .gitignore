@@ -6,3 +6,7 @@ dist
 .netlify
 test-results
 playwright-report
+
+# 地図データを作る道具の作業用（tools/site）
+__pycache__/
+tools/site/.cache/

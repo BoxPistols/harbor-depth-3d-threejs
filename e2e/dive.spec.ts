@@ -19,14 +19,14 @@ test("見出しの「潜る」から開き、ポイントを選ぶと計器が�
 
   // 開くと、まずポイントを選ぶ
   await expect(sites(page).getByRole("listitem")).toHaveCount(5);
-  await sites(page).getByRole("button", { name: /沖の砂地/ }).click();
+  await sites(page).getByRole("button", { name: /南の漁場の砂地/ }).click();
   await expect(sites(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: /ポイント/ })).toContainText("沖の砂地");
+  await expect(page.getByRole("button", { name: /ポイント/ })).toContainText("南の漁場の砂地");
 
-  // 計器は、泳ぐ人の位置の値を出す（沖の砂地は深い）
+  // 計器は、泳ぐ人の位置の値を出す（南の漁場の砂地は深い）
   await expect(gauge(page, "水深")).toHaveText(/^\d+\.\dm$/);
   const start = await meters(page, "水深");
-  expect(start).toBeGreaterThan(15);
+  expect(start).toBeGreaterThan(6);
   await expect(gauge(page, "現在地")).toHaveText("外海");
   expect(await meters(page, "海底まで")).toBeGreaterThan(0.5);
 
@@ -46,20 +46,20 @@ test("見出しの「潜る」から開き、ポイントを選ぶと計器が�
 
   // 矢印キーで見回すと、方位計が回る
   const compass = page.getByRole("img", { name: /^方位計/ });
-  await expect(compass).toHaveAccessibleName(/（300度）/);
+  await expect(compass).toHaveAccessibleName(/（320度）/);
   await page.keyboard.down("ArrowRight");
-  await expect(compass).not.toHaveAccessibleName(/（300度）/, { timeout: 20_000 });
+  await expect(compass).not.toHaveAccessibleName(/（320度）/, { timeout: 20_000 });
   await page.keyboard.up("ArrowRight");
 });
 
 test("ポイントを変えると場所と時間が変わり、「戻る」で業務の画面へ戻る", async ({ page }) => {
   await page.goto("/?fps=2#/dive");
-  await sites(page).getByRole("button", { name: /東の岩礁/ }).click();
-  await expect(gauge(page, "現在地")).toHaveText("岩礁");
+  await sites(page).getByRole("button", { name: /沖の防波堤のすそ/ }).click();
+  await expect(gauge(page, "現在地")).toHaveText("外海");
 
   // 港の中のポイントへ移ると、場所の呼び名が変わり、時間を数え直す
   await page.getByRole("button", { name: /ポイント/ }).click();
-  await sites(page).getByRole("button", { name: /船だまり/ }).click();
+  await sites(page).getByRole("button", { name: /荷さばき所の前/ }).click();
   await expect(gauge(page, "現在地")).toHaveText("港の中");
   await expect(gauge(page, "潜水時間")).toHaveText(/^0:0\d$/);
   expect(await meters(page, "水深")).toBeLessThan(6);
@@ -78,20 +78,14 @@ test("ポイントを変えると場所と時間が変わり、「戻る」で�
   await expect(page.getByRole("banner")).toBeVisible();
 });
 
-test("業務の画面の3Dの上のボタンと、区画の詳細の「ここから潜る」から潜れる", async ({ page }) => {
+test("区画の詳細の「ここから潜る」から潜れる", async ({ page }) => {
   await page.goto("/?fps=2");
-  await page.getByRole("region", { name: "3D表示" }).getByRole("link", { name: "この海に潜る" }).click();
-  await expect(page).toHaveURL(/#\/dive$/);
-  await expect(sites(page)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.getByRole("link", { name: "戻る" }).click();
-
   // 区画から潜ると、ポイントを選ばずに、その区画の中心から潜り始める
-  await page.getByRole("complementary", { name: "対象物の一覧" }).getByRole("button", { name: /西岸壁の前/ }).click();
+  await page.getByRole("complementary", { name: "対象物の一覧" }).getByRole("button", { name: /東の岸壁の前/ }).click();
   await page.getByRole("complementary", { name: "詳細" }).getByRole("link", { name: "ここから潜る" }).click();
-  await expect(page).toHaveURL(/#\/dive\/z-berth$/);
+  await expect(page).toHaveURL(/#\/dive\/z-east$/);
   await expect(sites(page)).toBeHidden();
-  await expect(page.getByRole("button", { name: /ポイント/ })).toContainText("西岸壁の前");
+  await expect(page.getByRole("button", { name: /ポイント/ })).toContainText("東の岸壁の前");
   await expect(gauge(page, "現在地")).toHaveText("港の中");
 });
 

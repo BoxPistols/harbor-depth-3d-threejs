@@ -1,6 +1,6 @@
 // 泳ぐ人の動き。入力（前後・左右・上下）から速さを決め、水の抵抗でゆっくり追従させる。
 // 海底・構造物・海面・範囲の端には入らない。Three.jsに依存しない純粋な計算
-import { HALF } from "./world";
+import { within } from "./world";
 
 export interface DiverState {
   x: number; y: number; z: number;
@@ -36,8 +36,7 @@ export function forwardOf(yaw: number, pitch: number) {
 
 /** その地点に入れるか。底から離す距離を取っても海面の下に収まり、範囲の中にある所だけ入れる */
 export function canEnter(x: number, z: number, floorAt: (x: number, z: number) => number): boolean {
-  const limit = HALF - EDGE_MARGIN;
-  return Math.abs(x) <= limit && Math.abs(z) <= limit && floorAt(x, z) + CLEARANCE <= SURFACE_CAP;
+  return within(x, z, EDGE_MARGIN) && floorAt(x, z) + CLEARANCE <= SURFACE_CAP;
 }
 
 /** dt秒だけ進める。floorAtは、その地点の底の高さ（m） */

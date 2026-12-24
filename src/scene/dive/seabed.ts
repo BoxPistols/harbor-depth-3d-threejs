@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { dive as COLOR } from "../../design/tokens";
 import { CONCRETE, OUTPUT, STONE, colorUniform as c, diveMaterial, type DiveUniforms } from "./optics";
-import { bottomAt, groundY, onPileCore } from "./world";
+import { bottomAt, groundY } from "./world";
 
 /** 格子の間隔（m） */
 export const CELL = 0.5;
@@ -31,11 +31,11 @@ void main() {
   // 細かい模様は、遠くでは画素より小さくなってちらつくので、距離でならす
   float near = 1.0 - smoothstep(5.0, 16.0, dist);
 
-  // 急な面は、外海では岩、港の中では岸壁（コンクリート）
+  // 急な面は岸壁（コンクリート）。ブロックの山の芯だけは捨石
   float steep = 1.0 - smoothstep(0.5, 0.78, n.y);
   float rock = smoothstep(0.32, 0.62, vMat.x + (fbm2(p * 0.35) - 0.5) * 0.5);
-  rock = max(rock, steep * (1.0 - vMat.y));
-  float wall = steep * vMat.y;
+  rock = max(rock, steep * vMat.x);
+  float wall = steep * (1.0 - vMat.x);
   float silt = vMat.y * (1.0 - steep);
 
   // 砂：粒の明暗と、流れがそろえた細かい砂漣（波長およそ20cm）。近くでは、粒と貝殻のかけらが見える
@@ -146,8 +146,7 @@ export class SeabedPatch {
         h[i] = groundY(wx, wz);
         const b = bottomAt(wx, wz);
         // ブロックの山の芯は捨石なので、岩として描く
-        const core = onPileCore(wx, wz);
-        m[i * 3] = core ? 1 : b.rock; m[i * 3 + 1] = core ? 0 : b.silt; m[i * 3 + 2] = core ? 0 : b.ripple;
+        m[i * 3] = b.pile; m[i * 3 + 1] = b.silt; m[i * 3 + 2] = b.ripple;
       }
     }
     this.height = h;

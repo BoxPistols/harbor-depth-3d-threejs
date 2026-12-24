@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { CRUISE_MAX, FISH_CLEARANCE, LOST_RADIUS, makeSchool, moveSchoolNear, schoolCenter, stepSchool, type School } from "./fish";
 import { SITES, startAt } from "./sites";
+import { installFukude } from "./fixtures";
 import { floorY } from "./world";
+
+beforeAll(installFukude);
 
 const FAR = { x: 300, y: -5, z: 300 };
 const flat = () => -12;

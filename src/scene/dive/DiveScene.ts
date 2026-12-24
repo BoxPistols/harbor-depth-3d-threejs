@@ -7,8 +7,8 @@ import { WATER, makeDiveUniforms, type DiveUniforms } from "./optics";
 import { Fish } from "./school";
 import { SeabedPatch } from "./seabed";
 import { SITES, startAt, type DiveSite } from "./sites";
-import { Scatter, makeBlocks, makeRocks, makeWalls } from "./structures";
-import { bottomAt, floorY, placeAt } from "./world";
+import { makeBlocks, type Scatter } from "./structures";
+import { floorY, murkAt, placeAt } from "./world";
 
 /** 計器に出す値。すべて、泳ぐ人の実際の位置から求める */
 export interface DiveHud {
@@ -51,9 +51,7 @@ export class DiveScene {
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.08, 150);
   private uniforms: DiveUniforms;
   private seabed: SeabedPatch;
-  private walls: THREE.Group;
   private blocks: Scatter;
-  private rocks: Scatter;
   private backdrop: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private snow: Snow;
   private bubbles: Bubbles;
@@ -81,6 +79,7 @@ export class DiveScene {
   private mouth = new THREE.Vector3();
 
   /**
+   * 先に loadWorld（load.ts）で港のデータを読んでおく。
    * previewは、見出しの「潜る」に重ねる小窓に使う。キーとドラッグを受けず（業務の画面の操作を奪わない）、
    * その場でゆっくり見回す
    */
@@ -93,15 +92,13 @@ export class DiveScene {
     const u = (this.uniforms = makeDiveUniforms());
     this.backdrop = makeBackdrop(u, low);
     this.seabed = new SeabedPatch(u, low);
-    this.walls = makeWalls(u, low);
     this.blocks = makeBlocks(u, low);
-    this.rocks = makeRocks(u, low);
     this.snow = new Snow(u, low);
     this.bubbles = new Bubbles(u, low);
     this.fish = new Fish(u, low, this.diver);
-    this.scene.add(this.backdrop, this.seabed.mesh, this.walls, this.blocks.mesh, this.rocks.mesh, this.fish.mesh, this.snow.points, this.bubbles.points);
+    this.scene.add(this.backdrop, this.seabed.mesh, this.blocks.mesh, this.fish.mesh, this.snow.points, this.bubbles.points);
 
-    this.murk = bottomAt(this.diver.x, this.diver.z).silt;
+    this.murk = murkAt(this.diver.x, this.diver.z);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     this.resize();
@@ -126,7 +123,7 @@ export class DiveScene {
     this.diver = startAt(site);
     this.seconds = 0;
     this.maxDepth = 0;
-    this.murk = bottomAt(this.diver.x, this.diver.z).silt;
+    this.murk = murkAt(this.diver.x, this.diver.z);
     this.bubbles.reset();
     this.fish.reset(this.diver);
     // 計器に前の場所の値が残らないよう、次のコマを待たずに知らせる
@@ -231,7 +228,7 @@ export class DiveScene {
 
     // 港の中へ入ると、水が濁って緑に寄る。外海へ出ると澄む
     const d = this.diver, u = this.uniforms;
-    this.murk += (bottomAt(d.x, d.z).silt - this.murk) * (1 - Math.exp(-dt / 2.5));
+    this.murk += (murkAt(d.x, d.z) - this.murk) * (1 - Math.exp(-dt / 2.5));
     u.uKd.value.lerpVectors(WATER.open.kd, WATER.harbor.kd, this.murk);
     u.uC.value.lerpVectors(WATER.open.c, WATER.harbor.c, this.murk);
     u.uWater.value.lerpColors(WATER.open.tint, WATER.harbor.tint, this.murk);
@@ -253,7 +250,6 @@ export class DiveScene {
     this.camera.rotation.set(d.pitch + 0.006 * Math.sin(t * 0.9) * sway, -d.yaw, 0.01 * Math.sin(t * 0.63) * sway, "YXZ");
     this.seabed.follow(d.x, d.z);
     this.blocks.follow(d.x, d.z);
-    this.rocks.follow(d.x, d.z);
     this.renderer.toneMappingExposure = this.exposure;
     this.renderer.render(this.scene, this.camera);
   }
@@ -282,12 +278,9 @@ export class DiveScene {
     this.canvas.removeEventListener("pointercancel", this.onPointerUp);
     this.seabed.dispose();
     this.blocks.dispose();
-    this.rocks.dispose();
     this.snow.dispose();
     this.bubbles.dispose();
     this.fish.dispose();
-    for (const m of this.walls.children as THREE.Mesh[]) m.geometry.dispose();
-    ((this.walls.children[0] as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.dispose();
     this.backdrop.geometry.dispose();
     this.backdrop.material.dispose();
     this.renderer.dispose();

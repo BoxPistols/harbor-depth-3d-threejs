@@ -1,0 +1,667 @@
+// 福田漁港の業務の3D。実測の海底・陸・建物に、空と海の描画（engine）と、区画・航跡などの重ね合わせ（overlays）を組み合わせる。
+// React からは「作る・値を渡す（update）・捨てる（dispose）」と、区画・断面・航跡・視点の指示だけを呼ぶ
+import * as THREE from "three";
+import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { depth as DEPTH, mapStyle, mark, scene as SCENE } from "../../design/tokens";
+import { themeColor, threeColor } from "../../design/three";
+import { heightAt, sampleAt, sampleProfile, type ProfilePoint, type Sample, type SeaField } from "../../site/field";
+import { loadDrawing, type SiteData } from "../../site/load";
+import { cellsIn, edgeDistance, inside } from "../../site/polygon";
+import type { Pt } from "../../site/types";
+import type { Lens } from "../../site/views";
+import { createEngine, detectTier, tierFrom, type Engine } from "../engine";
+import { patch } from "../engine/patch";
+import { TONE_GLSL, paintFor } from "../engine/tone";
+import type { Tier, Weather } from "../engine/types";
+import { AROUND_RECT, CORE_RECT, createBasemap, keepMapColors, loadMap, type Basemap, type MapData, type MapLabel } from "./basemap";
+import { createBlocks } from "./blocks";
+import { createBoats } from "./boats";
+import { createBuildings, type Buildings } from "./buildings";
+import { CameraRig, type Insets, type View } from "./camera";
+import { createLand, decodeLand, type Land } from "./land";
+import { loadPhoto } from "./files";
+import { createNumbers, soundingsIn, type DepthNumbers } from "./numbers";
+import { ORDER, PortOverlays, type PlaceView, type TrackView, type ZoneView } from "./overlays";
+import { createSeabed, MODE, type Seabed, type SeabedColor } from "./seabed";
+import { createStructures } from "./structures";
+import { createSurroundings, type Surroundings } from "./surroundings";
+import { createTrees } from "./trees";
+import type { ScenePart } from "./types";
+
+export type { View } from "./camera";
+export type { PlaceView, TrackView, ZoneView } from "./overlays";
+
+export interface PortOptions {
+  dark: boolean;
+  /** 海の見せ方。real は実際の水、depth は水深の色、need は必要水深との差 */
+  color: SeabedColor;
+  /** 何年後の見込みか（0 は現在） */
+  years: number;
+  /** 海底の縦の強調（倍） */
+  exag: number;
+  contours: boolean;
+  zones: boolean;
+  tracks: boolean;
+  places: boolean;
+  /** 陸の下地。空中写真か、地図か */
+  base: "photo" | "map";
+  /** 水深の数字を海面に並べる */
+  soundings: boolean;
+}
+
+/** 航跡の再生の状態。t は航海の距離の割合（0〜1） */
+export interface TrackState { t: number; playing: boolean }
+export interface PickResult { x: number; z: number; sample: Sample }
+
+/** 航跡を最初から最後まで再生する秒数 */
+const TRACK_SECONDS = 26;
+/** 昼は、写真に写っている影と同じ向きの太陽。夕方は、暗いテーマで使う */
+const DAY: Weather = { sun: 50, azimuth: 142, cover: 0.28, haze: 0.2, wind: 5.5 };
+const DUSK: Weather = { sun: 6, azimuth: 248, cover: 0.42, haze: 0.42, wind: 4 };
+/** 段ごとの、海底の網の目の大きさ（m） */
+const SPACING: Record<Tier, number> = { high: 2.5, medium: 4, low: 8 };
+
+const texture = (data: Uint8Array, cols: number, rows: number, format: THREE.PixelFormat) => {
+  const t = new THREE.DataTexture(new Uint8Array(data), cols, rows, format);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+};
+
+/** 3Dに浮かべる地名。道や橋の名前は、地図を出したときに地図の側で見せる */
+const PLACES: Partial<Record<MapLabel["kind"], PlaceView["kind"]>> = { sea: "sea", river: "sea", facility: "port", place: "land", park: "land" };
+const placesOf = (labels: MapLabel[]): PlaceView[] => labels.filter((l) => PLACES[l.kind] && l.rank <= 2 && (l.kind === "sea" || Math.hypot(l.x, l.z) < 2700))
+  .sort((a, b) => a.rank - b.rank).map((l) => ({ name: l.name, x: l.x, z: l.z, kind: PLACES[l.kind]!, y: l.kind === "facility" ? 14 : 3 }));
+
+/** なめらかに目標へ近づける値 */
+interface Eased { mode: number; exag: number; years: number; clarity: number; contours: number }
+
+export class PortScene {
+  onReady: () => void = () => {};
+  /** 読み込みの進み（0〜1） */
+  onProgress: (k: number) => void = () => {};
+  onError: (e: unknown) => void = () => {};
+  onPick: (p: PickResult | null) => void = () => {};
+  onHover: (p: PickResult | null) => void = () => {};
+  onTrack: (s: TrackState) => void = () => {};
+  /** 航跡の再生中、先頭の船の魚群探知機が底を測るたびに。水深（m）・必要水深より浅いか・画面の中の左右の位置（−1〜1） */
+  onPing: (depth: number, short: boolean, pan: number) => void = () => {};
+  /** なくても使える部品を読めなかったとき */
+  onNotice: (message: string) => void = () => {};
+  /** 街・建物・木などがそろったとき（読めなかった部品があっても呼ぶ） */
+  onFurnished: () => void = () => {};
+  readonly tier: Tier;
+
+  private gl: THREE.WebGLRenderer;
+  private engine: Engine;
+  private scene = new THREE.Scene();
+  private rig: CameraRig;
+  private overlays: PortOverlays;
+  private labels: CSS2DRenderer | null = null;
+  private bed: Seabed | null = null;
+  private land: Land | null = null;
+  private around: Surroundings | null = null;
+  private buildings: Buildings | null = null;
+  /** 陸に貼る画像。0 で写真、1 で地図 */
+  private mapOn = { value: 0 };
+  private photo: THREE.Texture | null = null;
+  /** 地図のデータ。地名と、地図の下地に使う。1度だけ読む */
+  private mapData: Promise<MapData> | null = null;
+  private basemap: Basemap | null = null;
+  private numbers: DepthNumbers | null = null;
+  /** 写真にしか合わない部品（船・車）。地図のときは隠す */
+  private photoOnly: THREE.Object3D[] = [];
+  private parts: ScenePart[] = [];
+  private textures: THREE.Texture[] = [];
+  private timer = new THREE.Timer();
+  private abort = new AbortController();
+  private observer: ResizeObserver;
+  private raycaster = new THREE.Raycaster();
+  private track: TrackState & { told: number } = { t: 1, playing: false, told: 0 };
+  private zoneViews: ZoneView[] = [];
+  private selectedZone: string | null = null;
+  private digs: number[] = [];
+  private digGoals: number[] = [];
+  private eased: Eased;
+  private goal: Eased;
+  private opts: PortOptions;
+  private clock = 0;
+  private w = 0;
+  private h = 0;
+  private ratio: number;
+  private minFrameMs = 0;
+  private lastDraw = -Infinity;
+  private lastInput = -Infinity;
+  private dirty = true;
+  /** low の段で、止まった画面を細かく描き終えたか */
+  private sharp = false;
+  private slow = 0;
+  private down = { x: 0, y: 0 };
+  private hover: PointerEvent | null = null;
+  private disposed = false;
+  private ready = false;
+  /** 街・建物・木などの部品も読み終えたか */
+  private furnished = false;
+  private readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  set onSelectZone(fn: (id: string) => void) { this.overlays.onSelectZone = fn; }
+  set onHeading(fn: (deg: number) => void) { this.rig.onHeading = fn; }
+  set onScale(fn: (metersPerPixel: number) => void) { this.rig.onScale = fn; }
+
+  /** WebGL が使えない環境では、ここで例外になる。呼ぶ側（hook）で受けて代わりの表示にする */
+  constructor(private canvas: HTMLCanvasElement, private data: SiteData, private field: SeaField, opts: PortOptions, home: View, labelHost?: HTMLElement) {
+    this.opts = opts;
+    // 輪郭は仕上げの HDR のバッファでならす（quality.ts の samples）。画面の側でもならすと二重になり、GPU の無い環境では描く時間が約2倍になる
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    this.gl.shadowMap.type = THREE.PCFShadowMap;
+    this.tier = tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
+    this.ratio = this.tier === "low" ? 1 : Math.min(this.tier === "high" ? 2 : 1.5, window.devicePixelRatio);
+    this.engine = createEngine(this.gl, this.tier);
+    this.rig = new CameraRig(canvas, home);
+    this.overlays = new PortOverlays((x, z) => heightAt(field, x, z, this.goal.years));
+    this.overlays.setDark(opts.dark);
+    this.overlays.setVisible({ zones: opts.zones, tracks: opts.tracks, places: opts.places });
+    this.goal = { mode: MODE[opts.color], exag: opts.exag, years: opts.years, clarity: opts.color === "real" ? 0 : 1, contours: opts.contours ? 1 : 0 };
+    this.eased = { ...this.goal };
+
+    const e = this.engine;
+    e.sea.renderOrder = ORDER.sea;
+    this.scene.add(e.backdrop, e.sea, e.sun, e.sun.target, e.ambient, this.overlays.group, this.overlays.under);
+    this.applyWeather();
+    if (labelHost) {
+      this.labels = new CSS2DRenderer();
+      Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
+      this.labels.domElement.className = "labels";
+      labelHost.append(this.labels.domElement);
+    }
+
+    canvas.addEventListener("pointerdown", this.handleDown);
+    canvas.addEventListener("pointerup", this.handleUp);
+    canvas.addEventListener("pointermove", this.handleMove);
+    canvas.addEventListener("pointerleave", this.handleLeave);
+    canvas.addEventListener("wheel", this.handleWheel, { passive: true });
+    canvas.addEventListener("keydown", this.handleKey);
+    canvas.addEventListener("webglcontextlost", this.handleLost);
+    canvas.addEventListener("webglcontextrestored", this.handleRestored);
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(canvas);
+    this.resize();
+    // 別のタブに切り替えている間は時刻を進めず、戻ったときに波が飛ばないようにする
+    this.timer.connect(document);
+    this.gl.setAnimationLoop((time) => this.frame(time));
+    void this.load();
+  }
+
+  // ---- 読み込み ----
+
+  private async load() {
+    const { signal } = this.abort, { data, tier } = this, base = data.base;
+    let done = 0;
+    const step = <T>(p: Promise<T>, weight: number) => p.then((v) => { done += weight; if (!this.disposed) this.onProgress(Math.min(1, done)); return v; });
+    try {
+      const [drawing, photo] = await Promise.all([
+        step(loadDrawing(data, { signal }), 0.35),
+        step(loadPhoto(base + (tier === "high" ? "photo.webp" : "photo-s.webp"), Math.min(tier === "high" ? 16 : 4, this.gl.capabilities.getMaxAnisotropy())), 0.35),
+      ]);
+      if (this.disposed) { photo.dispose(); return; }
+      this.textures.push(photo);
+      this.photo = photo;
+      this.land = createLand(decodeLand(drawing.land, data.meta.land), drawing.walls, data.meta.walls.count, photo);
+      keepMapColors(this.land.materials[0] as THREE.MeshStandardMaterial, this.mapOn);
+      this.adopt(this.land.object);
+      const bed = this.bed = createSeabed({ meta: data.meta.depth, height: data.height, kind: data.kind }, SPACING[tier], tier !== "low", TONE_GLSL);
+      this.engine.air(bed.material);
+      bed.object.renderOrder = ORDER.bed;
+      this.scene.add(bed.object);
+      const { sea, seaFar } = data.meta, field = texture(drawing.sea, sea.cols, sea.rows, THREE.RGBAFormat), far = texture(drawing.seaFar, seaFar.cols, seaFar.rows, THREE.RGFormat);
+      this.textures.push(field, far);
+      this.engine.setSite({ field, far, depth: bed.texture, depthRect: bed.rect });
+      this.addPart(createStructures());
+      this.applyStyle();
+      this.applyZones();
+      this.applyEased();
+      this.applySoundings();
+      this.engine.refreshShadow();
+      this.dirty = true;
+      this.ready = true;
+      this.onProgress(1);
+      this.onReady();
+      void this.furnish(photo);
+    } catch (e) {
+      if (!this.disposed) this.onError(e);
+    }
+  }
+
+  /** 港が見えてから、街・山並み・建物・木などを順に足す。1つ読めなくても、水深の仕事はそのまま続けられる */
+  private async furnish(photo: THREE.Texture) {
+    const { tier } = this, { base } = this.data;
+    const parts: [name: string, load: () => Promise<ScenePart>][] = [
+      ["周りの街と山", async () => this.around = await createSurroundings(base, tier, { mapOn: this.mapOn, core: photo })],
+      ["建物", async () => this.plain(this.buildings = await createBuildings(base, tier, { photo }), "0.62")],
+      ["木", async () => this.plain(await createTrees(base, tier), "0.36, 0.46, 0.33")],
+      ["消波ブロック", async () => this.plain(await createBlocks(base, tier), "0.55")],
+      ["船と車", async () => {
+        const fleet = await createBoats(base, tier);
+        if (this.disposed) return fleet;
+        this.overlays.setBoatModel(fleet.single);
+        this.photoOnly.push(fleet.object);
+        return fleet;
+      }],
+    ];
+    // 地名は、読めなくても仕事に差し支えないので、知らせは出さない
+    void this.loadMapData().then((m) => { if (!this.disposed) this.setPlaces(placesOf(m.labels)); }, (e) => { if (!this.disposed) console.warn("地名を読み込めませんでした", e); });
+    const lost: string[] = [];
+    await Promise.all(parts.map(async ([name, load]) => {
+      try {
+        const part = await load();
+        if (this.disposed) { part.dispose(); return; }
+        this.addPart(part);
+        this.applyLamps();
+        this.engine.refreshShadow();
+      } catch (e) {
+        if (this.disposed) return;
+        console.warn(`${name}を読み込めませんでした`, e);
+        lost.push(name);
+      }
+    }));
+    if (this.disposed) return;
+    void this.applyBase();
+    if (lost.length) this.onNotice(`${lost.join("・")}を読み込めませんでした。水深と区画はそのまま使えます。`);
+    this.furnished = true;
+    this.dirty = true;
+    this.onFurnished();
+  }
+  /** 地図の下地のときに、写真の色の代わりに単色で見せる */
+  private plain<P extends ScenePart>(part: P, color: string): P {
+    const seen = new Set<THREE.Material>();
+    part.object.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (!m || seen.has(m)) return;
+      seen.add(m);
+      patch(m, `plain ${color}`, (s) => {
+        s.uniforms.uPlain = this.mapOn;
+        s.fragmentShader = s.fragmentShader.replace("void main() {", "uniform float uPlain;\nvoid main() {")
+          .replace("#include <roughnessmap_fragment>", `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${color}), uPlain);\n#include <roughnessmap_fragment>`);
+      });
+    });
+    return part;
+  }
+  private loadMapData() {
+    if (!this.mapData) {
+      this.mapData = loadMap(this.data.base, this.abort.signal);
+      this.mapData.catch(() => { this.mapData = null; }); // 次に選んだときに、もう一度読む
+    }
+    return this.mapData;
+  }
+  /** 陸の下地を、写真か地図にする */
+  private async applyBase() {
+    if (this.opts.base === "map" && !this.basemap) {
+      let map: MapData;
+      try {
+        map = await this.loadMapData();
+      } catch (e) {
+        if (!this.disposed) this.onNotice(e instanceof Error ? e.message : "地図を読み込めませんでした。");
+        return;
+      }
+      if (this.disposed) return;
+      this.basemap ??= createBasemap(map, this.tier, this.opts.dark ? "dark" : "light", { labels: false });
+    }
+    // 待っている間に選び直されていることがあるので、いまの選択で決める
+    const { photo, land, basemap } = this, theme = this.opts.dark ? "dark" : "light", on = this.opts.base === "map" && !!basemap;
+    if (!land || !photo) return;
+    if (on) basemap!.setTheme(theme);
+    land.setMap(on ? basemap!.core : photo, !on);
+    this.around?.setMap(on ? basemap!.around : null, AROUND_RECT);
+    this.around?.setFar(threeColor(mapStyle.ground[theme]));
+    for (const o of this.photoOnly) o.visible = !on;
+    this.mapOn.value = on ? 1 : 0;
+    this.labels?.domElement.classList.toggle("on-map", on && theme === "light");
+    this.engine.refreshShadow();
+    this.dirty = true;
+  }
+
+  /** 水深の数字。必要水深より浅い点は、目立つ色にする */
+  private applySoundings() {
+    const { soundings, dark, years } = this.opts;
+    if (!this.bed) return;
+    if (this.numbers) this.numbers.object.visible = soundings;
+    if (!soundings) return;
+    const theme = dark ? "dark" : "light", paint = (c: string) => paintFor(threeColor(c));
+    const colors = { ink: paint(mapStyle.sounding[theme]), halo: paint(mapStyle.soundingHalo[theme]), alert: paint(mapStyle.soundingShallow[theme]) };
+    const points = soundingsIn(CORE_RECT, (x, z) => { const s = sampleAt(this.field, x, z, years); return s.kind === "measured" ? s.depth : null; })
+      .map((p) => ({ ...p, alert: p.depth < (this.zoneAt(p.x, p.z)?.need ?? 0) }));
+    if (this.numbers) { this.numbers.set(points); this.numbers.setColors(colors); }
+    else { this.numbers = createNumbers(points, colors); this.scene.add(this.numbers.object); }
+    this.dirty = true;
+  }
+  private applyLamps() { this.buildings?.setLamps(this.opts.dark ? 1 : 0); this.dirty = true; }
+
+  /** 部品を場面に足す。霞は、すべての材質にここで足す */
+  private addPart(p: ScenePart) { this.parts.push(p); this.adopt(p.object); }
+  private adopt(object: THREE.Object3D) {
+    const seen = new Set<THREE.Material>();
+    object.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      for (const x of Array.isArray(m) ? m : m ? [m] : []) if (!seen.has(x)) { seen.add(x); this.engine.air(x); }
+    });
+    this.scene.add(object);
+    this.dirty = true;
+  }
+
+  // ---- React から呼ぶ ----
+
+  update(next: PortOptions) {
+    const prev = this.opts;
+    this.opts = next;
+    this.goal = { mode: MODE[next.color], exag: next.exag, years: next.years, clarity: next.color === "real" ? 0 : 1, contours: next.contours ? 1 : 0 };
+    if (next.dark !== prev.dark) { this.applyWeather(); this.applyStyle(); this.applyLamps(); this.overlays.setDark(next.dark); }
+    if (next.color !== prev.color || next.years !== prev.years) this.applyZoneViews();
+    this.overlays.setVisible({ zones: next.zones, tracks: next.tracks, places: next.places });
+    if (next.base !== prev.base || (next.base === "map" && next.dark !== prev.dark)) void this.applyBase();
+    if (next.soundings !== prev.soundings || (next.soundings && (next.dark !== prev.dark || next.years !== prev.years))) this.applySoundings();
+    this.dirty = true;
+  }
+
+  /** 1秒に描く回数の上限。0 なら上限なし。e2e で、3D を見ないテストが CPU を描画に取られないようにするために使う */
+  setMaxFps(fps: number) { this.minFrameMs = fps > 0 ? 1000 / fps : 0; }
+
+  /** 板に隠れる幅（CSS の画素）。空いている所の真ん中に、見ている所が来るようにする */
+  setInsets(i: Insets) { this.rig.setInsets(i); this.dirty = true; }
+  go(view: View, ms?: number) { this.rig.go(view, ms); this.dirty = true; }
+  /** 板に隠れていない所に収まる視点を make に作らせて、そこへ移る */
+  frameTo(make: (lens: Lens) => View, ms?: number) {
+    // 縦に強調した海底が画面の下へはみ出さないよう、いちばん深い所の見かけの高さも渡す
+    this.rig.go(make({ ...this.rig.lens, floor: this.opts.color === "real" ? 0 : -5 * this.goal.exag }), ms, true);
+    this.dirty = true;
+  }
+  /** 北を上にする */
+  faceNorth() { this.rig.turn({ heading: 0 }); this.dirty = true; }
+  zoomBy(scale: number, ms?: number) { this.rig.zoom(scale, ms, ms && ms > 2000 ? "inOut" : "out"); this.dirty = true; }
+  /** 真上から北を上にして見る／斜めから見る */
+  setPlan(on: boolean) {
+    if (on === this.rig.plan) return;
+    this.rig.setPlan(on);
+    if (on) this.rig.turn({ heading: 0, pitch: 90 }, 900);
+    // 同時に別の視点（全体・展示会の場面）へ移り始めているときは、その視点を崩さない
+    else if (this.rig.headedDown) this.rig.turn({ pitch: 34 }, 900);
+    this.dirty = true;
+  }
+  setAutoRotate(on: boolean) { this.rig.setAutoRotate(on); this.dirty = true; }
+
+  /** 区画を重ねる。並びは急ぐ順で渡す（名札が重なるとき、前の区画を残す） */
+  setZones(views: ZoneView[], selected: string | null) {
+    // 中身が同じなら何もしない。名札を作り直すと、次に描くまで消えてしまう
+    if (selected === this.selectedZone && views.length === this.zoneViews.length && views.every((v, i) => {
+      const o = this.zoneViews[i];
+      return o.id === v.id && o.name === v.name && o.polygon === v.polygon && o.need === v.need && o.status === v.status;
+    })) return;
+    const same = views.length === this.zoneViews.length && views.every((v) => this.zoneViews.some((o) => o.id === v.id && o.polygon === v.polygon));
+    this.zoneViews = views;
+    this.selectedZone = selected;
+    if (this.bed) { if (same) this.applyNeeds(); else this.applyZones(); }
+    this.applyZoneViews();
+    this.applySoundings();
+    this.dirty = true;
+  }
+  private applyZoneViews() { this.overlays.setZones(this.zoneViews, this.selectedZone, this.opts.color === "real"); }
+
+  setTracks(tracks: TrackView[], selected: string | null) { this.overlays.setTracks(tracks, selected); this.dirty = true; }
+  setPlaces(places: PlaceView[]) { this.overlays.setPlaces(places); this.dirty = true; }
+
+  /** しゅんせつのあとの形を見せる区画 */
+  setDig(ids: readonly string[]) {
+    this.digGoals = [0, ...this.order.map((id) => (ids.includes(id) ? 1 : 0))];
+    this.dirty = true;
+  }
+
+  /** 断面の線を引き、断面の値を返す。null で消す */
+  setSection(a: Pt | null, b: Pt | null): ProfilePoint[] {
+    this.overlays.setSection(a, b);
+    this.dirty = true;
+    return a && b ? sampleProfile(this.field, a, b, this.goal.years) : [];
+  }
+
+  /** 断面図で指している点に、印を出す。null で消す */
+  setProbe(p: Pt | null) {
+    const y = p ? (this.eased.clarity > 0.5 ? heightAt(this.field, p[0], p[1], this.goal.years) * this.eased.exag + 0.4 : 1) : 0;
+    this.overlays.setPointer(p && { x: p[0], y, z: p[1] });
+    this.dirty = true;
+  }
+
+  /** 航跡を再生する／止める。終わりまで再生していたら、最初から */
+  playTracks(playing: boolean) {
+    if (playing && this.track.t >= 1) this.track.t = 0;
+    this.track.playing = playing;
+    this.overlays.setPlaying(playing);
+    this.overlays.setProgress(this.track.t);
+    this.tellTrack();
+  }
+  /** 航跡の再生位置を決める（つまみを動かしたとき）。再生は止める */
+  setTrackProgress(t: number) {
+    this.track.t = Math.min(1, Math.max(0, t));
+    this.track.playing = false;
+    this.overlays.setPlaying(false);
+    this.overlays.setProgress(this.track.t);
+    this.tellTrack();
+    this.dirty = true;
+  }
+  private pinged = 0;
+  private ping() {
+    const at = this.overlays.boatAt(0, this.track.t);
+    if (!at) return;
+    const s = sampleAt(this.field, at.x, at.z, this.goal.years);
+    if (s.kind !== "measured") return;
+    this.onPing(s.depth, s.depth < (this.zoneAt(at.x, at.z)?.need ?? 0), new THREE.Vector3(at.x, 0, at.z).project(this.rig.camera).x);
+  }
+  private tellTrack() { this.track.told = performance.now(); this.onTrack({ t: this.track.t, playing: this.track.playing }); }
+
+  // ---- 色・天気・区画の番号 ----
+
+  private applyWeather() {
+    this.engine.setWeather(this.opts.dark ? DUSK : DAY);
+    this.scene.environment = this.engine.environment;
+  }
+  private applyStyle() {
+    const { dark } = this.opts;
+    this.bed?.setStyle({
+      ramp: DEPTH.ramp.map((c) => threeColor(c)), danger: themeColor(mark.danger, dark), caution: themeColor(mark.caution, dark), safe: themeColor(mark.safe, dark),
+      unknown: threeColor(SCENE.unknown), line: threeColor(SCENE.sectionLine),
+    });
+  }
+  /** 海底の升に書いた区画の並び。区画の並び（急ぐ順）が変わっても、番号は変えない */
+  private order: string[] = [];
+  private applyZones() {
+    const g = this.data.meta.depth, index = new Uint8Array(g.cols * g.rows), { grid, values } = this.field.rate, edge = new Float32Array(values.length);
+    this.order = this.zoneViews.map((v) => v.id);
+    this.zoneViews.forEach((v, i) => {
+      for (const c of cellsIn(v.polygon, g)) index[c] = i + 1;
+      for (const c of cellsIn(v.polygon, grid)) {
+        const x = grid.x0 + ((c % grid.cols) + 0.5) * grid.step, z = grid.z0 + (Math.floor(c / grid.cols) + 0.5) * grid.step;
+        edge[c] = edgeDistance(v.polygon, x, z);
+      }
+    });
+    this.bed?.setZones({ index, cols: grid.cols, rows: grid.rows, rate: values, edge });
+    this.digs = this.digs.length === this.order.length + 1 ? this.digs : new Array<number>(this.order.length + 1).fill(0);
+    if (this.digGoals.length !== this.digs.length) this.digGoals = [...this.digs];
+    this.applyNeeds();
+  }
+  private applyNeeds() {
+    this.bed?.set({ needs: [0, ...this.order.map((id) => this.zoneViews.find((v) => v.id === id)?.need ?? 0)], digs: this.digs });
+  }
+
+  /** 値を目標へ近づける。まだ動いていれば true */
+  private ease(dt: number): boolean {
+    const k = this.reduce.matches ? 1 : 1 - Math.exp(-dt * 7);
+    let moving = false;
+    const near = (from: number, to: number) => { if (Math.abs(to - from) < 0.002) return to; moving = true; return from + (to - from) * k; };
+    const { eased, goal } = this;
+    for (const key of Object.keys(goal) as (keyof Eased)[]) eased[key] = near(eased[key], goal[key]);
+    this.digs = this.digs.map((v, i) => near(v, this.digGoals[i] ?? 0));
+    if (moving || this.dirty) this.applyEased();
+    return moving;
+  }
+  private applyEased() {
+    const { mode, exag, years, clarity, contours } = this.eased;
+    this.bed?.set({ mode, exag, years, contours, digs: this.digs });
+    this.engine.setSea({ clarity, exag });
+    this.overlays.setExag(exag);
+    this.engine.setGrade((1 - clarity) * (1 - this.mapOn.value) * (this.opts.dark ? 0.65 : 1));
+  }
+
+  // ---- 指した地点 ----
+
+  /** 画面の点の下にある海面、または透けて見えている海底の地点 */
+  private pick(e: PointerEvent): PickResult | null {
+    const r = this.canvas.getBoundingClientRect(), p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
+    this.raycaster.setFromCamera(p, this.rig.camera);
+    const { origin, direction } = this.raycaster.ray;
+    if (direction.y > -0.01) return null;
+    let t = -origin.y / direction.y;
+    const at = (d: number) => origin.clone().addScaledVector(direction, d), surface = at(t);
+    if (Math.abs(surface.x) > 2500 || Math.abs(surface.z) > 2500) return null;
+    let hit = surface;
+    // 水が澄んでいる表示では、見えている海底の点を返す。光の線を海底に当たるまで進める
+    if (this.eased.clarity > 0.5 && sampleAt(this.field, surface.x, surface.z).kind === "measured") {
+      const stride = 2 / Math.max(0.25, Math.hypot(direction.x, direction.z));
+      for (let i = 0; i < 160; i++) {
+        t += Math.min(stride, 6);
+        const q = at(t), floor = heightAt(this.field, q.x, q.z, this.goal.years) * this.eased.exag;
+        if (q.y <= floor) { hit = q; break; }
+      }
+    }
+    return { x: hit.x, z: hit.z, sample: sampleAt(this.field, hit.x, hit.z, this.goal.years) };
+  }
+  /** 地点のある区画 */
+  zoneAt(x: number, z: number) { return this.zoneViews.find((v) => inside(v.polygon, x, z)) ?? null; }
+
+  private touchInput() { this.lastInput = performance.now(); this.dirty = true; }
+  private handleDown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; this.rig.cancel(); this.touchInput(); };
+  // ドラッグ（視点の操作）とクリックを分ける。動きが小さいときだけ地点の指定にする
+  private handleUp = (e: PointerEvent) => { if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) <= 4 && e.button === 0) this.onPick(this.pick(e)); };
+  private handleMove = (e: PointerEvent) => { this.touchInput(); if (e.buttons === 0 && e.pointerType === "mouse") this.hover = e; };
+  private handleLeave = () => { this.hover = null; this.overlays.setPointer(null); this.bed?.set({ focus: -1 }); this.onHover(null); this.dirty = true; };
+  private handleWheel = () => { this.rig.cancel(); this.touchInput(); };
+  private handleKey = (e: KeyboardEvent) => {
+    this.touchInput();
+    if (e.key.startsWith("Arrow")) this.rig.cancel();
+    if (e.key === "+" || e.key === "=" || e.key === ";") this.zoomBy(0.8);
+    else if (e.key === "-") this.zoomBy(1.25);
+  };
+  private handleLost = (e: Event) => { e.preventDefault(); }; // 復帰を許す
+  private handleRestored = () => { this.engine.restore(); this.engine.refreshShadow(); this.dirty = true; };
+
+  /** 指している所の印と値を更新する。変えたら true */
+  private applyHover(): boolean {
+    const e = this.hover;
+    if (!e) return false;
+    this.hover = null;
+    const p = this.pick(e), zone = p && this.opts.zones ? this.zoneAt(p.x, p.z) : null;
+    const under = p?.sample.kind === "measured" && this.eased.clarity > 0.5;
+    this.overlays.setPointer(p && p.sample.kind !== "land" ? { x: p.x, y: under ? heightAt(this.field, p.x, p.z, this.goal.years) * this.eased.exag + 0.4 : 1, z: p.z } : null);
+    this.bed?.set({ focus: zone ? this.order.indexOf(zone.id) + 1 : -1 });
+    this.canvas.style.cursor = zone ? "pointer" : "";
+    this.onHover(p);
+    return true;
+  }
+
+  // ---- 描く ----
+
+  private resize() {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
+    if (!w || !h) return;
+    this.w = w;
+    this.h = h;
+    this.gl.setPixelRatio(this.ratio);
+    this.gl.setSize(w, h, false);
+    this.engine.setSize(w, h, this.ratio);
+    this.labels?.setSize(w, h);
+    this.rig.setSize(w, h);
+    this.dirty = true;
+  }
+
+  private frame(time?: number) {
+    if (this.disposed || !this.w) return;
+    const now = performance.now();
+    // GPU の無い環境では1枚を描くのに時間がかかり、波を動かし続けると画面の操作まで遅れるので、変わったときだけ描く
+    const low = this.tier === "low", still = low || this.reduce.matches;
+    // 触っていない間は描く回数を減らす。波の動きには十分で、電池と発熱を抑えられる
+    const busy = this.dirty || this.track.playing || (!low && now - this.lastInput < 1200);
+    // 部品を読み足している間は描く回数を絞り、GPU の無い環境で読み込みと操作が遅れないようにする
+    const filling = low && this.ready && !this.furnished && now - this.lastInput > 1200;
+    const gap = Math.max(this.minFrameMs, filling ? 1500 : busy ? 0 : 30);
+    if (now - this.lastDraw < gap - 3) return;
+    const since = now - this.lastDraw;
+    this.lastDraw = now;
+    this.timer.update(time);
+    const dt = Math.min(0.1, this.timer.getDelta()); // タブを離れた直後などに大きく飛ばない
+    const pointed = this.applyHover(), easing = this.ease(dt), moved = this.rig.update(dt, now);
+    const changing = busy || pointed || easing || moved;
+    if (low) {
+      // 動いている間は粗く描いて操作に追いつき、止まったら1回だけ細かく描き直す
+      if (!changing && this.sharp) return;
+      this.sharp = !changing;
+      this.setRatio(changing ? 0.5 : 1);
+    } else if (still && !changing) return;
+    if (!still) this.clock += dt;
+    if (this.track.playing) {
+      this.track.t = Math.min(1, this.track.t + dt / TRACK_SECONDS);
+      if (this.track.t >= 1) { this.track.playing = false; this.overlays.setPlaying(false); }
+      this.overlays.setProgress(this.track.t);
+      // React へ毎コマ渡すと描き直しが多いので、0.1秒ごとと終わったときだけ知らせる
+      if (!this.track.playing || now - this.track.told > 100) this.tellTrack();
+      if (now - this.pinged > 220) { this.pinged = now; this.ping(); }
+    }
+    this.dirty = easing || moved;
+    const { camera } = this.rig;
+    this.engine.update(this.clock, dt, camera);
+    for (const p of this.parts) p.update?.(this.clock, camera);
+    if (this.overlays.update(camera, this.clock, now, this.w, this.h)) this.dirty = true;
+    this.engine.render(this.scene, camera);
+    this.labels?.render(this.scene, camera);
+    if (busy) this.pace(since);
+  }
+
+  /** 描くのが追いつかない端末では、画素の細かさを少しずつ下げる。上げ直すと行き来するので、下げるだけ */
+  private setRatio(ratio: number) {
+    if (ratio === this.ratio) return;
+    this.ratio = ratio;
+    this.engine.setSize(this.w, this.h, ratio);
+  }
+  private pace(ms: number) {
+    if (this.tier === "low" || !this.ready || this.minFrameMs || ms > 400) return;
+    this.slow = ms > 26 ? this.slow + 1 : Math.max(0, this.slow - 2);
+    if (this.slow < 45 || this.ratio <= 0.8) return;
+    this.slow = 0;
+    this.setRatio(Math.max(0.8, this.ratio * 0.82));
+  }
+
+  /** 使い終わったら必ず呼ぶ。描画の繰り返し・イベント・GPU のメモリを片付ける */
+  dispose() {
+    this.disposed = true;
+    this.abort.abort();
+    this.gl.setAnimationLoop(null);
+    this.timer.dispose();
+    this.observer.disconnect();
+    const c = this.canvas;
+    c.removeEventListener("pointerdown", this.handleDown);
+    c.removeEventListener("pointerup", this.handleUp);
+    c.removeEventListener("pointermove", this.handleMove);
+    c.removeEventListener("pointerleave", this.handleLeave);
+    c.removeEventListener("wheel", this.handleWheel);
+    c.removeEventListener("keydown", this.handleKey);
+    c.removeEventListener("webglcontextlost", this.handleLost);
+    c.removeEventListener("webglcontextrestored", this.handleRestored);
+    this.rig.dispose();
+    this.overlays.dispose();
+    this.labels?.domElement.remove();
+    this.land?.dispose();
+    this.bed?.dispose();
+    this.numbers?.dispose();
+    this.basemap?.dispose();
+    for (const p of this.parts) p.dispose();
+    for (const t of this.textures) t.dispose();
+    this.engine.dispose();
+    this.gl.dispose();
+  }
+}

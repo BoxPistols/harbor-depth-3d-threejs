@@ -42,9 +42,9 @@ test.describe("はじめての方への案内", () => {
 
 test.describe("立場ごとのツアーを最後まで進める", () => {
   const tours = [
-    { role: "漁港の管理者", titles: ["区画の一覧", "3Dの地図", "色の意味", "区画の詳細", "見積もり", "次にできること", "業務の流れ", "立場の切り替え", "潜る画面"], selects: { 4: "東側の通り道" } },
-    { role: "データ収集", titles: ["協力漁船の一覧", "航跡と区画", "漁船の詳細", "データが古い区画", "再測深を頼む", "業務の流れ", "潜る画面"], selects: { 3: "大漁丸", 4: "西岸壁の前" } },
-    { role: "漁業者", titles: ["区画と漁場", "3Dの地図", "漁場の断面", "操業メモを残す", "潜る画面"], selects: { 3: "沖の漁場" } },
+    { role: "漁港の管理者", titles: ["区画の一覧", "実際の港の3D", "水を透かして見る", "何年後かの海底", "区画の詳細", "見積もり", "次にできること", "業務の流れ", "立場の切り替え", "潜る画面"], selects: { 5: "中の航路" } },
+    { role: "データ収集", titles: ["協力漁船の一覧", "航跡と区画", "漁船の詳細", "データが古い区画", "再測深を頼む", "業務の流れ", "潜る画面"], selects: { 3: "大漁丸", 4: /./ } },
+    { role: "漁業者", titles: ["区画と漁場", "実際の港の3D", "漁場の断面", "断面を引く", "操業メモを残す", "潜る画面"], selects: { 3: "港の南の漁場" } },
   ] as const;
   for (const t of tours) {
     test(t.role, async ({ page }) => {
@@ -58,7 +58,7 @@ test.describe("立場ごとのツアーを最後まで進める", () => {
         await expect(tour.locator(".tour-count")).toHaveText(`${i + 1} / ${n}`);
         // 説明の対象が照らされている
         await expect(page.locator(".tour-spot")).toBeVisible();
-        const sel = (t.selects as Record<number, string>)[i + 1];
+        const sel = (t.selects as Record<number, string | RegExp>)[i + 1];
         if (sel) await expect(ui(page).heading()).toHaveText(sel);
         if (i < n - 1) await tour.getByRole("button", { name: "次へ" }).click();
         else await tour.getByRole("button", { name: "自分で触ってみる" }).click();
@@ -73,7 +73,7 @@ test.describe("立場ごとのツアーを最後まで進める", () => {
     await page.getByRole("dialog", { name: "港の水深管理" }).getByRole("button", { name: /漁港の管理者/ }).click();
     await expect(page.getByRole("dialog", { name: "区画の一覧" })).toBeVisible();
     await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("dialog", { name: "3Dの地図" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "実際の港の3D" })).toBeVisible();
     await page.keyboard.press("ArrowLeft");
     await expect(page.getByRole("dialog", { name: "区画の一覧" })).toBeVisible();
     await page.keyboard.press("Escape");

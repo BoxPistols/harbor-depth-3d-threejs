@@ -1,0 +1,105 @@
+/* 操作の部品：押す・選ぶ・入れる・動かす。角は --r-ctl、小さい札は --r-chip */
+
+/* ボタン */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; align-self: flex-start; min-height: 34px;
+  border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface);
+  padding: 5px 14px; font-size: 13px; font-weight: 500; color: inherit; text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.btn:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.btn.danger { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.btn.small { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+.icon-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); cursor: pointer; }
+.icon-btn:hover { background: var(--veil); }
+.icon-btn.plain { background: none; border-color: transparent; color: var(--muted); }
+.icon-btn.plain:hover { background: var(--veil); color: var(--fg); }
+
+/* 1つを選ぶ並び。溝の中で、選んだ物だけが浮く */
+.seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: calc(var(--r-ctl) + 3px); background: var(--veil); }
+.seg button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 28px;
+  border: 0; border-radius: var(--r-ctl); background: none; padding: 2px 10px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap;
+}
+.seg button:hover { color: var(--fg); background: var(--veil); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px oklch(0 0 0 / 0.16); }
+.seg button[aria-pressed="true"] svg { color: var(--accent); }
+.seg.fill, .field .seg { display: flex; }
+.seg.fill button, .field .seg button { flex: 1; font-variant-numeric: tabular-nums; }
+
+/* オンとオフ */
+.toggle {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); padding: 4px 12px; font-size: 13px;
+}
+.toggle:hover { border-color: var(--accent); }
+.toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.toggle.wide { width: 100%; justify-content: center; font-weight: 500; min-height: 36px; }
+.toggle .box { width: 15px; height: 15px; border: 1px solid var(--muted); border-radius: 4px; display: grid; place-items: center; }
+.toggle[aria-pressed="true"] .box { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; margin: 0 -8px; border-radius: var(--r-ctl); font-size: 13px; cursor: pointer; }
+.check:hover { background: var(--veil); }
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+
+/* つまみ。--at は、溝のうち塗る割合 */
+input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; margin: 0; background: transparent; cursor: pointer; }
+input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--at, 0%), var(--veil-strong) var(--at, 0%)); }
+input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--veil-strong); }
+input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--surface); border: 4px solid var(--accent); box-shadow: 0 1px 4px oklch(0 0 0 / 0.3); }
+input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: var(--surface); border: 4px solid var(--accent); box-shadow: 0 1px 4px oklch(0 0 0 / 0.3); }
+
+/* 入力 */
+.fld { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
+.fld input, .fld select, .fld textarea { width: 100%; min-width: 0; font-size: 14px; color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 7px 10px; }
+.fld input, .fld select { height: 38px; }
+.fld textarea { resize: vertical; }
+.fld :is(input, select, textarea):hover { border-color: var(--muted); }
+.fld ::placeholder { font-size: 12px; color: var(--muted); }
+.fld [aria-invalid="true"] { border-color: var(--danger); background: var(--danger-soft); }
+.err { color: var(--danger); font-size: 12px; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+.label output { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* 札・印。色は意味のある所だけ：danger 下回る、caution 注意、ok 問題なし、fishing 漁場、boat 漁船 */
+.sicon { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--r-ctl); background: var(--veil); color: var(--muted); }
+.sicon.s-danger { background: var(--danger-soft); color: var(--danger); }
+.sicon.s-caution { background: var(--caution-soft); color: var(--caution); }
+.sicon.s-ok { background: var(--ok-soft); color: var(--ok); }
+.sicon.s-fishing { background: var(--fishing-soft); color: var(--fishing); }
+.sicon.s-boat { background: var(--boat-soft); color: var(--boat); }
+.sicon.s-sel { background: var(--accent-soft); color: var(--accent); }
+.badge, .chip { flex: none; display: inline-block; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: var(--r-chip); background: var(--veil); color: var(--fg); white-space: nowrap; }
+.badge { font-weight: 600; }
+.badge.s-danger { background: var(--danger-soft); color: var(--danger); }
+.badge.s-caution { background: var(--caution-soft); color: var(--caution); }
+.badge.s-ok { background: var(--ok-soft); color: var(--ok); }
+.badge.s-fishing { background: var(--fishing-soft); color: var(--fishing); }
+.chip.r-submitted, .chip.r-in_progress { background: var(--accent-soft); }
+.chip.r-done { background: var(--done-soft); color: var(--done); }
+.cnt { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok-mark); flex: none; }
+.dot.s-danger { background: var(--danger-mark); }
+.dot.s-caution { background: var(--caution-mark); }
+.dot.s-fishing { background: var(--fishing-mark); }
+
+/* 用語の「？」 */
+.helptip { display: inline-flex; margin-left: 4px; vertical-align: middle; }
+.helptip > button { position: relative; display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: var(--veil-strong); font-size: 12px; line-height: 1; color: var(--muted); cursor: pointer; }
+.helptip > button::after { content: ""; position: absolute; inset: -8px; } /* 押せる範囲を 32px に広げる */
+.helptip > button:hover { color: var(--fg); }
+.helptip > button[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
+.tipcard {
+  position: fixed; z-index: 40; width: 260px; display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; text-align: left;
+  background: var(--surface); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r-ctl); box-shadow: var(--shadow-pop);
+  font-size: 13px; font-weight: 400; line-height: 1.65; letter-spacing: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .icon-btn, .toggle, .seg button, .tabs a, .oitem, .link, .next { transition: background-color 140ms, border-color 140ms, color 140ms; }
+}

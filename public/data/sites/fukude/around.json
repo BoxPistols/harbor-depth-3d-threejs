@@ -1,0 +1,35 @@
+{
+ "ground": {
+  "file": "around-ground.bin",
+  "vertices": 31557,
+  "triangles": 62044
+ },
+ "photo": {
+  "file": "around.webp",
+  "small": "around-s.webp",
+  "rect": [
+   -4096,
+   -4096,
+   4096,
+   1024
+  ]
+ },
+ "ridge": {
+  "file": "ridge.bin",
+  "photo": "ridge.webp",
+  "turns": 768,
+  "rings": 112,
+  "farthest": 125000,
+  "rect": [
+   -4096,
+   -4096,
+   4096,
+   1024
+  ]
+ },
+ "objects": {
+  "file": "around-objects.bin",
+  "buildings": 16253,
+  "trees": 16839
+ }
+}
