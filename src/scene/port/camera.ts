@@ -11,7 +11,7 @@ interface Shot { target: THREE.Vector3; distance: number; /** 見ている方角
 
 export interface Insets { left: number; right: number; top: number; bottom: number }
 
-/** 注視点を動かせる範囲（原点からの m）。測った範囲の外まで流れていかないようにする */
+/** 注視点を動かせる範囲の既定（原点からの m）。測った範囲の外まで流れていかないようにする */
 const REACH = 1000;
 const MAX_PITCH = Math.PI / 2;
 
@@ -54,7 +54,8 @@ export class CameraRig {
   private turning = 0;
   private readonly reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-  constructor(canvas: HTMLCanvasElement, home: View) {
+  /** reach は注視点を動かせる範囲。ground は地面の高さで、渡すとカメラが地面の下へもぐらない */
+  constructor(canvas: HTMLCanvasElement, home: View, private reach = REACH, private ground?: (x: number, z: number) => number) {
     const c = this.controls = new OrbitControls(this.camera, canvas);
     c.enableDamping = true;
     c.dampingFactor = 0.08;
@@ -190,10 +191,12 @@ export class CameraRig {
       if (k >= 1) this.tween = null;
     } else {
       c.update(dt);
-      const t = c.target, x = THREE.MathUtils.clamp(t.x, -REACH, REACH), z = THREE.MathUtils.clamp(t.z, -REACH, REACH);
+      const t = c.target, r = this.reach, x = THREE.MathUtils.clamp(t.x, -r, r), z = THREE.MathUtils.clamp(t.z, -r, r);
       if (x !== t.x || z !== t.z || t.y) { cam.position.x += x - t.x; cam.position.z += z - t.z; cam.position.y -= t.y; t.set(x, 0, z); }
     }
-    cam.near = THREE.MathUtils.clamp(cam.position.y * 0.12, 0.5, 40);
+    const floor = Math.max(this.ground?.(cam.position.x, cam.position.z) ?? 0, 0);
+    if (this.ground) cam.position.y = Math.max(cam.position.y, floor + 8);
+    cam.near = THREE.MathUtils.clamp((cam.position.y - floor) * 0.12, 0.5, 40);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     const moved = !this.before.equals(cam.matrixWorld);

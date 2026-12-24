@@ -56,6 +56,8 @@ export interface Post {
   compile(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
   /** 写真らしい締まりを足す強さ（0〜1） */
   setGrade(v: number): void;
+  /** 強い光のにじみ（0〜1）。0 にすると、まわりの明るさが色に混ざらない */
+  setBloom(v: number): void;
   setSize(width: number, height: number): void;
   dispose(): void;
 }
@@ -91,6 +93,7 @@ export function createPost(gl: THREE.WebGLRenderer, { draw }: Drawer, detail: De
       gl.setRenderTarget(before);
     },
     setGrade(v) { finish.uniforms.uGrade.value = v; },
+    setBloom(v) { finish.uniforms.uBloom.value = BLOOM * v; },
     setSize(width, height) {
       view.setSize(width, height);
       steps.forEach((target, i) => target.setSize(Math.max(1, width >> i + 1), Math.max(1, height >> i + 1)));

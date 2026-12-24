@@ -209,7 +209,7 @@ export interface SeaMaps {
   swells: THREE.DataTexture[];
 }
 
-export function bakeSeaMaps(at: WaterAt, count: number): SeaMaps {
+export function bakeSeaMaps(at: WaterAt, swells: readonly Swell[]): SeaMaps {
   const { depth, open, surf, shore } = sampleWater(at), n = WARP.size, half = THREE.DataUtils.toHalfFloat;
   let smooth: Float32Array = surf;                                          // 測った範囲の縁などで、砕け方が急に変わる所をならす
   for (let i = 0; i < 6; i++) smooth = blur(smooth, depth, n);
@@ -224,6 +224,6 @@ export function bakeSeaMaps(at: WaterAt, count: number): SeaMaps {
   };
   return {
     water: pack(bakeSilt(depth, open, shore), bakePlume(depth, surf).map((d) => d / 1000), smooth, reachInland(spreadOut(surf, depth, n, 14), depth, n)),
-    swells: SWELLS.slice(0, count).map((swell) => { const map = bakeSwell(depth, swell); return pack(map.late, map.kx, map.kz); }),
+    swells: swells.map((swell) => { const map = bakeSwell(depth, swell); return pack(map.late, map.kx, map.kz); }),
   };
 }

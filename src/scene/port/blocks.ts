@@ -38,10 +38,13 @@ function block(sides: number): THREE.BufferGeometry {
 
 /** 弱い端末では、陸の面のでこぼこと写真だけで見せる */
 export async function createBlocks(base: string, tier: Tier): Promise<ScenePart> {
-  const object = new THREE.Group();
-  object.name = "blocks";
-  if (tier === "low") return { object, dispose() {} };
-  const b = decodeBlocks(await readBin(base, "blocks.bin")), shape = block(tier === "high" ? 8 : 5);
+  if (tier === "low") return { object: new THREE.Group(), dispose() {} };
+  return blockMesh(decodeBlocks(await readBin(base, "blocks.bin")), tier);
+}
+
+/** 位置の並びに、ブロックを置く */
+export function blockMesh(b: Blocks, tier: Tier) {
+  const shape = block(tier === "high" ? 8 : 5);
   const material = patch(new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0 }), "blocks", (s) => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vBlock; varying float vHigh;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBlock = position * 2.4 + instanceMatrix[3].xyz; vHigh = (instanceMatrix * vec4(position, 1.)).y;");
@@ -68,6 +71,6 @@ diffuseColor.rgb *= mix(vec3(.30, .31, .25), vec3(1.), smoothstep(.1, 1.7 + stai
   }
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
-  object.add(mesh);
-  return { object, dispose() { shape.dispose(); material.dispose(); mesh.dispose(); } };
+  mesh.name = "blocks";
+  return { object: mesh, dispose() { shape.dispose(); material.dispose(); mesh.dispose(); } };
 }
