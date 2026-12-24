@@ -1,7 +1,7 @@
 // 業務の画面。対象物（区画・漁船・記録・断面）を選び、その対象物に対してできる操作を並べる（OOUI）。
 // 3Dを画面いっぱいに敷き、その上に、左：対象物の一覧　右：選んだ対象物の詳細と操作　中央：地図の操作 を浮かべる
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SonarSound } from "../lib/sonar-sound";
+import { HarborSound } from "../lib/harbor-sound";
 import { usePortScene } from "../react/usePortScene";
 import { createSignal } from "../react/signal";
 import { useNeeds } from "../react/useNeeds";
@@ -38,8 +38,6 @@ import { tourSteps } from "./ops/tours";
 const HOME = VIEWS[0];
 /** 展示会用の画面（#/showcase）で、操作が止まってから展示会モードに戻るまで（ミリ秒） */
 const KIOSK_IDLE_MS = 30_000;
-/** 音の高さは、水深 26m までを音階に割り当てて作ってある。この港はいちばん深い所でも 10m ほどなので、広げて渡す */
-const SOUND_SCALE = 2.6;
 
 /** 掘ったあとの断面。3D（seabed.ts）と同じ式で、縁から内側へ 1:2 の斜面を残して、必要水深＋余掘りまで下げる */
 const dredged = (points: ProfilePoint[], z: Zone): ProfilePoint[] => points.map((p) =>
@@ -68,7 +66,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const [sources, setSources] = useState(false);
   const [showcase, setShowcase] = useState(kiosk);
   // 展示会モードの音。ブラウザは操作なしに音を出せないので、既定は出さない
-  const sound = useMemo(() => new SonarSound(), []), [soundOn, setSoundOn] = useState(false);
+  const sound = useMemo(() => new HarborSound(), []), [soundOn, setSoundOn] = useState(false);
   useEffect(() => () => sound.dispose(), [sound]);
 
   // 細かく変わる値は、画面全体を描き直さずに、読む部品だけへ渡す
@@ -131,7 +129,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     },
     onSelectZone: (id) => { if (!cuttingRef.current) setSel({ type: "zone", id }); },
     onTrack: track.set, onHeading: heading.set, onScale: scale.set,
-    onPing: (d, short, pan) => sound.ping(d * SOUND_SCALE, short, pan),
+    onPing: (d, short, pan) => sound.ping(d, short, pan),
     onNotice: setNotice,
     onError: (e, why) => { console.warn("3Dを表示できません", e); setFailed(why); },
   });

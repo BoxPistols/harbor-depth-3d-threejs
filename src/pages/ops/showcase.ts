@@ -1,7 +1,7 @@
 // 展示会モード：説明する人がいなくても、見どころを順に見せる。
 // 場面は「何を出すか（show）」と「どこから見るか（camera）」の組で書く。業務の画面の状態は書き換えず、上から重ねるだけにする
 import { useCallback, useEffect, useRef, type RefObject } from "react";
-import type { SoundScene } from "../../lib/sonar-sound";
+import type { SoundScene } from "../../lib/harbor-sound";
 import type { PortScene, View } from "../../scene/port/PortScene";
 import type { SeabedColor } from "../../scene/port/seabed";
 import { VIEWS, viewOfZone } from "../../site/views";
@@ -66,7 +66,7 @@ export function showScenes(urgent: Zone): ShowScene[] {
       then: { at: 4000, caption: "掘ったあとの海底", sub: "必要水深より0.5m深く、縁には斜面を残して掘る", show: { dug: true } },
     },
     {
-      caption: "日の入りのころの港", sub: "太陽の高さと向きから、空と海と影の色を計算する", ms: 14000, sound: "exposure",
+      caption: "日の入りのころの港", sub: "太陽の高さと向きから、空と海と影の色を計算する", ms: 14000, sound: "dusk",
       show: { dusk: true, tracks: true }, camera: (s) => drift(s, { position: [470, 62, 640], target: [60, 0, 90] }, 0.72, 15000),
     },
     {
