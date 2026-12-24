@@ -147,16 +147,18 @@ float sunSoft(vec3 p, vec3 n) { return 1.0; }
 // 平均との比から1を引いてあるので、筋の明るい所と暗い所ができるだけで、全体の明るさは変えない
 vec3 shafts(vec3 v, float s) {
 #if RAY_STEPS > 0
-  float reach = min(s, 24.0), stepLen = reach / float(RAY_STEPS);
+  // 濁った水では遠くの筋は見えないので、見える所までに点を集める。近い所ほど細かく取る
+  float reach = min(min(s, 24.0), 4.0 / uC.g);
   vec3 sum = vec3(0.0);
   for (int i = 0; i < RAY_STEPS; i++) {
-    float t = (float(i) + RAY_JITTER) * stepLen;
+    float u = (float(i) + RAY_JITTER) / float(RAY_STEPS), t = reach * u * sqrt(u);
     vec3 p = cameraPosition + v * t;
-    sum += (beamAt(surfaceOf(p)) * sunOpen(p) - 1.0) * exp(-uKd * max(-p.y, 0.0) - uC * t);
+    sum += (beamAt(surfaceOf(p)) * sunOpen(p) - 1.0) * exp(-uKd * max(-p.y, 0.0) - uC * t) * sqrt(u);
   }
   // 太陽の方を見るほど強く見える（水の粒は光を前へ散らす）
   float toward = max(dot(v, -uSunRefr), 0.0);
-  return uWater * SCATTER * uC * sum * stepLen * (0.25 + 1.1 * toward * toward);
+  // 水平の近くでは、たくさんの筋が重なって均される。底の物との境目に段が出ないよう、なだらかに消す
+  return uWater * SCATTER * uC * sum * (1.5 * reach / float(RAY_STEPS)) * (0.25 + 1.1 * toward * toward) * smoothstep(-0.08, 0.14, v.y);
 #else
   return vec3(0.0);
 #endif
