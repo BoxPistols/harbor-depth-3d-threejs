@@ -207,7 +207,6 @@ export const dive = {
   barnacle: "#c4c1b2",
   particle: "#eaf6f1",
   bubble: "#eefaff",
-  /** 回遊魚：背の青緑と、腹の銀白 */
 };
 
 /**

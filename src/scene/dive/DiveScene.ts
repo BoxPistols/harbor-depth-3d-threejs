@@ -9,6 +9,7 @@ import { Caustics } from "./caustics";
 import { forwardOf, headingOf, lookDiver, stepDiver, type DiverInput, type DiverState } from "./diver";
 import { nearestOnDrift, stepDrift } from "./drift";
 import { Bubbles, Snow, makeBackdrop } from "./effects";
+import { Pace } from "./pace";
 import type { Sea } from "./sea";
 
 /** 計器に出す値。すべて、泳ぐ人の実際の位置から求める */
@@ -28,6 +29,8 @@ export interface DiveHud {
 
 /** 画角（度）。水中マスクの視野に近い、広めの値 */
 const FOV = 70;
+/** 縦に持った携帯でも、横にこれだけの広さ（度）が見えるように、画角を広げる */
+const MIN_WIDE = 50;
 /** ドラッグ1画素で向きが変わる量（ラジアン） */
 const LOOK_PER_PIXEL = 0.0034;
 /** キーで見回す速さ（ラジアン/秒） */
@@ -70,9 +73,7 @@ export class DiveScene {
   private minInterval = 0;
   private lastRender = -Infinity;
   private lastHud = -Infinity;
-  private ratio: number;
-  /** 描くのが追いつかないコマの数 */
-  private slow = 0;
+  private pace: Pace;
 
   private diver: DiverState = { x: 0, y: -3, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0 };
   private keys = new Set<string>();
@@ -97,7 +98,7 @@ export class DiveScene {
     this.tier = preview ? "low" : tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
     // 明るい海面と暗い海底が同じ画面に入るので、明るさを丸めて白飛びを抑える。lowのほかは、仕上げ（post）で1回だけ丸める
     this.gl.toneMapping = DETAIL[this.tier].samples ? THREE.NoToneMapping : THREE.NeutralToneMapping;
-    this.ratio = Math.min(PIXEL_RATIO[this.tier], window.devicePixelRatio);
+    this.pace = new Pace(Math.min(PIXEL_RATIO[this.tier], window.devicePixelRatio));
     this.drawer = createDrawer(this.gl);
     this.caustics = new Caustics(this.tier);
 
@@ -139,7 +140,7 @@ export class DiveScene {
     const { sea, bubbles } = this.now;
     this.diver = start;
     this.seconds = 0;
-    this.maxDepth = 0;
+    this.maxDepth = -start.y;
     bubbles.reset();
     sea.reset(this.diver);
     this.exposure = sea.exposureAt(this.diver);
@@ -208,16 +209,18 @@ export class DiveScene {
 
   private resize() {
     const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
-    const ratio = this.tier === "low" ? Math.min(this.ratio, Math.sqrt(LOW_PIXELS / (w * h))) : this.ratio;
+    const ratio = this.tier === "low" ? Math.min(this.pace.ratio, Math.sqrt(LOW_PIXELS / (w * h))) : this.pace.ratio;
     this.gl.setPixelRatio(ratio);
     this.gl.setSize(w, h, false);
     this.camera.aspect = w / h;
+    const half = Math.max(Math.tan((FOV * Math.PI) / 360), (Math.tan((MIN_WIDE * Math.PI) / 360) * h) / w);
+    this.camera.fov = (Math.atan(half) * 360) / Math.PI;
     this.camera.updateProjectionMatrix();
     this.lastRender = -Infinity;
     if (!this.now) return;
     this.now.post?.setSize(this.canvas.width, this.canvas.height);
     // 点で描く物（粒・泡）の大きさを、画面の高さと画角に合わせる
-    const pixels = (h * ratio) / (2 * Math.tan((FOV * Math.PI) / 360));
+    const pixels = (h * ratio) / (2 * half);
     this.now.snow.setPixels(pixels);
     this.now.bubbles.setPixels(pixels);
   }
@@ -238,18 +241,9 @@ export class DiveScene {
     if (now - this.lastRender < this.minInterval) return;
     this.lastRender = now;
     this.render(this.now);
-    this.pace(elapsed * 1000);
+    // 海を入れ替えた直後などの、特に長いコマは数えない
+    if (this.tier !== "low" && !this.minInterval && elapsed < 0.4 && this.pace.push(elapsed * 1000)) this.resize();
   };
-
-  /** 描くのが追いつかない端末では、画素の密度を少しずつ下げる。上げ直すと行き来するので、下げるだけ */
-  private pace(ms: number) {
-    if (this.tier === "low" || this.minInterval || ms > 400) return;
-    this.slow = ms > 26 ? this.slow + 1 : Math.max(0, this.slow - 2);
-    if (this.slow < 45 || this.ratio <= 0.6) return;
-    this.slow = 0;
-    this.ratio = Math.max(0.6, this.ratio * 0.82);
-    this.resize();
-  }
 
   private step({ sea, bubbles }: Dressed, dt: number, clock: number) {
     if (!this.paused) {

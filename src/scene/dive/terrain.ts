@@ -26,6 +26,8 @@ export type Confine = <T extends Motion>(from: T, to: T) => T;
 export const SURFACE_CAP = -0.6;
 /** 底や岩から離す距離（m）。体がめり込まない */
 export const CLEARANCE = 0.7;
+/** 岩から押し戻すとき、これより小さい残りは離れたとみなす（m）。距離の式は近似なので、ちょうど0にはならない */
+const SLACK = 0.01;
 /** 範囲の端から離す距離（m） */
 const EDGE_MARGIN = 12;
 
@@ -65,7 +67,7 @@ export const offRock = (d: Distance): Confine => (from, to) => {
   for (let i = 0; i < 4; i++) {
     if (y > SURFACE_CAP) { y = SURFACE_CAP; vy = Math.min(0, vy); }
     const gap = CLEARANCE - d(x, y, z);
-    if (gap <= 0) return { ...to, x, y, z, vx, vy, vz };
+    if (gap <= SLACK) return { ...to, x, y, z, vx, vy, vz };
     const n = awayFromRock(d, x, y, z), into = Math.min(0, vx * n.x + vy * n.y + vz * n.z);
     x += n.x * gap; y += n.y * gap; z += n.z * gap;
     vx -= n.x * into; vy -= n.y * into; vz -= n.z * into;
