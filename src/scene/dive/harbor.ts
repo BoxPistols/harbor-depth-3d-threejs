@@ -22,8 +22,6 @@ export function openHarbor(tier: Tier): Sea {
   // 業務の画面と同じ向きから日が差す
   const optics: Optics = { uniforms: makeDiveUniforms(new THREE.Vector3(-6, 7, 3).normalize(), WATER.open), lighting: OPEN_SEA, tier };
   const u = optics.uniforms;
-  // 沿岸の水は粒が多く、網模様がぼける
-  u.uCaustic.value = 0.5;
   const seabed = new SeabedPatch(optics), blocks = makeBlocks(optics), fish = new Fish(optics, RUNNER, (tier === "low" ? [70, 50] : [170, 120, 90]).map((n, i) => roaming(HARBOR, n, 101 + i * 37, 9 + i * 6)));
   const objects = new THREE.Group().add(seabed.mesh, blocks.mesh, fish.mesh);
   /** 水の濁り（0＝外海、1＝港の中）。場所が変わっても、ゆっくり移り変わる */
@@ -32,6 +30,8 @@ export function openHarbor(tier: Tier): Sea {
     u.uKd.value.lerpVectors(WATER.open.kd, WATER.harbor.kd, murk);
     u.uC.value.lerpVectors(WATER.open.c, WATER.harbor.c, murk);
     u.uWater.value.lerpColors(WATER.open.tint, WATER.harbor.tint, murk);
+    // 粒の多い沿岸の水では、網模様がぼける。濁った港の中では、ほとんど見えない
+    u.uCaustic.value = 0.5 - 0.38 * murk;
   };
   return {
     optics, objects, glow: 0,

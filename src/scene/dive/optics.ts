@@ -97,9 +97,10 @@ vec3 downwelling(float depth) { return exp(-uKd * max(depth, 0.0)); }
 // 点pに届く日差しが、海面のどこから来たか
 vec2 surfaceOf(vec3 p) { return p.xz - uSunRefr.xz / uSunRefr.y * p.y; }
 
-// 海面の波が光を集めた所と散らした所の濃淡（平均が1）。海面の位置qで引く。筋は網模様よりずっと太いので、ぼかして引く
+// 海面の波が光を集めた所と散らした所の濃淡（平均が1）。海面の位置qで引く。筋は網模様よりずっと太いので、ぼかして引く。
+// 光の筋を取る点の間隔が広い段では、さらにぼかして、点のずれが粒の模様に見えないようにする
 float beamAt(vec2 q) {
-  float a = textureLod(uCausticMap, q / ${(CAUSTIC_TILE * 1.7).toFixed(2)} + uTime * 0.002, 4.2 - CAUSTIC_FINER).g, b = textureLod(uCausticMap, q.yx / ${(CAUSTIC_TILE * 4.3).toFixed(2)} - uTime * 0.0013, 3.4 - CAUSTIC_FINER).g;
+  float a = textureLod(uCausticMap, q / ${(CAUSTIC_TILE * 1.7).toFixed(2)} + uTime * 0.002, 4.2 - CAUSTIC_FINER + BEAM_BLUR).g, b = textureLod(uCausticMap, q.yx / ${(CAUSTIC_TILE * 4.3).toFixed(2)} - uTime * 0.0013, 3.4 - CAUSTIC_FINER + BEAM_BLUR).g;
   return clamp(1.0 + (a * ${CAUSTIC_MAX.toFixed(1)} - 1.0) * 1.5 + (b * ${CAUSTIC_MAX.toFixed(1)} - 1.0) * 1.1, 0.0, 4.0);
 }
 
@@ -281,8 +282,8 @@ gl_FragColor.rgb *= uExposure;
 /** 光の筋を、視線に沿って何点で取るか。物の表面は少なく、背景の水は多く取る */
 const RAY_STEPS: Record<Tier, { surface: number; backdrop: number }> = {
   high: { surface: 6, backdrop: 20 },
-  medium: { surface: 0, backdrop: 8 },
-  low: { surface: 0, backdrop: 6 },
+  medium: { surface: 0, backdrop: 14 },
+  low: { surface: 0, backdrop: 8 },
 };
 
 /** 海ひとつ分の光。その海のどの材質も、同じ物を使う */
@@ -302,14 +303,15 @@ export function diveMaterial(
   p: { vertexShader?: string; fragmentShader: string; uniforms?: Record<string, THREE.IUniform>; backdrop?: boolean } & Partial<THREE.ShaderMaterialParameters>,
 ): THREE.ShaderMaterial {
   const { vertexShader, fragmentShader, uniforms, backdrop, ...rest } = p;
-  const steps = o.steps ?? RAY_STEPS[o.tier];
+  const steps = o.steps ?? RAY_STEPS[o.tier], taken = backdrop ? steps.backdrop : steps.surface;
   return new THREE.ShaderMaterial({
     ...rest,
     defines: {
       ...(o.tier === "low" ? { DIVE_LOW: 1 } : {}),
       // 網模様の画像が小さい段では、その分だけぼかしを弱めて、どの段でも同じ太さの線に見せる
       CAUSTIC_FINER: Math.log2(CAUSTIC_SIZES.high.size / CAUSTIC_SIZES[o.tier].size).toFixed(2),
-      RAY_STEPS: backdrop ? steps.backdrop : steps.surface,
+      RAY_STEPS: taken,
+      BEAM_BLUR: Math.max(0, Math.log2(RAY_STEPS.high.backdrop / steps.backdrop)).toFixed(2),
       // 背景の水では、画素ごとに取る位置をずらして、段の縞を目立たなくする（隣の画素と値が離れる並べ方）。
       // 物の表面でずらすと、細かい網目の模様が面に乗って見えるので、ずらさない
       RAY_JITTER: backdrop ? "fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))" : "0.5",

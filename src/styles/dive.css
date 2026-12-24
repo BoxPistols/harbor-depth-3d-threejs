@@ -22,8 +22,10 @@
 .dive-drift { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); z-index: 2; white-space: nowrap; }
 .dive-drift[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .dive-stick, .dive-rise { display: none; position: absolute; bottom: 28px; z-index: 2; }
-.dive-stick { left: 24px; width: 132px; height: 132px; border-radius: 50%; background: var(--glass); border: 1px solid var(--glass-line); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); touch-action: none; place-items: center; }
-.dive-stick span { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); opacity: 0.85; pointer-events: none; }
+.dive-stick { left: 24px; width: 132px; height: 132px; touch-action: none; place-items: center; }
+/* スティックは広いので、後ろの海が見えるように、面を薄く敷いて縁を線で示す */
+.dive-stick::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--glass-thin); border: 2px solid var(--accent); opacity: 0.6; }
+.dive-stick span { position: relative; width: 52px; height: 52px; border-radius: 50%; background: var(--accent); opacity: 0.85; pointer-events: none; }
 .dive-rise { right: 24px; flex-direction: column; gap: 12px; }
 .dive-rise .btn { width: 56px; height: 56px; padding: 0; touch-action: none; }
 /* 指で操作する端末では、キーの説明の代わりに、スティックと浮上・潜降のボタンを出す */

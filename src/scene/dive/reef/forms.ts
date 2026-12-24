@@ -31,7 +31,8 @@ class Form {
     d.normalize();
     const u = new THREE.Vector3(Math.abs(d.y) > 0.9 ? 1 : 0, Math.abs(d.y) > 0.9 ? 0 : 1, 0).cross(d).normalize(), w = d.clone().cross(u);
     const rings: [number, number, number][] = [[0, ra, ga], [len, rb, gb]];
-    if (round) rings.push([len + rb * 0.75, rb * 0.55, gb]);
+    if (round && sides > 5) rings.push([len + rb * 0.5, rb * 0.84, gb], [len + rb * 0.85, rb * 0.48, gb]);
+    else if (round) rings.push([len + rb * 0.75, rb * 0.55, gb]);
     const start = this.grow.length;
     for (const [t, r, g] of rings) for (let k = 0; k < sides; k++) {
       const c = Math.cos((k / sides) * 6.2832) * r, s = Math.sin((k / sides) * 6.2832) * r;
@@ -89,8 +90,9 @@ const stag: Grow = (f, seed, level) => {
 
 /** 半球の上に、指のような短い枝が並ぶ株 */
 const bush: Grow = (f, seed, level) => {
-  const next = randoms(seed), n = [74, 26, 11][level], sides = [5, 3, 3][level], long = level < 2;
-  dome(f, seed, [5, 3, 2][level], [12, 8, 6][level], long ? 0.62 : 0.72, 0.5, 0.15, 0.1);
+  const next = randoms(seed), n = [92, 26, 11][level], sides = [7, 3, 3][level], long = level < 2;
+  // 指の間から見える奥は、かげになって暗い
+  dome(f, seed, [5, 3, 2][level], [12, 8, 6][level], long ? 0.62 : 0.72, 0.5, 0.15, 0.1, 0.05, [0.2, 0.5, 0.9][level]);
   for (let i = 0; i < n; i++) {
     const up = 1 - ((i + 0.5) / n) * 0.98, a = i * 2.39996 + next() * 0.3, h = Math.sqrt(1 - up * up);
     const d = bend(vec(Math.cos(a) * h, up * 0.9 + 0.12, Math.sin(a) * h), 0.22, 0.05, next), from = along(vec(0, 0, 0), vec(d.x, d.y * 0.85, d.z), 0.5), len = 0.34 + 0.16 * next(), r = [0.075, 0.13, 0.2][level] * (0.8 + 0.4 * next());
