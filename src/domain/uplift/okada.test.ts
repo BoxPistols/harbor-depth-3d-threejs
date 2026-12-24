@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { displacement, momentMagnitude, okada85 } from "./okada";
 import { inflateRawSync } from "node:zlib";
 import { readFileSync } from "node:fs";
-import { AROUND, GRID, Kind, NOTO_FAULTS, applySoundings, aroundToScene, decodeGrid, emergedArea, lonLatAt, parseSoundingsCsv, photoText, sceneAt, sceneToAround, sectionOf, spotAt, toKm, upliftGrid, type Terrain } from "./noto";
+import { AROUND, GRID, Kind, NOTO_FAULTS, applySoundings, aroundToScene, decodeGrid, emergedArea, lonLatAt, nowText, parseSoundingsCsv, photoText, sceneAt, sceneToAround, sectionOf, spotAt, toKm, upliftGrid, type Terrain } from "./noto";
 import fixture from "./okada.fixture.json";
 
 describe("okada85", () => {
@@ -36,7 +36,7 @@ describe("能登のモデル", () => {
 
   const tiny = (): Terrain => ({
     bbox: { west: 136.72, east: 136.73, south: 37.28, north: 37.29 }, cols: 3, rows: 3, widthM: 880, heightM: 1110,
-    elevation: Float32Array.from([1, 2, 3, -0.5, -1, -2, -3, -4, -5]), kind: new Uint8Array(9),
+    elevation: Float32Array.from([1, 2, 3, -0.5, -1, -2, -3, -4, -5]), kind: Uint8Array.from([0, 0, 0, 0, 0, 0, 0, 0, Kind.guess]),
   });
 
   it("隆起で海から陸になった面積を数える。すべり量を減らすと面積も減る", () => {
@@ -66,7 +66,13 @@ describe("能登のモデル", () => {
   });
 
   it("写真の説明は、地震前と地震後だけ日付を出し、途中は計算と書く", () => {
-    expect([0, 0.01, 0.99, 1].map(photoText)).toEqual(["写真は地震前（2020年8〜10月）", "途中は計算でつないだ姿", "途中は計算でつないだ姿", "写真は地震後（2024年1月11日）"]);
+    expect([0, 0.01, 0.99, 1].map((t) => photoText(t))).toEqual(["写真は地震前（2020年8〜10月）", "途中は計算でつないだ姿", "途中は計算でつないだ姿", "写真は地震後（2024年1月11日）"]);
+    expect([0, 0.5, 1].map((t) => nowText(t))).toEqual(["地震前", "この時点", "地震後"]);
+  });
+
+  it("すべり量を変えたときは、実際に起きた姿ではないと書き、地震後と呼ばない", () => {
+    expect([0, 0.5, 1].map((t) => photoText(t, 1.5))).toEqual(["写真は地震前（2020年8〜10月）", "すべり量150%の計算（実際に起きた姿ではない）", "すべり量150%の計算（実際に起きた姿ではない）"]);
+    expect([0, 0.5, 1].map((t) => nowText(t, 0.55))).toEqual(["地震前", "この計算", "この計算"]);
   });
 
   it("地点と断面の高さを、格子の間も補間して読む", () => {
@@ -74,8 +80,8 @@ describe("能登のモデル", () => {
     expect([a.before, b.before, spotAt(t, up, -220, -555)!.before]).toEqual([1, -5, 1.5]);
     expect(spotAt(t, up, 441, 0)).toBeNull();
     const line = sectionOf(t, up, a, b, 0.5);
-    expect(line.at(0)).toEqual({ distance: 0, before: 1, after: 3 });
-    expect(line.at(-1)).toEqual({ distance: expect.closeTo(Math.hypot(880, 1110), 6), before: -5, after: -3 });
+    expect(line.at(0)).toEqual({ distance: 0, before: 1, after: 3, kind: Kind.before });
+    expect(line.at(-1)).toEqual({ distance: expect.closeTo(Math.hypot(880, 1110), 6), before: -5, after: -3, kind: Kind.guess });
   });
 
   it("CSVの測深で海底を置き換え、陸ともとの地形は変えない", () => {

@@ -38,6 +38,7 @@ test("色・強調・表示を切り替え、地点と断面を選べる", async
   await p.getByRole("button", { name: "隆起の量" }).click();
   await expect(p.getByRole("button", { name: "隆起の量" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("色の凡例")).toContainText("4.5m");
+  await expect(page.getByLabel("色の凡例")).toContainText("斜線は海");
   for (const name of ["海面", "海岸線（前・後）"]) {
     const t = p.getByRole("button", { name, exact: true });
     await t.click();
@@ -48,6 +49,9 @@ test("色・強調・表示を切り替え、地点と断面を選べる", async
   const box = (await canvas.boundingBox())!;
   await page.mouse.click(box.x + box.width * 0.45, box.y + box.height * 0.5);
   await expect(p.locator(".stats.two")).toContainText("隆起");
+  // 指を離しても（ポインターが3Dの外へ出ても）、選んだ地点の高さを3Dの上に残す
+  await page.mouse.move(box.x + box.width / 2, box.y - 10);
+  await expect(page.locator(".view .readout")).toContainText(/→.*隆起 \d\.\d\dm/);
   await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.45);
   await expect(p.getByRole("img", { name: /^断面図。長さ\d+m、最大の隆起/ })).toBeVisible();
   await p.getByRole("button", { name: "断面を消す" }).click();
@@ -63,6 +67,10 @@ test("写真の日付と、途中は計算でつないだことと、高さの�
   await expect(legend).toContainText("地震後（2024年1月11日）");
   await slider.fill("50");
   await expect(legend).toContainText("途中は計算でつないだ姿");
+  // 途中と地震前の海の底は、地震後の写真の色を借りている。海面を消したときに書く
+  await expect(legend).not.toContainText("海の底の色は地震後の写真から");
+  await p.getByRole("button", { name: "海面", exact: true }).click();
+  await expect(legend).toContainText("海の底の色は地震後の写真から");
   await slider.fill("0");
   await expect(legend).toContainText("地震前（2020年8〜10月）");
   // はじめは実寸。強調したら、倍率と、数値は実際の値であることを書く
@@ -79,6 +87,30 @@ test("すべり量の倍率で規模と隆起が変わる", async ({ page }) => 
   await p.getByRole("slider", { name: "すべり量の倍率" }).fill("50");
   await expect(max).toHaveText(/^2\./);
   await expect(p.getByText(/規模 Mw 7\.\d\d/)).toBeVisible();
+  // 観測に合わせた値から変えたら、実際に起きた姿ではないと書き、「地震後」とは呼ばない
+  const legend = page.getByLabel("色の凡例");
+  await expect(legend).toContainText("すべり量50%の計算（実際に起きた姿ではない）");
+  await expect(legend).toContainText("この計算の海岸線");
+  await expect(legend).not.toContainText("地震後");
+});
+
+test("いちばん遠くまで離れても、水平線に黒い帯が出ない", async ({ page }) => {
+  await page.goto("/?q=low#/noto");
+  await expect(page.getByText("地形と写真を読み込み中")).toBeHidden({ timeout: 30_000 });
+  const box = (await page.locator(".view canvas").boundingBox())!;
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 600);
+  await page.waitForTimeout(1500);
+  // 左右の板にかからない、まん中の縦1列の帯を、行ごとの明るさにする
+  const shot = await page.screenshot({ clip: { x: box.x + box.width * 0.5, y: box.y + 90, width: 40, height: box.height - 180 } });
+  const darkest = await page.evaluate(async (data) => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+    const c = Object.assign(document.createElement("canvas"), { width: 1, height: image.height }).getContext("2d")!;
+    c.drawImage(image, 0, 0, 1, image.height);
+    const { data: rgba } = c.getImageData(0, 0, 1, image.height);
+    return Math.min(...Array.from({ length: image.height }, (_, y) => (rgba[y * 4] + rgba[y * 4 + 1] + rgba[y * 4 + 2]) / 3));
+  }, shot.toString("base64"));
+  expect(darkest).toBeGreaterThan(30);
 });
 
 test("測深のCSVを読み込むと、海底の一部を置き換える", async ({ page }) => {

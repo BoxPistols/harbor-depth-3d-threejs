@@ -8,7 +8,7 @@ import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
 import type { useTheme } from "../ui/useTheme";
-import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, parseSoundingsCsv, photoText, sectionOf, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
+import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, nowText, parseSoundingsCsv, photoText, sectionOf, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
 import { momentMagnitude } from "../domain/uplift/okada";
 import { StatusBar } from "../ui/StatusBar";
 import { UP_MAX, UP_MIN, UpliftScene, type UpliftColor } from "../scene/UpliftScene";
@@ -21,6 +21,8 @@ const elevText = (v: number) => (v > 0 ? `標高 ${fmt(v)}m` : `水深 ${fmt(-v)
 const KIND_TEXT: Record<number, string> = {
   [Kind.before]: "地震前の測量", [Kind.after]: "地震後の測量から逆算", [Kind.guess]: "推定", [Kind.sounding]: "読み込んだ測深",
 };
+/** 3Dの下の読み取りで、測った値でない高さに添える断り */
+const KIND_NOTE: Record<number, string> = { [Kind.after]: "（逆算）", [Kind.guess]: "（推定）" };
 
 export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const { choice, setChoice, dark } = theme;
@@ -123,7 +125,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     }
   };
 
-  const tLabel = t === 0 ? "地震前" : t === 1 ? "地震後" : `${Math.round(t * 100)}%`;
+  const now = nowText(t, slip), tLabel = t === 0 || (t === 1 && slip === 1) ? now : `${Math.round(t * 100)}%`, spot = hover ?? picked;
 
   return (
     <div className="app">
@@ -138,18 +140,21 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           ) : failed ? (
             <div className="fallback">この環境ではWebGLが使えないため、3Dを表示できません。</div>
           ) : (
-            <canvas ref={canvasRef} aria-label="鹿磯漁港の周りの地形の3D表示。ドラッグで回転、ホイールで拡大、クリックで地点と断面を選ぶ" />
+            <canvas ref={canvasRef} tabIndex={0} aria-label="鹿磯漁港の周りの地形の3D表示。ドラッグで回転、ホイールで拡大、矢印キーで移動、クリックで地点と断面を選ぶ" />
           )}
           <div ref={labelRef} className="label-host" />
           <div className="noto-notes">
             <div className="glass legend" aria-label="色の凡例">
               {color === "uplift" ? (
                 <><span>隆起 {UP_MIN}m以下</span><span className="ramp" style={{ background: `linear-gradient(90deg, ${UPLIFT_COLOR.up.join(",")})` }} /><span>{UP_MAX}m</span></>
-              ) : <span>{photoText(t)}</span>}
+              ) : <span>{photoText(t, slip)}</span>}
+              {color === "uplift" && slip !== 1 && <span>すべり量{slipScale}%の計算</span>}
+              {color === "uplift" && water && <span><i className="hatch" style={{ background: `repeating-linear-gradient(135deg, ${UPLIFT_COLOR.seaSurface} 0 1.5px, ${UPLIFT_COLOR.up[2]} 1.5px 5px)` }} />斜線は海</span>}
+              {color === "photo" && !water && t < 1 && <span>海の底の色は地震後の写真から</span>}
               {coast && (
                 <>
                   <span><i className="line" style={{ background: UPLIFT_COLOR.coastBefore }} />地震前の海岸線</span>
-                  <span><i className="line" style={{ background: UPLIFT_COLOR.coastAfter }} />{t === 1 ? "地震後" : "この時点"}の海岸線</span>
+                  {t > 0 && <span><i className="line" style={{ background: color === "uplift" ? UPLIFT_COLOR.coastOnUp : UPLIFT_COLOR.coastAfter }} />{now}の海岸線</span>}
                 </>
               )}
             </div>
@@ -159,7 +164,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           {!failed && <Compass heading={heading} />}
           <div className="glass readout" aria-live="polite">
             <Icon name="pin" />
-            {hover ? <>{elevText(hover.before)} → <b>{elevText(hover.before + hover.uplift * rise)}</b>（隆起 {fmt(hover.uplift * rise, 2)}m）</> : "地形に重ねると、地震前と後の高さを表示"}
+            {spot ? <span>{elevText(spot.before)}{KIND_NOTE[spot.kind]} → <b>{elevText(spot.before + spot.uplift * rise)}</b>（隆起 {fmt(spot.uplift * rise, 2)}m）</span> : "地形に重ねるかタップすると、地震前と後の高さを表示"}
           </div>
         </section>
 
@@ -194,11 +199,11 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
             </div>
             <label className="field">
               <span className="label">地形の高さの強調 <output>{exag}倍</output></span>
-              <input type="range" aria-label="地形の高さの強調" min={1} max={6} step={1} value={exag} onChange={(e) => setExag(Number(e.target.value))} />
+              <input type="range" aria-label="地形の高さの強調" min={1} max={3} step={1} value={exag} onChange={(e) => setExag(Number(e.target.value))} />
             </label>
             <label className="field">
               <span className="label">隆起の強調（形だけ） <output>{upExag}倍</output></span>
-              <input type="range" aria-label="隆起の強調" min={1} max={20} step={1} value={upExag} onChange={(e) => setUpExag(Number(e.target.value))} />
+              <input type="range" aria-label="隆起の強調" min={1} max={5} step={1} value={upExag} onChange={(e) => setUpExag(Number(e.target.value))} />
             </label>
             <div className="toggles">
               <Toggle label="海面" on={water} set={setWater} />
@@ -214,7 +219,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
                 <div><dt>位置</dt><dd>{picked.lat.toFixed(4)}, {picked.lon.toFixed(4)}</dd></div>
                 <div><dt>地震前</dt><dd>{elevText(picked.before)}</dd></div>
                 <div><dt>隆起</dt><dd>{fmt(picked.uplift * rise, 2)}m</dd></div>
-                <div><dt>{t === 1 ? "地震後" : "この時点"}</dt><dd>{elevText(picked.before + picked.uplift * rise)}</dd></div>
+                <div><dt>{now}</dt><dd>{elevText(picked.before + picked.uplift * rise)}</dd></div>
                 <div className="wide"><dt>地震前の高さの出どころ</dt><dd>{KIND_TEXT[picked.kind]}</dd></div>
               </dl>
             ) : <p className="muted">地形をクリックすると、その地点の地震前と後の高さを表示</p>}
@@ -222,7 +227,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
           <section className="card">
             <h2><Icon name="section" />断面</h2>
-            {profile.length ? <UpliftProfile profile={profile} /> : <p className="muted">{sec.a ? "終点をクリック" : "地形を2回クリックすると、その間の断面（地震前・後）を表示"}</p>}
+            {profile.length ? <UpliftProfile profile={profile} now={now} /> : <p className="muted">{sec.a ? "終点をクリック" : "地形を2回クリックすると、その間の断面（地震前・後）を表示"}</p>}
             {sec.a && <button type="button" className="btn" onClick={() => setSec({ a: null, b: null })}><Icon name="x" />断面を消す</button>}
           </section>
 
@@ -290,8 +295,8 @@ function Toggle({ label, on, set }: { label: string; on: boolean; set: (v: boole
 
 const W = 320, H = 160, PAD = { l: 40, r: 8, t: 10, b: 22 };
 
-/** 断面図：横は始点からの距離、縦は標高（上が高い）。地震前は点線、地震後は実線、0mは海面 */
-function UpliftProfile({ profile }: { profile: SectionPoint[] }) {
+/** 断面図：横は始点からの距離、縦は標高（上が高い）。地震前は点線、now（いまの姿）は実線、0mは海面。推定の海底の所は、地に色を敷く */
+function UpliftProfile({ profile, now }: { profile: SectionPoint[]; now: string }) {
   const all = profile.flatMap((p) => [p.before, p.after]);
   const lo = Math.min(-2, ...all), hi = Math.max(2, ...all);
   const maxX = profile.at(-1)?.distance ?? 1;
@@ -299,9 +304,12 @@ function UpliftProfile({ profile }: { profile: SectionPoint[] }) {
   const sy = (v: number) => PAD.t + ((hi - v) / (hi - lo)) * (H - PAD.t - PAD.b);
   const path = (k: "before" | "after") => profile.map((p, i) => `${i ? "L" : "M"}${sx(p.distance).toFixed(1)},${sy(p[k]).toFixed(1)}`).join(" ");
   const maxUp = Math.max(...profile.map((p) => p.after - p.before));
+  const half = maxX / (profile.length - 1) / 2;
+  const guess = profile.filter((p) => p.kind === Kind.guess).map((p) => `M${sx(Math.max(0, p.distance - half)).toFixed(1)},${PAD.t}V${H - PAD.b}H${sx(Math.min(maxX, p.distance + half)).toFixed(1)}V${PAD.t}Z`).join("");
   return (
     <figure className="profile">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`断面図。長さ${Math.round(maxX)}m、最大の隆起${maxUp.toFixed(2)}m`}>
+        {guess && <path className="guess" d={guess} />}
         {[lo, 0, hi].map((v) => (
           <g key={v}>
             <line x1={PAD.l} x2={W - PAD.r} y1={sy(v)} y2={sy(v)} className={v === 0 ? "sealevel" : "grid"} stroke={v === 0 ? UPLIFT_COLOR.seaSurface : undefined} />
@@ -311,9 +319,9 @@ function UpliftProfile({ profile }: { profile: SectionPoint[] }) {
         <text x={PAD.l} y={H - 6} className="tick">0m</text>
         <text x={W - PAD.r} y={H - 6} textAnchor="end" className="tick">{Math.round(maxX)}m</text>
         <path className="line before" d={path("before")} />
-        <path className="line" d={path("after")} />
+        {now !== "地震前" && <path className="line" d={path("after")} />}
       </svg>
-      <figcaption className="muted">点線＝地震前、実線＝地震後、青い線＝海面（0m）。最大の隆起 {maxUp.toFixed(2)}m</figcaption>
+      <figcaption className="muted">点線＝地震前{now !== "地震前" && `、実線＝${now}`}、青い線＝海面（0m）{guess && "、灰色の所＝推定の海底"}。最大の隆起 {maxUp.toFixed(2)}m</figcaption>
     </figure>
   );
 }

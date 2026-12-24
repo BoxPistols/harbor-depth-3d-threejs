@@ -24,15 +24,18 @@ export const SURVEY_GAP = -0.19;
 
 /** 写真を撮った時期。画面に出す */
 export const PHOTO_DATES = { before: "2020年8〜10月", after: "2024年1月11日" } as const;
-/** いま地面に貼ってある写真の説明。t は地震前（0）から地震後（1）まで */
-export const photoText = (t: number) => t === 0 ? `写真は地震前（${PHOTO_DATES.before}）` : t === 1 ? `写真は地震後（${PHOTO_DATES.after}）` : "途中は計算でつないだ姿";
+/** いま見えている姿の説明。t は地震前（0）から地震後（1）まで、slip はすべり量の倍率（1 が観測に合わせた値） */
+export const photoText = (t: number, slip = 1) => t === 0 ? `写真は地震前（${PHOTO_DATES.before}）` : slip !== 1 ? `すべり量${Math.round(slip * 100)}%の計算（実際に起きた姿ではない）`
+  : t === 1 ? `写真は地震後（${PHOTO_DATES.after}）` : "途中は計算でつないだ姿";
+/** いまの姿の呼び名。海岸線・高さ・断面の説明に使う */
+export const nowText = (t: number, slip = 1) => t === 0 ? "地震前" : slip !== 1 ? "この計算" : t === 1 ? "地震後" : "この時点";
 
 const TILES = "https://maps.gsi.go.jp/development/ichiran.html";
 export const SOURCES = [
   { what: "陸の標高（地震前）", by: "国土地理院 標高タイル（基盤地図情報 数値標高モデル 5mメッシュ、テキスト形式）", url: TILES },
-  { what: "海から出た所の標高（地震後）", by: "国土地理院 標高タイル（1mメッシュ、2024年3〜5月の航空レーザ測量）", url: TILES },
-  { what: `地震前の写真（${PHOTO_DATES.before}撮影）`, by: "国土地理院 年度別空中写真 2020年度。明るさ・色合いの調整と、海の部分の塗り替えをした", url: TILES },
-  { what: `地震後の写真（${PHOTO_DATES.after}撮影）`, by: "国土地理院 令和6年能登半島地震 輪島西地区 正射画像。明るさ・色合いの調整と、海の部分の塗り替えをした", url: TILES },
+  { what: "海から出た所の標高（地震後）", by: "国土地理院 標高タイル（1mメッシュ、地震後の航空レーザ測量。測量した時期は、配布元の記載では確かめられていない）", url: TILES },
+  { what: `地震前の写真（${PHOTO_DATES.before}撮影）`, by: "国土地理院 年度別空中写真 2020年度。明るさ・色合い・輪郭の調整と、海の部分の塗り替えをした", url: TILES },
+  { what: `地震後の写真（${PHOTO_DATES.after}撮影）`, by: "国土地理院 令和6年能登半島地震 輪島西地区 正射画像。明るさ・色合い・輪郭の調整と、海の部分の塗り替えをした", url: TILES },
   { what: "断層モデルを合わせた観測", by: "国土地理院 だいち2号の干渉SARによる2.5次元解析（準上下・準東西）", url: "https://www.gsi.go.jp/uchusokuchi/20240101noto_insar.html" },
   { what: "変位の計算式", by: "Okada (1985) 半無限弾性体の矩形断層", url: "" },
   { what: "今も海の下の水深", by: "推定（地震後の海岸線からの距離から作った仮の値）", url: "" },
@@ -42,11 +45,14 @@ export const CAVEATS = [
   "研究・検証用の暫定値です。防災や航行の判断には使わないでください",
   "写真があるのは地震前と地震後だけです。途中は、2枚の写真と高さを計算でつないだ姿です",
   "写真の季節が違います。山の色の変化は、夏から冬への季節の差です",
+  "地震前の海の底には、地震後の写真に写った岩と砂の色を貼っています。地震前の海の底を写したものではありません。港に浮かぶ船は、2枚とも消しています",
   "陸の標高は地震前の測量です（測量した年は、配布元の記載では確かめられていません）",
   "地震で海から出た所の地震前の深さは、地震後の標高から断層モデルの隆起を引いて求めました",
   "今も海の下の所は推定です。測量船やドローンの測深に置き換える前提です",
   `隆起は断層モデルの値です。前後の測量から分かる隆起と比べると、測量のほうが約${Math.abs(SURVEY_GAP).toFixed(1)}m小さい値でした（平らな陸の中央値）`,
-  "空と波、木立や斜面の細かい濃淡、防波堤の側面の色は、見た目のためのもので、当日の様子ではありません",
+  "建物は立体にしていません。写真の屋根が、地面に貼られています",
+  "消波ブロックは、ある範囲だけを写真から読みました。1つずつの位置・向き・形と山の高さは、見た目のための推定です",
+  "空と波、木立や岩や斜面の細かい濃淡、海の中の岩の暗い色、防波堤の側面の色は、見た目のためのもので、当日の様子ではありません",
   "観測は陸だけで、±2mを超える所は飽和しています。海の上の隆起はモデルからの外挿です",
 ] as const;
 
@@ -181,14 +187,14 @@ export function spotAt(t: Terrain, uplift: Float32Array, x: number, z: number): 
   return { x, z, ...lonLatAt(t, x, z), before: readAt(t, t.elevation, at.i, at.j), uplift: readAt(t, uplift, at.i, at.j), kind: t.kind[Math.round(at.j) * t.cols + Math.round(at.i)] };
 }
 
-export interface SectionPoint { distance: number; before: number; after: number }
+export interface SectionPoint { distance: number; before: number; after: number; kind: number }
 
 /** 2点の間の断面。点の間隔はおよそ 5m で、多くても 400 に分ける */
 export function sectionOf(t: Terrain, uplift: Float32Array, a: Spot, b: Spot, rise: number): SectionPoint[] {
   const length = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.min(400, Math.max(2, Math.ceil(length / 5)));
   return Array.from({ length: steps + 1 }, (_, s) => {
     const k = s / steps, at = spotAt(t, uplift, a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k)!;
-    return { distance: length * k, before: at.before, after: at.before + at.uplift * rise };
+    return { distance: length * k, before: at.before, after: at.before + at.uplift * rise, kind: at.kind };
   });
 }
 
