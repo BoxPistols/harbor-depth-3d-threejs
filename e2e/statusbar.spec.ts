@@ -3,7 +3,7 @@ import { test, expect, waitForScene } from "./fixtures";
 
 const pages = [
   { path: "/", items: ["海底の測量", "時点"], note: "地形と水深は実測、区画・漁船・記録は仮" },
-  { path: "/#/guide", items: ["格子", "範囲", "高さの強調"], note: "架空のモックデータ" },
+  { path: "/#/guide", items: ["海底の測量", "描き込みの段", "高さの強調", "時点"], note: "地形と水深は実測、区画・漁船・記録は仮" },
   { path: "/#/noto", items: ["範囲", "格子", "中心", "断層", "観測との差"], note: "防災の判断には使わない" },
 ];
 

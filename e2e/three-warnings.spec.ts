@@ -22,13 +22,13 @@ test("業務の画面の3Dを開いても Three.js の警告が出ない", async
   expect(warnings, "THREE.Clock や PCFSoftShadowMap などの警告が出ていないこと").toEqual([]);
 });
 
-test("影と水面を描く技術ガイドの章でも Three.js の警告が出ない", async ({ page }) => {
+test("技術ガイドで描き方を足していっても Three.js の警告が出ない", async ({ page }) => {
   const warnings = collectThreeWarnings(page);
   await page.goto("/#/guide");
-  await expect(page.locator(".view canvas")).toBeVisible();
   const card = page.locator("aside.panel .card.guide");
-  // 「陰影と影」（影あり）→「水面（GLSL）」→「水中の表現」（漂う粒・光の筋のシェーダー）まで進める
-  for (const title of ["高さを強調する", "水深を色にする", "陰影と影", "水面（GLSL）", "水中の表現"]) {
+  await waitForScene(page);
+  // 粘土の海底 → 色 → 空と海 → 写真 → 波 → 霞まで進める
+  for (const title of ["高さを強調する", "水深を色にする", "空と日差しを計算する", "影を落とす", "写真を貼る", "波を作る", "水を濁らせる", "霞と仕上げを加える"]) {
     await card.getByRole("button", { name: "次へ" }).click();
     await expect(card.getByRole("heading", { level: 2 })).toHaveText(title);
   }

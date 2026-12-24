@@ -7,7 +7,8 @@ export interface StatusItem {
   v: string;
 }
 
-export function StatusBar({ items, note }: { items: StatusItem[]; note: string }) {
+/** onSources を渡すと、断りが、出典の一覧を開くボタンになる */
+export function StatusBar({ items, note, onSources }: { items: StatusItem[]; note: string; onSources?: () => void }) {
   return (
     <footer className="statusbar" aria-label="データの状態">
       <dl>
@@ -15,7 +16,9 @@ export function StatusBar({ items, note }: { items: StatusItem[]; note: string }
           <div key={it.k}><dt>{it.k}</dt><dd>{it.v}</dd></div>
         ))}
       </dl>
-      <p className="statusnote"><Icon name="info" size={13} />{note}</p>
+      {onSources
+        ? <button type="button" className="statusnote" onClick={onSources}><Icon name="info" size={14} /><span>{note}</span><b>出典</b></button>
+        : <p className="statusnote"><Icon name="info" size={13} />{note}</p>}
     </footer>
   );
 }

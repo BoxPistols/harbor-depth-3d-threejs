@@ -1,0 +1,19 @@
+/* 技術ガイド：3Dの上の凡例と、章の描き方を見比べる切り替え */
+/* --top などは、携帯の画面で見出しと板をよける分（compact.css） */
+.guide-top { position: absolute; z-index: 2; inset: var(--top, 12px) var(--gap, 12px) auto calc(var(--gap, 12px) + var(--side, 0px)); display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 12px; pointer-events: none; }
+.guide-top > * { position: static; padding: 6px 12px; border-radius: var(--r-ctl); font-size: 12px; }
+.guide-top .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; box-shadow: none; }
+.guide-top .legend .scale { display: inline-flex; align-items: center; gap: 8px; }
+.guide-top .exag { margin-left: auto; max-width: none; }
+.legend .k-line { width: 18px; height: 1px; border-radius: 0; background: currentColor; }
+.legend .k-line.bold { height: 2px; }
+
+.compare { display: grid; gap: 8px; padding: 10px 12px 12px; border: 1px solid var(--accent); border-radius: var(--r-ctl); }
+.compare > span { font-size: 12px; font-weight: 600; color: var(--accent); }
+.compare .seg button { min-height: 36px; }
+.compare .seg button:disabled { opacity: 0.55; cursor: default; }
+.compare small { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.guide details .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 720px) { .guide-top .exag { margin-left: 0; } }
+:where(.layout ~ .statusbar) .statusnote { margin-left: auto; }
