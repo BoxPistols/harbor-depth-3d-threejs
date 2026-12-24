@@ -6,7 +6,7 @@ import { depth, mark, scene } from "./tokens";
 
 describe("色の変換", () => {
   it("16進は Three.js が文字列から作る色と同じになり、color.ts の変換とも合う", () => {
-    for (const hex of [...Object.values(mark).map((m) => m.light), ...depth.ramp, depth.land, scene.fog, "#fff"]) {
+    for (const hex of [...Object.values(mark).map((m) => m.light), ...depth.ramp, scene.clay, "#fff"]) {
       const theirs = new THREE.Color(hex), ours = toLinearRgb(hex);
       expect(threeColor(hex).equals(theirs)).toBe(true);
       expect(ours.r).toBeCloseTo(theirs.r, 6);

@@ -101,26 +101,21 @@ export const mark = {
   selected: { light: "#008aaf", dark: "#37c2e3" },
 } satisfies Record<string, ThemePair>;
 
-/** 水深の色。浅い→深いの順の段階と、陸。テーマで変えない */
+/** 水深の色。浅い→深いの順の段階。テーマで変えない */
 export const depth = {
   ramp: ["#f2e2b0", "#9fdccb", "#45b0cc", "#2577b3", "#1b4a86", "#162f5c"],
-  land: "#a3a9ac",
 };
 
-/** 3D の場面の色（背景・霧・光・線）。CSS には出さない */
+/** 3D の場面の色（背景・光・線）。CSS には出さない */
 export const scene = {
   /** 背景：計測端末の地（DESIGN.md の6）。ダークは黒に近い紺、ライトは明るい灰青 */
   bg: { light: "#dde4ea", dark: "#070c13" } satisfies ThemePair,
   /** 海底の下の方眼（座標系があることを示す） */
   floorGrid: "#2fd3e6",
-  /** 水中の霧 */
-  fog: "#0b4f5f",
   /** 断面の線と端の印 */
   sectionLine: "#f4f4f2",
   /** 区画の枠と航跡の下に敷く縁。写真の明るい所でも線が読めるようにする */
   lineCasing: "#0b1a22",
-  /** 色を付けない表示の地形 */
-  floorPlain: "#c9cdd0",
   /** 技術ガイドで、色を付けずに形だけを見せるときの粘土と、海底の網の目の線 */
   clay: "#a9aba8",
   meshLine: "#1f4a60",
@@ -128,13 +123,6 @@ export const scene = {
   unknown: "#b9bfc2",
   sunLight: "#ffffff",
   skyLight: "#ffffff",
-  groundLight: "#334455",
-  /** 展示会モードの作品の場面で、点だけの海底に添える海岸線 */
-  artCoast: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
-  /** 測深の範囲の外に続く陸：低い（浜）→高い（岩）。水深の色より目立たないよう、彩度を抑える */
-  surroundLand: ["#bdb9a4", "#93a383", "#788a6f", "#8f897b"],
-  /** 測深の範囲を示す線 */
-  surveyBound: { light: "#4a5d68", dark: "#9fb8c4" } satisfies ThemePair,
 };
 
 /** 地震の隆起の画面（#/noto）の3Dの色。CSS には出さない */
@@ -155,27 +143,6 @@ export const uplift = {
   /** 海面の板と、断面図の海面の線 */
   seaSurface: "#3d8fbf",
   groundLight: "#445566",
-};
-
-/** 漁港の構造物（防波堤・灯台・漁船・建物）。見た目だけで、意味は持たない */
-export const harbor = {
-  concrete: "#c4c8cb",
-  caisson: "#6f777d",
-  block: "#8e9397",
-  wall: "#d9dde0",
-  cabin: "#f2f4f5",
-  hullWhite: "#e9edf0",
-  hullBlue: "#2d5f8a",
-  hullRed: "#8a3b32",
-  roof: "#5f7480",
-  roofBrick: "#7d5a4c",
-  /** 灯台：港に入るとき右手が赤（IALA B） */
-  lighthouseRed: "#c8342c",
-  lighthouseWhite: "#f1f3f4",
-  lamp: "#24303a",
-  lampGlowRed: "#601010",
-  lampGlowWhite: "#555544",
-  cap: "#2b3238",
 };
 
 /** 潜る画面（#/dive）の3Dの色。水の中の見え方は光の計算で決まるので、ここは物の元の色と光の色だけを持つ。CSSには出さない */
