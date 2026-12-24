@@ -22,7 +22,7 @@ import { ProfileChart } from "../ui/ProfileChart";
 import { StatusBar } from "../ui/StatusBar";
 import { CHAPTERS, CUT, toOptions, type Show } from "../ui/guide";
 import { HelpDrawer } from "../ui/help/HelpDrawer";
-import { useCompact } from "../ui/useCompact";
+import { useCoarse, useCompact } from "../ui/useCompact";
 import type { useTheme } from "../ui/useTheme";
 import { SourcesDialog } from "./ops/SourcesDialog";
 import { Legend } from "./ops/Stage";
@@ -287,11 +287,11 @@ function HeadingCompass({ heading }: { heading: Signal<number> }) { return <Comp
 
 /** 指している地点の水深 */
 function Depth({ hover }: { hover: Signal<PickResult | null> }) {
-  const s = useSignal(hover)?.sample;
+  const s = useSignal(hover)?.sample, coarse = useCoarse();
   return (
     <div className="glass readout">
       <Icon name="pin" />
-      {!s ? "海の上を指すと水深を表示" : s.kind === "land" ? "陸" : s.kind === "measured" ? <>水深 <b>{s.depth.toFixed(1)}m</b></> : "測っていない所"}
+      {!s ? (coarse ? "海の上を押すと水深を表示" : "海の上を指すと水深を表示") : s.kind === "land" ? "陸" : s.kind === "measured" ? <>水深 <b>{s.depth.toFixed(1)}m</b></> : "測っていない所"}
     </div>
   );
 }

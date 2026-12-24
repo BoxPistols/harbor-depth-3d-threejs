@@ -295,7 +295,7 @@ export class PortOverlays {
   /** 板に隠れている所（CSS の画素。左・上・右・下）。ここに掛かる名札は、文字が板の下で切れるので点に縮める */
   setCovers(boxes: Box[]) { this.covers = boxes; this.lastLayout = -Infinity; }
 
-  /** 重なる名札は、急ぐ区画を優先して残し、ほかは色の点だけに縮める（点も押せる）。選んでいる区画は、いつも名前を出す */
+  /** 重なる名札は、急ぐ区画を優先して残し、ほかは色の点だけに縮める（点も押せる）。3Dの左右の端で文字が切れるときも同じ。選んでいる区画は、いつも名前を出す */
   private layout(camera: THREE.Camera, width: number, height: number): boolean {
     let fresh = false;
     const placed: Box[] = [];
@@ -314,7 +314,7 @@ export class PortOverlays {
       }
       const x = (tmp.x * 0.5 + 0.5) * width, y = (0.5 - tmp.y * 0.5) * height, box: Box = [x - l.w / 2 - 3, y - l.h - 3, x + l.w / 2 + 3, y + 3];
       const over = (p: Box) => p[0] < box[2] && p[2] > box[0] && p[1] < box[3] && p[3] > box[1];
-      const hit = placed.some(over) || (l.priority >= 0 && this.covers.some(over));
+      const hit = placed.some(over) || (l.priority >= 0 && (box[0] < 0 || box[2] > width || this.covers.some(over)));
       l.el.classList.toggle("is-dot", hit);
       if (!hit) placed.push(box);
     }
