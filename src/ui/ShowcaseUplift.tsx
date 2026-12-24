@@ -2,7 +2,7 @@
 // 地形と隆起の計算は #/notoと同じもの（公開データと暫定モデル）を使う
 import { useEffect, useRef, useState } from "react";
 import { uplift as UPLIFT_COLOR } from "../design/tokens";
-import { photoText } from "../domain/uplift/noto";
+import { nowText, photoText } from "../domain/uplift/noto";
 import { UpliftScene } from "../scene/UpliftScene";
 import { loadUplift, type UpliftData } from "../scene/uplift/load";
 
@@ -17,8 +17,8 @@ export function ShowcaseUplift({ dark }: { dark: boolean }) {
   const labelRef = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<UpliftData | null>(null);
   const [ready, setReady] = useState(false);
-  /** 左上の説明。地震前・途中・地震後で変わる */
-  const [note, setNote] = useState("");
+  /** 左上の説明に使う段階。0 が地震前、1 が地震後、あいだは 0.5 */
+  const [stage, setStage] = useState(0);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export function ShowcaseUplift({ dark }: { dark: boolean }) {
     scene.setInsets({ left: 0, right: 0, top: 0, bottom: CAPTION });
     scene.onReady = () => {
       setReady(true);
-      setNote(photoText(base.t));
+      setStage(base.t);
       if (still) return;
       scene.zoomBy(0.9, HOLD_MS + RISE_MS);
       const start = performance.now();
@@ -52,7 +52,7 @@ export function ShowcaseUplift({ dark }: { dark: boolean }) {
         const k = Math.min(1, Math.max(0, (now - start - HOLD_MS) / RISE_MS));
         const t = k * k * (3 - 2 * k);
         scene.update({ ...base, t });
-        setNote(photoText(t));
+        setStage(t > 0 && t < 1 ? 0.5 : t);
         if (k < 1) id = requestAnimationFrame(step);
       };
       id = requestAnimationFrame(step);
@@ -69,9 +69,9 @@ export function ShowcaseUplift({ dark }: { dark: boolean }) {
       {ready ? (
         <div className="noto-notes">
           <div className="glass legend">
-            <span>{note}</span>
+            <span>{photoText(stage)}</span>
             <span><i className="line" style={{ background: UPLIFT_COLOR.coastBefore }} />地震前の海岸線</span>
-            <span><i className="line" style={{ background: UPLIFT_COLOR.coastAfter }} />この時点の海岸線</span>
+            {stage > 0 && <span><i className="line" style={{ background: UPLIFT_COLOR.coastAfter }} />{nowText(stage)}の海岸線</span>}
           </div>
         </div>
       ) : <p className="glass noto-loading">地形と写真を読み込み中</p>}

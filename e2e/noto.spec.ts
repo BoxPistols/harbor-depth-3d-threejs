@@ -137,4 +137,5 @@ test("展示会モードの能登の場面でも、写真の日付と海岸線�
   const note = page.locator(".showcase-uplift .legend");
   await expect(note).toContainText("写真は地震後（2024年1月11日）", { timeout: 30_000 });
   await expect(note).toContainText("地震前の海岸線");
+  await expect(note).toContainText("地震後の海岸線");
 });
