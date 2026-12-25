@@ -723,7 +723,8 @@ export class PortScene {
 
   /** 密度の違うモニターへ窓を移すか、ページを拡大・縮小したときに、細かさを決め直す。前のモニターで測った重さは当てはまらないので、測り直す */
   private follow() {
-    if (window.devicePixelRatio === this.screen) return;
+    // 重さを測っている間（measure）は条件を変えず、測り終えてから合わせる
+    if (this.trial || window.devicePixelRatio === this.screen) return;
     this.screen = window.devicePixelRatio;
     if (this.tier === "low") return; // 画面によらず、決まった細かさで描く
     this.ratio = densityOf(this.tier, this.screen);
