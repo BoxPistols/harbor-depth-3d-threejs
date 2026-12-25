@@ -11,7 +11,7 @@ import { loadDrawing, type SiteData } from "../../site/load";
 import { cellsIn, edgeDistance, inside } from "../../site/polygon";
 import type { Pt } from "../../site/types";
 import type { Lens } from "../../site/views";
-import { createEngine, detectTier, tierFrom, type Engine } from "../engine";
+import { createEngine, densityOf, detectTier, tierFrom, type Engine } from "../engine";
 import { Aim } from "../engine/aim";
 import { sunDirection } from "../engine/atmosphere";
 import { patch } from "../engine/patch";
@@ -187,6 +187,8 @@ export class PortScene {
   /** low の段で、止まった画面を細かく描き終えたか */
   private sharp = false;
   private adjust: Pace;
+  /** 細かさを決めたときの、モニターの画素の密度 */
+  private screen = window.devicePixelRatio;
   /** 重さを測っている間（measure）の、始めと終わりの時刻・描いたコマの数・CPU の時間の合計 */
   private trial: { since: number; until: number; frames: number; cpu: number; done: (s: PortStats) => void } | null = null;
   private down = { x: 0, y: 0 };
@@ -215,7 +217,7 @@ export class PortScene {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.tier = tier ?? tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
-    this.ratio = this.tier === "low" ? 1 : Math.min(this.tier === "high" ? 2 : 1.5, window.devicePixelRatio);
+    this.ratio = densityOf(this.tier, this.screen);
     this.adjust = new Pace(this.ratio);
     this.engine = createEngine(this.gl, this.tier);
     this.rig = new CameraRig(canvas, home);
@@ -719,8 +721,19 @@ export class PortScene {
     this.dirty = true;
   }
 
+  /** 密度の違うモニターへ窓を移すか、ページを拡大・縮小したときに、細かさを決め直す。前のモニターで測った重さは当てはまらないので、測り直す */
+  private follow() {
+    if (window.devicePixelRatio === this.screen) return;
+    this.screen = window.devicePixelRatio;
+    if (this.tier === "low") return; // 画面によらず、決まった細かさで描く
+    this.ratio = densityOf(this.tier, this.screen);
+    this.adjust = new Pace(this.ratio);
+    this.resize();
+  }
+
   private frame(time?: number) {
     if (this.disposed || !this.w) return;
+    this.follow();
     const now = performance.now();
     // GPU の無い環境では1枚を描くのに時間がかかり、波を動かし続けると画面の操作まで遅れるので、変わったときだけ描く
     const low = this.tier === "low", still = low || this.reduce.matches;

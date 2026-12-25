@@ -30,6 +30,9 @@ export const DETAIL: Record<Tier, Detail> = {
   low: { waves: 0, sky: 0, clouds: 0, foam: 256, rings: 40, sectors: 48, shadow: 0, samples: 0, bloom: 0 },
 };
 
+/** 港と能登の描き始めの、画素の密度。screen は、窓が今あるモニターの密度 */
+export const densityOf = (tier: Tier, screen: number) => tier === "low" ? 1 : Math.min(tier === "high" ? 2 : 1.5, screen);
+
 const TIERS: readonly string[] = Object.keys(DETAIL);
 /** ?q= で指定した段。書き方が違うときは fallback */
 export const tierFrom = (asked: string | null | undefined, fallback: Tier): Tier =>
