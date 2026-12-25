@@ -1,6 +1,7 @@
 // 福田漁港の業務の3D。実測の海底・陸・建物に、空と海の描画（engine）と、区画・航跡などの重ね合わせ（overlays）を組み合わせる。
 // React からは「作る・値を渡す（update）・捨てる（dispose）」と、区画・断面・航跡・視点の指示だけを呼ぶ
 import * as THREE from "three";
+import { Pace } from "../engine/pace";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { depth as DEPTH, mapStyle, mark, scene as SCENE } from "../../design/tokens";
 import { themeColor, threeColor } from "../../design/three";
@@ -11,6 +12,7 @@ import { cellsIn, edgeDistance, inside } from "../../site/polygon";
 import type { Pt } from "../../site/types";
 import type { Lens } from "../../site/views";
 import { createEngine, detectTier, tierFrom, type Engine } from "../engine";
+import { Aim } from "../engine/aim";
 import { sunDirection } from "../engine/atmosphere";
 import { patch } from "../engine/patch";
 import { TONE_GLSL, paintFor } from "../engine/tone";
@@ -143,6 +145,7 @@ export class PortScene {
   private rig: CameraRig;
   private overlays: PortOverlays;
   private labels: CSS2DRenderer | null = null;
+  private aim: Aim | null = null;
   private bed: Seabed | null = null;
   private land: Land | null = null;
   private around: Surroundings | null = null;
@@ -183,7 +186,7 @@ export class PortScene {
   private dirty = true;
   /** low の段で、止まった画面を細かく描き終えたか */
   private sharp = false;
-  private slow = 0;
+  private adjust: Pace;
   /** 重さを測っている間（measure）の、始めと終わりの時刻・描いたコマの数・CPU の時間の合計 */
   private trial: { since: number; until: number; frames: number; cpu: number; done: (s: PortStats) => void } | null = null;
   private down = { x: 0, y: 0 };
@@ -213,6 +216,7 @@ export class PortScene {
     this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.tier = tier ?? tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
     this.ratio = this.tier === "low" ? 1 : Math.min(this.tier === "high" ? 2 : 1.5, window.devicePixelRatio);
+    this.adjust = new Pace(this.ratio);
     this.engine = createEngine(this.gl, this.tier);
     this.rig = new CameraRig(canvas, home);
     this.overlays = new PortOverlays((x, z) => heightAt(field, x, z, this.goal.years));
@@ -232,6 +236,7 @@ export class PortScene {
       Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
       this.labels.domElement.className = "labels";
       labelHost.append(this.labels.domElement);
+      this.aim = new Aim(labelHost);
     }
 
     this.unblock = blockDoubleTouch(canvas);
@@ -435,7 +440,7 @@ export class PortScene {
   setMaxFps(fps: number) { this.minFrameMs = fps > 0 ? 1000 / fps : 0; }
 
   /** 板に隠れる幅（CSS の画素）。空いている所の真ん中に、見ている所が来るようにする */
-  setInsets(i: Insets) { this.rig.setInsets(i); this.dirty = true; }
+  setInsets(i: Insets) { this.rig.setInsets(i); this.aim?.place(this.rig.centre); this.dirty = true; }
   /** 3Dの上に重ねた板の場所。名札が板の下で切れないようにする */
   setCovers(boxes: Box[]) { this.overlays.setCovers(boxes); this.dirty = true; }
   /** いまの視点（移っている途中なら、行き先） */
@@ -608,7 +613,7 @@ export class PortScene {
   /** 海底が見えているか。水を澄ませているときと、海を描いていないとき */
   private get bedSeen() { return this.eased.clarity > 0.5 || this.eased.clean > 0.5 || !!this.stages.studio; }
   /** 画面の点の下にある海面、または見えている海底の地点 */
-  private pick(e: PointerEvent): PickResult | null {
+  private pick(e: { clientX: number; clientY: number }): PickResult | null {
     const r = this.canvas.getBoundingClientRect(), p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
     this.raycaster.setFromCamera(p, this.rig.camera);
     const { origin, direction } = this.raycaster.ray;
@@ -663,9 +668,18 @@ export class PortScene {
   private handleWheel = () => { this.rig.cancel(); this.touchInput(); };
   private handleKey = (e: KeyboardEvent) => {
     this.touchInput();
-    if (e.key.startsWith("Arrow")) this.rig.cancel();
+    if (e.key.startsWith("Arrow")) this.rig.cancel(); // Ctrlと矢印では、向きが変わる
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // ブラウザの拡大・縮小などのキー
     if (e.key === "+" || e.key === "=" || e.key === ";") this.zoomBy(0.8);
     else if (e.key === "-") this.zoomBy(1.25);
+    else if (e.key === "Enter" && !e.repeat) {
+      const r = this.canvas.getBoundingClientRect(), c = this.rig.centre, p = this.pick({ clientX: r.left + c.x, clientY: r.top + c.y });
+      this.touched = p; // 指で触れた所と同じように覚え、時期を変えたら水深を出し直す
+      this.point(p);
+      this.onHover(p, true);
+      this.onPick(p);
+      this.dirty = true;
+    }
   };
   private handleLost = (e: Event) => { e.preventDefault(); }; // 復帰を許す
   private handleRestored = () => { this.engine.restore(); this.engine.refreshShadow(); this.dirty = true; };
@@ -701,6 +715,7 @@ export class PortScene {
     this.engine.setSize(w, h, this.ratio);
     this.labels?.setSize(w, h);
     this.rig.setSize(w, h);
+    this.aim?.place(this.rig.centre);
     this.dirty = true;
   }
 
@@ -769,18 +784,16 @@ export class PortScene {
     });
   }
 
-  /** 描くのが追いつかない端末では、画素の細かさを少しずつ下げる。上げ直すと行き来するので、下げるだけ */
+  /** 描くのが追いつかない端末では、画素の細かさを下げる。下げても速くならなければ元に戻す（端末が描く回数を抑えているとき） */
   private setRatio(ratio: number) {
     if (ratio === this.ratio) return;
     this.ratio = ratio;
     this.engine.setSize(this.w, this.h, ratio);
   }
   private pace(ms: number) {
-    if (this.tier === "low" || !this.ready || this.minFrameMs || ms > 400) return;
-    this.slow = ms > 26 ? this.slow + 1 : Math.max(0, this.slow - 2);
-    if (this.slow < 45 || this.ratio <= 0.8) return;
-    this.slow = 0;
-    this.setRatio(Math.max(0.8, this.ratio * 0.82));
+    // 部品を読み足している間は、描く重さと関係なく遅いコマが出るので、そろうまで測らない
+    if (this.tier === "low" || !this.furnished || this.minFrameMs || ms > 400) return;
+    if (this.adjust.push(ms)) this.setRatio(this.adjust.ratio);
   }
 
   /** いま見えている絵（画像の URL）。まだ1度も描いていなければ空 */
@@ -810,6 +823,7 @@ export class PortScene {
     this.rig.dispose();
     this.overlays.dispose();
     this.labels?.domElement.remove();
+    this.aim?.dispose();
     this.land?.dispose();
     this.bed?.dispose();
     this.numbers?.dispose();

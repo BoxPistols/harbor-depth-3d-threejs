@@ -91,6 +91,8 @@ export class CameraRig {
     this.w = w; this.h = h; this.project(); this.refit();
   }
   setInsets(i: Insets) { this.insets = i; this.project(); this.refit(); }
+  /** 板に隠れていない所の真ん中（画素）。注視点が写る所で、キーボードで地点を選ぶときに使う */
+  get centre() { const { left, right, top, bottom } = this.insets; return { x: (this.w + left - right) / 2, y: (this.h + top - bottom) / 2 }; }
   private refit() {
     if (this.first) {
       const to = shotOf(this.first);

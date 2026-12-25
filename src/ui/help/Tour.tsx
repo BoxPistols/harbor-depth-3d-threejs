@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { atSide } from "../board/heights";
 import { useCoarse, useCompact } from "../useCompact";
+import { useReturnFocus } from "../useReturnFocus";
 
 export interface TourStep {
   target: string;
@@ -22,6 +23,7 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
   const cardRef = useRef<HTMLDivElement>(null);
   const compact = useCompact(), coarse = useCoarse();
   const step = steps[i];
+  useReturnFocus();
 
   // 段階が変わったときだけ、画面の状態をそろえる（stepsは呼ぶ側の描画ごとに作り直されるので、番号で見る）
   const latest = useRef(steps);
@@ -51,10 +53,19 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
   }, [step.target]);
 
   useEffect(() => { cardRef.current?.focus(); }, [i]);
+  // 説明の長さで札の高さが変わるので、測ってから置く
+  const [h, setH] = useState(240);
+  useLayoutEffect(() => { setH(cardRef.current?.offsetHeight ?? 240); }, [i, rect]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
+      if (e.key === "Tab" && cardRef.current) {
+        // 後ろの画面は暗くしてあるので、Tabは札の中だけで回す
+        const all = [...cardRef.current.querySelectorAll<HTMLElement>("button:not(:disabled)")], at = all.indexOf(document.activeElement as HTMLElement);
+        e.preventDefault();
+        all[(at < 0 ? (e.shiftKey ? all.length - 1 : 0) : at + (e.shiftKey ? -1 : 1) + all.length) % all.length]?.focus();
+      }
       if (e.key === "ArrowRight") setI((v) => Math.min(steps.length - 1, v + 1));
       if (e.key === "ArrowLeft") setI((v) => Math.max(0, v - 1));
     };
@@ -71,11 +82,11 @@ export function Tour({ steps, onClose }: { steps: TourStep[]; onClose: () => voi
     pos = rect.top + Math.min(rect.height, vh - rect.top) / 2 < vh / 2 ? { left: vw / 2 - w / 2, bottom: 12 } : { left: vw / 2 - w / 2, top: 60 };
   } else if (rect) {
     const right = rect.left + rect.width + PAD + 12, left = rect.left - PAD - 12 - w;
-    const top = side ? 12 : Math.min(Math.max(12, rect.top), Math.max(12, vh - 260));
+    const top = side ? 12 : Math.min(Math.max(12, rect.top), Math.max(12, vh - h - 12));
     if (right + w < vw - 12) pos = { left: right, top };
     else if (left > 12) pos = { left, top };
-    else if (rect.top + rect.height + 220 < vh) pos = { left: Math.min(Math.max(12, rect.left), vw - w - 12), top: rect.top + rect.height + PAD + 12 };
-    else pos = { left: Math.min(Math.max(12, rect.left), vw - w - 12), top: Math.max(12, rect.top - 232) };
+    else if (rect.top + rect.height + PAD + h + 24 < vh) pos = { left: Math.min(Math.max(12, rect.left), vw - w - 12), top: rect.top + rect.height + PAD + 12 };
+    else pos = { left: Math.min(Math.max(12, rect.left), vw - w - 12), top: Math.max(12, rect.top - PAD - 12 - h) };
   }
 
   return (

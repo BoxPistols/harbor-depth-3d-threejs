@@ -13,6 +13,8 @@ dialog::backdrop { background: var(--scrim); }
 .welcome h3 { margin: 24px 0 10px; font-size: 14px; }
 .w-head { display: flex; gap: 16px; align-items: flex-start; }
 .w-head h2 { font-size: 22px; line-height: 1.35; }
+.w-head h2:focus { outline: none; }
+.w-head .icon-btn { flex: none; margin: -8px -8px 0 auto; }
 .w-head p { margin-top: 6px; font-size: 14px; line-height: 1.75; color: var(--muted); }
 .w-mark { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
 .w-layout { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 6px; margin-top: 20px; }
@@ -41,6 +43,8 @@ dialog::backdrop { background: var(--scrim); }
 .modal dl { display: grid; gap: 8px; margin-top: 8px; }
 .modal dt { font-weight: 600; }
 .srcs { display: grid; gap: 10px; }
+.srcs small { display: block; }
+.srcs a svg { margin-left: 4px; vertical-align: -2px; }
 .sources-dialog a { color: var(--accent); }
 
 /* 右から開く引き出し。ほかの板と同じように、まわりを空けて浮かべる */

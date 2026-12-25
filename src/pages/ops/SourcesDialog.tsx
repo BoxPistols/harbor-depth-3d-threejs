@@ -1,9 +1,10 @@
 // 出典と、実測・仮の区別。何を信じてよく、何が試作のための仮の値かを1か所で確かめられるようにする
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { DATUM } from "../../site/field";
 import type { SiteMeta } from "../../site/types";
 import { NEED } from "../../site/zones";
 import { Icon } from "../../ui/Icon";
+import { useModal } from "../../ui/useReturnFocus";
 
 const REAL: [string, string][] = [
   ["海底の地形", "公開されている測量の点群（1mの格子）。静岡県が測ったもの"],
@@ -19,10 +20,10 @@ const PROVISIONAL: [string, string][] = [
 
 export function SourcesDialog({ meta, onClose }: { meta: SiteMeta | null; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
+  useModal(ref, onClose);
   const list = (items: [string, string][]) => <dl>{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
   return (
-    <dialog ref={ref} className="modal sources-dialog" aria-labelledby="sources-title" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className="modal sources-dialog" aria-labelledby="sources-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <div className="modal-in">
         <div className="modal-head">
           <h2 id="sources-title">データの出典と、仮の値</h2>

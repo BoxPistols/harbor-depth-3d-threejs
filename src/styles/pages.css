@@ -43,11 +43,12 @@
 
 /* 状態バー：データの範囲・細かさ・新しさと、出どころの断り（右端の1か所） */
 .statusbar { display: flex; align-items: center; gap: 20px; min-height: 32px; padding: 0 14px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; white-space: nowrap; overflow: auto hidden; scrollbar-width: none; }
-.statusbar dl { display: flex; gap: 18px; }
+/* 入りきらない項目は、折り返して隠す。右の断りは、いつも全部見せる */
+.statusbar dl { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 0 18px; min-width: 0; height: 20px; line-height: 20px; overflow: hidden; }
 .statusbar dl > div { display: flex; gap: 6px; }
 .statusbar dt { color: var(--muted); }
 .statusbar dd { font-variant-numeric: tabular-nums; }
-.statusnote { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.statusnote { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; }
 
 /* 技術ガイド */
 .stepper { display: flex; gap: 2px; padding: 6px 14px; border-bottom: 1px solid var(--line); background: var(--surface); overflow-x: auto; scrollbar-width: none; }

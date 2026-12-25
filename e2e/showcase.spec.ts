@@ -126,10 +126,34 @@ test("展示会モード：番号・前後・キーで場面を選べ、一時�
   await expect(cap).toHaveText("福田漁港");
   await page.keyboard.press("Tab");
   await expect(show).toBeVisible();
+  // 3Dにキーボードの位置が残っていても、Enterで裏の業務の画面の区画を選ばない
+  await page.locator(".view canvas").focus();
+  await expect(page.locator(".view .aim")).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(show).toBeVisible();
   // Escで終える
   await page.keyboard.press("Escape");
   await expect(show).toBeHidden();
+  await expect(u.heading()).toHaveText("港の全体");
 });
+
+for (const [width, height] of [[390, 664], [750, 342]]) {
+  test.describe(`携帯の大きさ（${width}×${height}）`, () => {
+    test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    test("場面の線を指で押せる幅があり、説明の板に触れても終わらず、キーの説明を出さない", async ({ page }) => {
+      await page.goto("/#/showcase");
+      const show = page.getByRole("group", { name: "展示会モード" });
+      await expect(page.locator(".view .veil")).toHaveCount(0, { timeout: 30_000 });
+      for (const b of await show.locator(".num").all()) expect((await b.boundingBox())!.width).toBeGreaterThanOrEqual(20);
+      await expect(show).not.toContainText("Esc");
+      await show.locator(".csub").tap();
+      await show.getByRole("button", { name: /^3\. / }).tap();
+      await expect(show.locator(".cap")).toHaveText("水の下の海底");
+      await page.touchscreen.tap(width / 2, 60);
+      await expect(show).toBeHidden();
+    });
+  });
+}
 
 test.describe("ブース用の画面（#/showcase）", () => {
   test("初回の案内を出さず、開くとすぐ展示会モードになる", async ({ page }) => {

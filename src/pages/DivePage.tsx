@@ -10,6 +10,8 @@ import { SoundButton } from "../ui/SoundButton";
 import type { SoundScene } from "../lib/harbor-sound";
 import { blockDoubleTouch, blockTouch } from "../lib/touch";
 import { useSound } from "../react/useSound";
+import { hasNewer } from "../ui/news/newVersion";
+import { useBackdrop } from "../ui/useReturnFocus";
 import { DiveScene, type DiveHud } from "../scene/dive/DiveScene";
 import { openSea } from "../scene/dive/seas";
 import { BONUS, SITES, diveHrefOf, siteFromHash, startAt, type DiveSite, type SeaId } from "../scene/dive/sites";
@@ -36,13 +38,16 @@ export function DivePage() {
   // 業務の画面の区画や、架空の海のURLから来たときは、そこから潜る。ふつうに開いたときは、まず潜る所を選ぶ。
   // 同じ所を選び直しても潜り直せるよう、選ぶたびに新しい入れ物にする
   const [dive, setDive] = useState(() => ({ site: siteFromHash(window.location.hash) ?? SITES[0] as DiveSite }));
+  /** いま選んでいる海。画面を離れたらnull */
+  const latest = useRef<typeof dive | null>(dive);
+  useEffect(() => { latest.current = dive; return () => { latest.current = null; }; }, [dive]);
   /** 3Dに今出している所。別の海を用意できなかったときは、選んだ所と違い、前の海が残っている */
   const [shown, setShown] = useState<DiveSite | null>(null);
   const [picking, setPicking] = useState(() => !siteFromHash(window.location.hash));
   const [drifting, setDrifting] = useState(false);
   const [wide, setWide] = useWide(!!failed);
   const { sound, on: soundOn, turn: turnSound } = useSound();
-  const { site } = dive, here = progress === null && shown ? shown : site, made = (s: DiveSite) => s.sea !== "harbor";
+  const { site } = dive, here = progress === null && shown ? shown : site;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -105,6 +110,7 @@ export function DivePage() {
     setPicking(false);
     window.history.replaceState(null, "", diveHrefOf(to));
   };
+  useEffect(() => { document.title = `${titleOf(here)}｜港の水深管理`; }, [here]);
   // ダイアログを閉じたら、キーがそのまま泳ぎの操作になるよう、3Dに入力を移す
   useEffect(() => { if (!picking) canvasRef.current?.focus(); }, [picking]);
   /** 別の海を用意できなかったとき、前の海へ戻る */
@@ -118,17 +124,27 @@ export function DivePage() {
 
   if (failed === "webgl") {
     return (
-      <div className="dive">
+      <main className="dive">
+        <h1 className="sr-only">{titleOf(here)}</h1>
         <div className="fallback" role="alert">この環境ではWebGLが使えないため、3Dを表示できません。</div>
         <nav className="dive-top" aria-label="潜る画面の操作"><BackLink /></nav>
-      </div>
+      </main>
     );
   }
   const swimming = progress === null && !failed;
+  /** 読み直す。開いている間に新しい版が公開されていたら、古い部品はもう無いので、ページごと読み直す（選んだ海はURLに残る） */
+  const retry = async () => {
+    setFailed("");
+    setProgress(0);
+    const newer = await hasNewer();
+    if (latest.current !== dive) return; // 確かめている間に、別の海を選んだか、この画面を離れた
+    if (newer) window.location.reload(); else setDive({ site });
+  };
   /** マウスでボタンを押したときは、続けてSpaceで浮上できるよう、入力を3Dに戻す。キーボードや読み上げで押したときは、ボタンに残す */
   const backToSea = (e: ReactMouseEvent) => { if ((e.nativeEvent as globalThis.PointerEvent).pointerType === "mouse") canvasRef.current?.focus(); };
   return (
-    <div className={`dive${wide ? " is-wide" : ""}`}>
+    <main className={`dive${wide ? " is-wide" : ""}`}>
+      <h1 className="sr-only">{titleOf(here)}</h1>
       <canvas ref={canvasRef} tabIndex={0} aria-label={`${made(here) ? `${here.name}（架空の海）` : "水中の港"}の3D表示。ドラッグか矢印キーで見回し、W・A・S・Dで泳ぐ。Spaceで浮上、Shiftで潜降`} />
 
       <nav className="dive-top" aria-label="潜る画面の操作">
@@ -183,17 +199,21 @@ export function DivePage() {
         <div className="glass dive-loading" role="alert">
           <p>{made(site) ? `${site.name}（架空の海）を用意できませんでした。` : "港のデータを読めませんでした。"}通信の状態を確かめてください。</p>
           <div className="row">
-            <button type="button" className="btn" onClick={() => setDive({ site })}>もう一度読み込む</button>
+            <button type="button" className="btn" onClick={() => void retry()}>もう一度読み込む</button>
             {shown && <button type="button" className="btn" onClick={() => stay(shown)}>「{shown.name}」へ戻る</button>}
           </div>
         </div>
       )}
       {wide && <WideExit onClick={() => setWide(false)} />}
       {picking && <SiteDialog current={here} onChoose={choose} onClose={() => setPicking(false)} />}
-    </div>
+    </main>
   );
 }
 
+/** 計算で作った、架空の海か */
+const made = (s: DiveSite) => s.sea !== "harbor";
+/** 画面の題。タブと履歴で、どの海かが分かるようにする */
+const titleOf = (s: DiveSite) => `潜る：${s.name}${made(s) ? "（架空の海）" : ""}`;
 const BackLink = () => <a className="btn glass-btn" href="#/"><Icon name="back" />戻る</a>;
 
 /** 潜る所を選ぶダイアログ。後ろに、今の海が見えるようにする */
@@ -206,6 +226,7 @@ function SiteDialog({ current, onChoose, onClose }: { current: DiveSite; onChoos
     // 一覧が長くて隠れるときも、今いる所の行が見えるようにする
     d.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }, []);
+  useBackdrop(ref, onClose);
   const row = (s: DiveSite, depth?: number) => (
     <li key={s.id}>
       <button type="button" className="dive-site-btn" aria-current={s.id === current.id ? "true" : undefined} onClick={() => onChoose(s)}>
@@ -216,7 +237,7 @@ function SiteDialog({ current, onChoose, onClose }: { current: DiveSite; onChoos
     </li>
   );
   return (
-    <dialog ref={ref} className="dive-sites" aria-labelledby="dive-sites-title" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className="dive-sites" aria-labelledby="dive-sites-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <div className="dive-sites-head">
         <h2 id="dive-sites-title"><Icon name="dive" size={18} />潜るポイントを選ぶ</h2>
         <button type="button" className="icon-btn plain" onClick={onClose} aria-label="閉じる"><Icon name="x" /></button>
@@ -230,8 +251,9 @@ function SiteDialog({ current, onChoose, onClose }: { current: DiveSite; onChoos
         <section aria-labelledby="dive-bonus">
           <h3 id="dive-bonus">スキューバダイビング（架空の海）</h3>
           <p>実在の場所ではなく、計算で作った海です。計器の値も、その海の中のものです。</p>
-          <ul>{BONUS.map((s) => row(s))}</ul>
+          <ul className="two">{BONUS.map((s) => row(s))}</ul>
         </section>
+        <p className="note-in-short">福田漁港は、実測の水深から作った海底です。水の色と魚は、雰囲気のための表現です。架空の海は、計器の値も含めて計算で作りました。</p>
       </div>
     </dialog>
   );
@@ -245,7 +267,8 @@ function capture(e: ReactPointerEvent<HTMLElement>) {
 /** 画面のスティック（指で操作する端末用）。倒した向きへ泳ぐ */
 function Stick({ onMove }: { onMove: (x: number, y: number) => void }) {
   const knob = useRef<HTMLSpanElement>(null);
-  const held = useRef(false);
+  /** スティックを押している指。別の指が触れても、取り合わない */
+  const held = useRef<number | null>(null);
   const move = (e: ReactPointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     let x = (e.clientX - (r.left + r.width / 2)) / STICK_REACH, y = (e.clientY - (r.top + r.height / 2)) / STICK_REACH;
@@ -255,15 +278,16 @@ function Stick({ onMove }: { onMove: (x: number, y: number) => void }) {
     // 画面の上へ倒すと前へ進む
     onMove(x, -y);
   };
-  const end = () => {
-    held.current = false;
+  const end = (e: ReactPointerEvent) => {
+    if (held.current !== e.pointerId) return;
+    held.current = null;
     if (knob.current) knob.current.style.transform = "";
     onMove(0, 0);
   };
   return (
     <div className="dive-stick" role="img" aria-label="スティック。倒した向きへ泳ぐ" ref={blockTouch} onContextMenu={(e) => e.preventDefault()}
-      onPointerDown={(e) => { capture(e); held.current = true; move(e); }}
-      onPointerMove={(e) => { if (held.current) move(e); }}
+      onPointerDown={(e) => { if (held.current !== null) return; capture(e); held.current = e.pointerId; move(e); }}
+      onPointerMove={(e) => { if (held.current === e.pointerId) move(e); }}
       onPointerUp={end} onPointerCancel={end}>
       <span ref={knob} />
     </div>

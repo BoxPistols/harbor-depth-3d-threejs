@@ -73,7 +73,8 @@
   .board .dhead .icon-btn { display: none; } /* 端の「一覧」で戻る */
   .board .actions.stick { margin: 0 -16px -16px; padding: 10px 16px; }
   .board[data-size="peek"] .actions.stick { display: none; }
-  .actions .btn { min-height: 44px; }
+  .board :is(.btn, .seg button, .toggle, .guide summary) { min-height: 40px; }
+  .actions .btn, .board .actions .btn { min-height: 44px; }
   /* 16px より小さい欄に入ると、iPhone は画面を拡大してしまい、板と3Dの配置が崩れる */
   .board :is(input:not([type="range"], [type="checkbox"]), select, textarea) { font-size: 16px; }
 
@@ -89,6 +90,8 @@
   .legend .ramp { width: 72px; }
   .tools { bottom: 56px; }
   .tools button { width: 42px; height: 40px; }
+  .stage .hint { gap: 2px; padding: 8px 2px 8px 12px; }
+  .stage .hint button { flex: none; min-width: 40px; min-height: 40px; margin: -8px 0; }
   .dock { width: 100%; height: 44px; }
   .dock .when { flex: 1; }
   .dock input { flex: 1; width: auto; height: 44px; }
@@ -113,24 +116,34 @@
   .app > .statusbar :is(dl, .readout, .scalebar) { display: none; }
   .statusnote, button.statusnote { min-width: 0; margin: 0; overflow: hidden; }
 
-  /* ---- 更新の知らせ：時期のつまみの上・操作の列の左に、題だけを短く出す ---- */
-  .app .update-notice { left: calc(var(--gap) + var(--side)); right: calc(var(--gap) + 58px); bottom: calc(var(--foot) + var(--board, 44dvh) + var(--gap) + 50px); translate: none; width: auto; max-width: 420px; margin-inline: 0 auto; padding: 10px 12px; gap: 8px; }
+  /* ---- 更新の知らせ：3Dとその操作をふさがないように、板の下の端に重ねて、題だけを短く出す ---- */
+  .app .update-notice { left: calc(var(--gap) + var(--side)); right: var(--gap); bottom: calc(var(--foot) + var(--gap)); translate: none; width: auto; max-width: 420px; margin-inline: auto; padding: 10px 12px; gap: 8px; }
   .app:has(.tour) .update-notice { display: none; }
   .update-actions .btn, .tour-nav .btn { min-height: 44px; }
   .update-title { margin-top: 0; font-size: 14px; }
-  .update-text { display: none; }
+  .update-notice:not(.is-newer) .update-text, .update-kind { display: none; }
+  /* 板が画面の下にあるときは、詳細のボタンやたたんだ板のタブをふさがないように、一覧へ戻るまで引っ込める。一覧の終わりは、知らせの上まで送れるようにする */
+  @media (orientation: portrait), (max-width: 559px) {
+    .ops:not(.is-wide):has(.board[data-view="detail"]) .update-notice, .app:not(.is-wide):has(.board[data-size="peek"]) .update-notice { visibility: hidden; }
+    .app:has(.update-notice) .board:not(.ops [data-view="detail"]) .board-in { padding-bottom: 116px; }
+    .app:has(.update-notice.is-newer) .board:not(.ops [data-view="detail"]) .board-in { padding-bottom: 152px; }
+  }
 
   /* ---- 前に出る板：下から重ね、上に3Dの見える所を残す ---- */
   .welcome, .modal, .drawer { width: min(640px, 100vw); max-width: none; height: auto; max-height: 74dvh; margin: auto auto 0; border-width: 1px 1px 0; border-radius: 18px 18px 0 0; }
-  .welcome { padding: 20px 18px; }
+  .welcome { padding: 0 18px 20px; }
+  .w-head { margin: 0 -18px; padding: 16px 8px 8px 18px; }
   .welcome h3 { margin-top: 18px; }
   .w-roles, .w-layout { grid-template-columns: 1fr; }
   .w-foot { flex-direction: column; align-items: stretch; }
-  .drawer .icon-btn, .modal .icon-btn { width: 44px; height: 44px; }
+  .drawer .icon-btn, .modal .icon-btn, .welcome .icon-btn { width: 44px; height: 44px; }
 
   /* ---- 展示会モード ---- */
   .showcase { left: 12px; bottom: 40px; width: min(520px, calc(100% - 24px)); padding: 14px 16px; }
   .showcase .cap { font-size: 19px; }
+  .is-showcase .veil { padding: 16px var(--gap) 190px; } /* 読み込みの知らせを、説明の板の上に出す */
+  /* 縦の携帯では、場面の線を1段に広げて、狙って押せる幅にする */
+  @media (max-width: 520px) and (orientation: portrait) { .snav { gap: 0 8px; margin-top: 4px; } .snums { flex: 1 0 100%; } .snav .chint { order: 1; flex: 1 1 0; margin: 0; } .snav .sound { order: 2; } }
 
   /* ---- 技術ガイドと地震の隆起 ---- */
   .panel { overflow: visible; padding: 4px 16px 16px; border: 0; background: none; }
@@ -151,15 +164,18 @@
 }
 
 /* 板に隠れていない3Dが低いとき（板を広げた・画面が小さい）は、操作を減らして3Dを残す */
-@container (max-height: 370px) { .is-sheet ~ .view .tools { display: grid; grid-template-columns: 1fr 1fr; } .is-sheet ~ .view .show-entry { width: calc(100cqw - 100px); } }
+/* 操作の列が知らせの高さまで上がるので、知らせは左に寄せて、その分を空ける */
+@container (max-height: 460px) { .is-sheet ~ .view .stage .hint { align-self: flex-start; max-width: calc(100cqw - 56px); } }
+@container (max-height: 370px) { .is-sheet ~ .view .stage .hint { max-width: calc(100cqw - 100px); } .is-sheet ~ .view .tools { display: grid; grid-template-columns: 1fr 1fr; } .is-sheet ~ .view .show-entry { width: calc(100cqw - 100px); } }
 @container (max-width: 320px) { .stage-row { gap: 4px; } .looks button { padding: 2px 4px; } }
 @container (max-height: 240px) {
   .is-sheet ~ .view .legend { display: none; }
+  .is-sheet ~ .view .stage .hint { max-width: calc(100cqw - 142px); }
   .is-sheet ~ .view .tools { grid-template-columns: repeat(3, 1fr); bottom: 50px; }
   .is-sheet ~ .view .stage-read .readout { max-width: calc(100% - 146px); }
   .is-sheet ~ .view .show-entry { width: calc(100cqw - 142px); }
 }
-@container (max-height: 194px) { .is-sheet ~ .view :is(.tools, .stage-read) { display: none; } }
+@container (max-height: 194px) { .is-sheet ~ .view :is(.tools, .stage-read) { display: none; } .is-sheet ~ .view .stage .hint { max-width: none; } }
 @media (forced-colors: active) { .grip-bar i { background: ButtonText; opacity: 1; forced-color-adjust: none; } }
 
 @media (max-width: 900px) and (orientation: landscape) and (min-width: 560px), (max-height: 520px) and (orientation: landscape) and (min-width: 560px) {
@@ -167,12 +183,13 @@
   .board { left: var(--gap); right: auto; bottom: calc(var(--foot) + var(--gap)); width: calc(var(--side) - var(--gap)); max-width: none; margin: 0; border-bottom: 1px solid var(--glass-line); border-radius: var(--r-panel); }
   .stage { bottom: calc(var(--foot) + var(--gap)); }
   .layout .glass.readout, .layout .compass { bottom: calc(var(--foot) + var(--gap)); }
-  .app .update-notice { bottom: calc(var(--foot) + var(--gap) + 50px); padding: 8px 12px; }
+  .app .update-notice { right: calc(var(--gap) + 100px); bottom: calc(var(--foot) + var(--gap) + 50px); margin-inline: 0 auto; padding: 8px 12px; }
+  /* 操作が2列に広がる分を空けて、凡例を折り返す */
+  .stage .legend { align-self: flex-start; flex-wrap: wrap; max-width: calc(100cqw - 100px); }
   /* 高さが無いので、大きい入口は時期と航跡の帯の場所に出す。右は2列に並ぶ操作の分を空ける */
   .show-entry { bottom: 0; width: calc(100cqw - 100px); }
   .app:not(:has(.update-notice)) .stage:has(.show-entry) .dock { display: none; }
   .stage:has(.show-entry) .stage-read { bottom: 76px; }
-  .update-kind { display: none; }
   .update-title { font-size: 13px; }
   .app .veil, .app .fallback { padding-bottom: calc(var(--foot) + var(--gap) + 50px); }
   /* 住所の欄を出した横の携帯。板をたたんでも3Dの高さは増えないので、操作は消さずに1列に並べる */

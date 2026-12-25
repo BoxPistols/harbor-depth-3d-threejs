@@ -205,7 +205,7 @@ export interface Sounding { lon: number; lat: number; z: number }
 
 /**
  * 測深の点（経度・緯度・標高。水深なら負）で海底を置き換えた地形を返す。もとの地形は変えない。
- * 点の近く（半径 radiusM）の格子を、距離の重みで平均した値にする。陸の格子は変えない
+ * 点の近く（半径 radiusM）の格子を、距離の重みで平均した値にする。陸の格子は変えない。used は、海底を置き換えた点
  */
 export function applySoundings(t: Terrain, points: readonly Sounding[], radiusM = 60): { terrain: Terrain; used: Sounding[] } {
   const cw = t.widthM / (t.cols - 1), ch = t.heightM / (t.rows - 1), ri = Math.ceil(radiusM / cw), rj = Math.ceil(radiusM / ch);
@@ -213,7 +213,7 @@ export function applySoundings(t: Terrain, points: readonly Sounding[], radiusM 
   for (const p of points) {
     const { x, z } = sceneAt(t, p.lon, p.lat), at = cellAt(t, x, z);
     if (!at) continue;
-    used.push(p);
+    let hit = false;
     for (let j = Math.max(0, Math.floor(at.j) - rj); j <= Math.min(t.rows - 1, Math.ceil(at.j) + rj); j++) {
       for (let i = Math.max(0, Math.floor(at.i) - ri); i <= Math.min(t.cols - 1, Math.ceil(at.i) + ri); i++) {
         const dm = Math.hypot((i - at.i) * cw, (j - at.j) * ch), k = j * t.cols + i;
@@ -221,8 +221,10 @@ export function applySoundings(t: Terrain, points: readonly Sounding[], radiusM 
         const w = 1 / (dm + 1), s = sum.get(k) ?? { z: 0, w: 0 };
         s.z += p.z * w; s.w += w;
         sum.set(k, s);
+        hit = true;
       }
     }
+    if (hit) used.push(p); // 周りがすべて陸の点は、海底を変えないので数えない
   }
   const elevation = t.elevation.slice(), kind = t.kind.slice();
   for (const [k, { z, w }] of sum) { elevation[k] = Math.min(-0.1, z / w); kind[k] = Kind.sounding; }
@@ -233,8 +235,8 @@ export function applySoundings(t: Terrain, points: readonly Sounding[], radiusM 
 export function parseSoundingsCsv(text: string): Sounding[] {
   const out: Sounding[] = [];
   for (const line of text.split(/\r?\n/)) {
-    const [a, b, c] = line.split(/[,\t]/).map((s) => Number(s.trim()));
-    if (![a, b, c].every(Number.isFinite)) continue;
+    const cells = line.split(/[,\t]/, 3).map((s) => s.trim()), [a, b, c] = cells.map(Number);
+    if (cells.length < 3 || cells.includes("") || ![a, b, c].every(Number.isFinite)) continue;
     out.push({ lon: a, lat: b, z: c > 0 ? -c : c });
   }
   return out;

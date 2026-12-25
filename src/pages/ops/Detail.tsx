@@ -60,7 +60,7 @@ export function Overview({ rows, records, role, years, geo, lead, onZone, onTour
       <dl className="sums">
         <Fact label="必要水深を下回る">{count((r) => r.stats.status === "danger")}<i>区画</i></Fact>
         <Fact label="1年以内の見込み">{count((r) => r.stats.status === "caution")}<i>区画</i></Fact>
-        {role === "admin" && <Fact label="必要水深まで掘る土量" help="volume">{m3(volume)}</Fact>}
+        {role === "admin" && <Fact label="掘る土量（余掘り込み）" help="volume">{m3(volume)}</Fact>}
         <Fact label="データが30日より古い" help="fresh">{count((r) => r.fresh.days > STALE_DAYS)}<i>区画</i></Fact>
         <Fact label="未完了の記録">{records.filter((r) => r.status !== "done").length}<i>件</i></Fact>
       </dl>
@@ -128,6 +128,8 @@ export function ZoneDetail({ row, role, years, profile, compare, dug, onDig, uni
 }) {
   const { zone: z, stats: s, fresh } = row, judged = z.need !== null;
   const lack = judged ? z.need! - s.shallow : 0;
+  // 丸めると0.0になる差は「0.0m足りない」と出さず、0.1m未満と書く
+  const gap = Math.abs(lack).toFixed(1), slight = gap === "0.0";
   return (
     <div className="dcard">
       <div className="dhead">
@@ -144,7 +146,7 @@ export function ZoneDetail({ row, role, years, profile, compare, dug, onDig, uni
         {judged ? (
           <p className="v-side">
             <span className={`badge s-${s.status}`}>{ZONE_STATUS[s.status]}</span>
-            <span>必要水深 {z.need!.toFixed(1)}m に{lack > 0 ? <> <b>{lack.toFixed(1)}m</b> 足りない</> : <> <b>{Math.abs(lack).toFixed(1)}m</b> の余裕</>}</span>
+            <span>必要水深 {z.need!.toFixed(1)}m に{lack > 0 ? <> <b>{slight ? "0.1m未満" : `${gap}m`}</b> 足りない</> : slight ? <>対して、余裕は <b>0.1m未満</b></> : <> <b>{gap}m</b> の余裕</>}</span>
           </p>
         ) : <p className="v-side"><span className={`badge s-${s.status}`}>{ZONE_STATUS[s.status]}</span><span>必要水深の判定はしません</span></p>}
       </div>
@@ -158,7 +160,7 @@ export function ZoneDetail({ row, role, years, profile, compare, dug, onDig, uni
         <Fact label="データの新しさ" help="fresh" tone={fresh.days > STALE_DAYS ? "caution" : undefined} sub={fresh.source === "boat" ? "協力漁船" : "県の測量"}>{fresh.days}<i>日前</i></Fact>
       </dl>
 
-      <Section icon="section" title="区画を通る断面">
+      <Section icon="section" title="区画を通る断面" tour="profile">
         {profile.length ? <ProfileChart profile={profile} need={z.need} compare={compare} onProbe={onProbe} /> : <p className="muted">断面を計算しています</p>}
         {s.unmeasured > 0.02 && <p className="muted">区画の{Math.round(s.unmeasured * 100)}%は測れていません。面積と土量は、測れた所だけの値です。</p>}
       </Section>
@@ -174,7 +176,7 @@ export function ZoneDetail({ row, role, years, profile, compare, dug, onDig, uni
               </dd>
             </div>
             <div><dt>土量（余掘り{OVERDIG}m込み）<HelpTip id="overdig" /></dt><dd>{m3(s.volume)}</dd></div>
-            <div><dt><label htmlFor="unit">単価（仮）</label></dt><dd><input id="unit" type="number" min={0} step={500} value={unitPrice} onChange={(e) => setUnitPrice(Math.max(0, Number(e.target.value) || 0))} /> 円/m³</dd></div>
+            <div><dt><label htmlFor="unit">単価（仮）</label></dt><dd><input id="unit" type="number" min={0} step={500} value={unitPrice || ""} placeholder="0" onChange={(e) => setUnitPrice(Math.max(0, Number(e.target.value) || 0))} /> 円/m³</dd></div>
             <div className="total"><dt>概算</dt><dd>{yen((s.volume * unitPrice) / 10000)}</dd></div>
             <div><dt>掘ったあとに保てる期間<HelpTip id="hold" /></dt><dd>{spanText(OVERDIG / z.sedimentPerYear)}</dd></div>
           </dl>
@@ -214,7 +216,8 @@ export function BoatDetail({ boat, rows, onZone, track, onPlay, onClose }: {
 }) {
   const { playing } = useSignal(track);
   const passed = zonesOfBoat(boat).flatMap((z) => rows.find((r) => r.zone.id === z.id) ?? []);
-  const notPassed = rows.filter((r) => !passed.includes(r) && r.zone.need !== null);
+  // ほかの船が測ったばかりの区画は頼まない。古い順に並べる
+  const notPassed = rows.filter((r) => !passed.includes(r) && r.zone.need !== null && r.fresh.days > STALE_DAYS).sort((a, b) => b.fresh.days - a.fresh.days);
   const [copied, setCopied] = useState("");
   const text = `${boat.name}さま\n次の航海で、帰りに次の区画を通っていただけると助かります。\n${notPassed.map((r) => `・${r.zone.name}（データは${r.fresh.days}日前）`).join("\n")}\n魚探の記録はいつもどおり自動で送られます。`;
   const copy = async () => {

@@ -1,7 +1,8 @@
 // はじめて開いたときの案内。何の画面かを1行で伝え、立場を選ぶとその立場のツアーが始まる
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Icon, type IconName } from "../Icon";
 import { useCoarse, useCompact } from "../useCompact";
+import { useModal } from "../useReturnFocus";
 
 export type RoleId = "admin" | "collect" | "fisher";
 
@@ -12,20 +13,19 @@ const CHOICES: { id: RoleId; icon: IconName; label: string; goal: string; steps:
 ];
 
 export function Welcome({ onStart, onSkip }: { onStart: (r: RoleId) => void; onSkip: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null), compact = useCompact(), coarse = useCoarse();
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
+  const ref = useRef<HTMLDialogElement>(null), title = useRef<HTMLHeadingElement>(null), compact = useCompact(), coarse = useCoarse();
+  // 最初のボタンは下の方にあるので、題へ移して、先頭から見せる
+  useModal(ref, onSkip, title);
 
   return (
     <dialog ref={ref} className="welcome" aria-labelledby="welcome-title" onCancel={(e) => { e.preventDefault(); onSkip(); }}>
       <div className="w-head">
         <span className="w-mark"><Icon name="anchor" size={22} /></span>
         <div>
-          <h2 id="welcome-title">福田漁港の水深管理</h2>
+          <h2 id="welcome-title" ref={title} tabIndex={-1}>福田漁港の水深管理</h2>
           <p>静岡県磐田市に実在する福田（ふくで）漁港の、実際に測られた海底を3Dで見ながら、「浅くなった場所への対応」を進める画面の試作です。</p>
         </div>
+        <button type="button" className="icon-btn plain" onClick={onSkip} aria-label="閉じる"><Icon name="x" /></button>
       </div>
 
       <div className="w-layout" aria-label="画面の見かた">

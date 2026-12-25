@@ -22,10 +22,3 @@ export function StatusBar({ items, note, onSources }: { items: StatusItem[]; not
     </footer>
   );
 }
-
-/** 何日前かを、今日から数えた日付（YYYY-MM-DD）にする */
-export function daysAgoDate(days: number, now = new Date()) {
-  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}

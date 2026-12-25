@@ -22,7 +22,7 @@ export function Browser({ role, tab, setTab, sel, setSel, rows, records, zoneNam
   /** 名前の行の右端に置くボタン。携帯の画面で使う */
   action?: ReactNode;
 }) {
-  const step = stepOf(sel, tab), flow = FLOW[role];
+  const step = stepOf(sel, tab, role), flow = FLOW[role];
   const zoneId = sel?.type === "zone" ? sel.id : sel?.type === "new" ? sel.zoneId : null;
   const tabs: [Tab, IconName, string, number][] = [["zones", "zone", "区画", rows.length], ["boats", "ship", "漁船", BOATS.length], ["records", "file", "記録", records.length]];
   return (

@@ -9,7 +9,7 @@ import type { Page } from "./ui/AppHeader";
 
 /** 潜る画面（#/dive）は、共通の見出しを出さない別の画面なので、見出しのPageには入れない */
 type Route = Page | "dive";
-const TITLES: Record<Route, string> = { ops: "港の水深管理", guide: "技術ガイド｜港の水深管理", noto: "地震の隆起｜港の水深管理", dive: "潜る｜港の水深管理" };
+const TITLES: Record<Page, string> = { ops: "港の水深管理", guide: "技術ガイド｜港の水深管理", noto: "地震の隆起｜港の水深管理" };
 const readPage = (): Route => {
   const h = location.hash;
   return h.startsWith("#/guide") ? "guide" : h.startsWith("#/noto") ? "noto" : h.startsWith("#/dive") ? "dive" : "ops";
@@ -29,8 +29,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = TITLES[page];
-  }, [page]);
+    if (page !== "dive") document.title = kiosk ? `展示会モード｜${TITLES.ops}` : TITLES[page]; // 潜る画面は、選んだ海の名前を入れる（DivePage）
+  }, [page, kiosk]);
 
   // ページごとに3Dの場面を作り直す（keyで別のコンポーネントとして扱う）
   if (page === "noto") return <NotoPage key="noto" theme={theme} />;

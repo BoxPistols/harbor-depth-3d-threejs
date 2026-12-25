@@ -14,7 +14,7 @@ import type { useTheme } from "../ui/useTheme";
 import { Fold } from "../ui/wide/Fold";
 import { WideExit } from "../ui/wide/WideButton";
 import { useWide } from "../ui/wide/useWide";
-import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, nowText, parseSoundingsCsv, photoText, sectionOf, slipText, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
+import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, nowText, parseSoundingsCsv, photoText, sceneAt, sectionOf, slipText, spotAt, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
 import { momentMagnitude } from "../domain/uplift/okada";
 import { StatusBar } from "../ui/StatusBar";
 import { UP_MAX, UP_MIN, UpliftScene, type UpliftColor } from "../scene/UpliftScene";
@@ -61,12 +61,15 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const [sec, setSec] = useState<{ a: Spot | null; b: Spot | null }>({ a: null, b: null });
   const [soundings, setSoundings] = useState<string>("");
 
+  /** 読み直した回数。増えると、地形と写真を読み直す */
+  const [tries, setTries] = useState(0);
+
   // 地形を読む（約1.6MB。写真は3Dの側で読む）
   useEffect(() => {
     let alive = true;
     loadUplift().then((d) => { if (alive) { setData(d); setTerrain(d.terrain); } }, () => { if (alive) setLoadError(true); });
     return () => { alive = false; };
-  }, []);
+  }, [tries]);
 
   const uplift = data?.uplift ?? null, slip = slipScale / 100, rise = t * slip;
   const mw = useMemo(() => momentMagnitude(NOTO_FAULTS.map((f) => ({ ...f, slip: f.slip * slip }))), [slip]);
@@ -93,13 +96,14 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
     scene.onError = () => setLoadError(true);
     scene.onPick = (p) => {
       setPicked(p);
-      setSec((s) => (!s.a || s.b ? { a: p, b: null } : { a: s.a, b: p }));
+      // 同じ所を2度押したときは、長さの無い断面になるので、終点にしない
+      setSec((s) => (!s.a || s.b ? { a: p, b: null } : Math.hypot(p.x - s.a.x, p.z - s.a.z) < 5 ? s : { a: s.a, b: p }));
     };
     const fps = Number(new URLSearchParams(window.location.search).get("fps"));
     if (fps > 0) scene.setMaxFps(fps);
     sceneRef.current = scene;
     return () => { scene.dispose(); sceneRef.current = null; };
-  }, [data]);
+  }, [data, tries]);
 
   useEffect(() => { sceneRef.current?.update({ t, slip, exag, upExag, color, water, coast, dark }); }, [t, slip, exag, upExag, color, water, coast, dark]);
   // 携帯の画面では、板と3Dの上の札に隠れていない所の真ん中に、見ている所が来るようにする
@@ -135,12 +139,17 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const points = useRef<Sounding[]>([]);
   const onCsv = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !terrain) return;
+    if (!file || !terrain || !uplift) return;
     try {
-      const next = applySoundings(terrain, parseSoundingsCsv(await file.text()));
+      // 地形は地震前の高さで持っているので、地震後に測った値からは、持ち上がった分を引く
+      const before = parseSoundingsCsv(await file.text()).map((p) => {
+        const { x, z } = sceneAt(terrain, p.lon, p.lat);
+        return { ...p, z: p.z - (spotAt(terrain, uplift, x, z)?.uplift ?? 0) };
+      });
+      const next = applySoundings(terrain, before);
       setTerrain(next.terrain);
       sceneRef.current?.setTerrain(next.terrain, points.current = [...points.current, ...next.used]);
-      setSoundings(next.used.length ? `${next.used.length.toLocaleString("ja-JP")}点の測深で海底を置き換えました（3Dの緑の点）` : "範囲内の点がありませんでした。経度,緯度,水深 の順か確かめてください");
+      setSoundings(next.used.length ? `${next.used.length.toLocaleString("ja-JP")}点の測深で海底を置き換えました（3Dの緑の点）` : "範囲の中の海に当たる点がありませんでした。経度,緯度,水深 の順か確かめてください");
     } catch {
       setSoundings("ファイルを読み込めませんでした。もう一度選び直してください");
     } finally {
@@ -159,11 +168,14 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
       <main className="layout">
         <section className="view" ref={viewRef} aria-label="3D表示">
           {loadError ? (
-            <div className="fallback">地形のデータを読めませんでした。</div>
+            <div className="fallback">
+              <p><Icon name="alert" size={20} />地形のデータを読めませんでした。通信の状態を確かめてください。</p>
+              <button type="button" className="btn" onClick={() => { setLoadError(false); setSoundings(""); points.current = []; setTries((n) => n + 1); }}><Icon name="refresh" />もう一度読み込む</button>
+            </div>
           ) : failed ? (
             <div className="fallback">この環境ではWebGLが使えないため、3Dを表示できません。</div>
           ) : (
-            <canvas ref={canvasRef} tabIndex={0} aria-label="鹿磯漁港の周りの地形の3D表示。ドラッグで回転、ホイールで拡大、矢印キーで移動、クリックで地点と断面を選ぶ" />
+            <canvas ref={canvasRef} tabIndex={0} aria-label="鹿磯漁港の周りの地形の3D表示。ドラッグで回転、ホイールで拡大、矢印キーで移動、クリックかEnter（真ん中の印の所）で地点と断面を選ぶ" />
           )}
           <div ref={labelRef} className="label-host" />
           <div className="noto-notes" ref={notesRef}>
@@ -274,7 +286,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
           <section className="card">
             <h2><Icon name="ship" />測深データで海底を置き換える</h2>
-            <p className="muted">今も海の下にある海底は、推定の値です。測量船やドローンの測深を「経度,緯度,水深」のCSVで読み込むと、その周り（半径60m）を置き換えます。データは端末の中だけで使い、送信しません。</p>
+            <p className="muted">今も海の下にある海底は、推定の値です。地震後に測った水深を「経度,緯度,水深」のCSVで読み込むと、その周り（半径60m）を置き換えます。データは端末の中だけで使い、送信しません。</p>
             <label className="btn file-btn">
               <Icon name="file" />CSVを読み込む
               <input type="file" accept=".csv,.txt,text/csv" onChange={onCsv} disabled={!terrain} />
@@ -326,7 +338,7 @@ const W = 320, H = 160, PAD = { l: 40, r: 8, t: 10, b: 22 };
 function UpliftProfile({ profile, now }: { profile: SectionPoint[]; now: string }) {
   const all = profile.flatMap((p) => [p.before, p.after]);
   const lo = Math.min(-2, ...all), hi = Math.max(2, ...all);
-  const maxX = profile.at(-1)?.distance ?? 1;
+  const maxX = profile.at(-1)?.distance || 1;
   const sx = (d: number) => PAD.l + (d / maxX) * (W - PAD.l - PAD.r);
   const sy = (v: number) => PAD.t + ((hi - v) / (hi - lo)) * (H - PAD.t - PAD.b);
   const path = (k: "before" | "after") => profile.map((p, i) => `${i ? "L" : "M"}${sx(p.distance).toFixed(1)},${sy(p[k]).toFixed(1)}`).join(" ");
@@ -340,7 +352,8 @@ function UpliftProfile({ profile, now }: { profile: SectionPoint[]; now: string 
         {[lo, 0, hi].map((v) => (
           <g key={v}>
             <line x1={PAD.l} x2={W - PAD.r} y1={sy(v)} y2={sy(v)} className={v === 0 ? "sealevel" : "grid"} stroke={v === 0 ? UPLIFT_COLOR.seaSurface : undefined} />
-            <text x={PAD.l - 6} y={sy(v) + 4} textAnchor="end" className="tick">{Math.round(v)}m</text>
+            {/* 高い山を含む断面では、海面の下がごく薄くなる。0mと重なる数字は書かない */}
+            {(v !== lo || sy(lo) - sy(0) >= 12) && <text x={PAD.l - 6} y={sy(v) + 4} textAnchor="end" className="tick">{Math.round(v)}m</text>}
           </g>
         ))}
         <text x={PAD.l} y={H - 6} className="tick">0m</text>

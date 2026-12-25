@@ -10,7 +10,7 @@ import { Caustics } from "./caustics";
 import { forwardOf, headingOf, lookDiver, stepDiver, type DiverInput, type DiverState } from "./diver";
 import { nearestOnDrift, stepDrift } from "./drift";
 import { BREATH_OUT, Bubbles, Snow, makeBackdrop } from "./effects";
-import { Pace } from "./pace";
+import { Pace } from "../engine/pace";
 import type { Sea } from "./sea";
 
 /** 計器に出す値。すべて、泳ぐ人の実際の位置から求める */
@@ -228,13 +228,15 @@ export class DiveScene {
   private onRestored = () => { this.now?.sea.restore?.(); };
 
   private onPointerDown = (e: PointerEvent) => {
-    if (this.drag) return;
+    if (this.drag || e.button !== 0) return;
     this.drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     this.canvas.setPointerCapture(e.pointerId);
     this.canvas.classList.add("dragging");
   };
   private onPointerMove = (e: PointerEvent) => {
     if (!this.drag || this.drag.id !== e.pointerId) return;
+    // メニューなどが間に入ると、ボタンを離した知らせが届かないことがある。押していなければ、見回すのをやめる
+    if (e.pointerType === "mouse" && !(e.buttons & 1)) { this.onPointerUp(e); return; }
     // 右へドラッグすると右を向き、上へドラッグすると上を向く
     this.diver = lookDiver(this.diver, (e.clientX - this.drag.x) * LOOK_PER_PIXEL, -(e.clientY - this.drag.y) * LOOK_PER_PIXEL);
     this.drag.x = e.clientX;

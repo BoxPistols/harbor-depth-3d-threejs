@@ -12,7 +12,7 @@ import { BOATS } from "../site/boats";
 import type { ProfilePoint } from "../site/field";
 import type { Pt } from "../site/types";
 import { viewOfZone } from "../site/views";
-import { byUrgency, zoneStats } from "../site/zones";
+import { OVERDIG, byUrgency, zoneStats } from "../site/zones";
 import { AppHeader } from "../ui/AppHeader";
 import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
@@ -218,7 +218,7 @@ export function GuidePage({ theme }: { theme: ReturnType<typeof useTheme> }) {
               {chapter.id === "calc" && judged.length > 0 && (
                 <dl className="stats">
                   <div><dt>必要水深を下回る</dt><dd>{judged.filter((r) => r.stats.status === "danger").length}区画</dd></div>
-                  <div><dt>必要水深まで掘る土量</dt><dd>{Math.round(judged.reduce((sum, r) => sum + r.stats.volume, 0)).toLocaleString("ja-JP")}m³</dd></div>
+                  <div><dt>掘る土量（余掘り{OVERDIG}m込み）</dt><dd>{Math.round(judged.reduce((sum, r) => sum + r.stats.volume, 0)).toLocaleString("ja-JP")}m³</dd></div>
                 </dl>
               )}
               <ul className="points">{chapter.points.map((t) => <li key={t}>{t}</li>)}</ul>

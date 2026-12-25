@@ -255,6 +255,7 @@ test("業務の画面：画面の切り替え・立場・使い方・テーマ�
   await expect(u.tab("漁船")).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "使い方" }).click();
   await expect(page.getByRole("dialog", { name: "使い方" })).toContainText("「広く見る」のボタン"); // 携帯では文字の無いボタンなので、使い方に書く
+  await expect(page.getByRole("dialog", { name: "使い方" })).toContainText("断面のボタン");
   await page.keyboard.press("Escape");
   await menu.click();
   await page.getByRole("navigation", { name: "画面" }).getByRole("link", { name: "技術ガイド" }).click();
@@ -449,16 +450,47 @@ test("潜る画面：ページは動かさず、スティックと浮上・潜�
   expect(a && b && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
 });
 
+test("3Dの上に出す知らせは、操作の列に隠れず、×で閉じられる。書きかけの記録は残る", async ({ page }) => {
+  const u = ui(page), memo = u.detail.getByLabel("申し送り");
+  await page.goto("/");
+  await u.item(/中の航路/).click();
+  await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
+  await memo.fill("書きかけの申し送り");
+  for (const height of [664, 839]) {
+    await page.setViewportSize({ width: 390, height });
+    await u.detail.getByRole("button", { name: "区画を見る" }).click();
+    const notice = page.locator(".stage .hint");
+    await expect(notice).toContainText("書きかけの記録です");
+    const n = (await notice.boundingBox())!, t = (await page.locator(".tools").boundingBox())!;
+    expect(n.x + n.width <= t.x || n.y + n.height <= t.y).toBe(true);
+    await notice.getByRole("button", { name: "知らせを閉じる" }).click();
+    await expect(notice).toHaveCount(0);
+  }
+  await expect(memo).toHaveValue("書きかけの申し送り");
+});
+
 test.describe("更新の知らせ", () => {
   test.use({ newsUnread: true });
   test("狭い画面でもはみ出さず、内容を開ける", async ({ page }) => {
     await page.goto("/?fps=1");
     const notice = page.getByRole("region", { name: "更新の知らせ" });
     await expect(notice).toBeInViewport({ ratio: 1 });
-    // 時期のつまみと、3Dの操作には重ねない
+    // 時期のつまみと、3Dの操作には重ねない。縦に持つ携帯では、板の下の端に重ねる
     const n = (await notice.boundingBox())!, d = (await page.locator(".dock").boundingBox())!, t = (await page.locator(".tools").boundingBox())!;
-    expect(n.y + n.height).toBeLessThanOrEqual(d.y);
-    expect(n.x + n.width).toBeLessThanOrEqual(t.x);
+    expect(n.y).toBeGreaterThanOrEqual(d.y + d.height);
+    expect(n.y).toBeGreaterThanOrEqual(t.y + t.height);
+    // 詳細を開いている間と、板をたたんでいる間は、板のボタンをふさがないように引っ込む
+    const u = ui(page);
+    await u.item(/中の航路/).tap();
+    await expect(notice).toBeHidden();
+    await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).tap({ trial: true });
+    const stick = (await u.detail.locator(".actions.stick").boundingBox())!, b = (await board(page).boundingBox())!;
+    expect(b.y + b.height - stick.y - stick.height, "ボタンの帯は板の下の端に付く").toBeLessThan(4);
+    await page.getByRole("button", { name: "一覧", exact: true }).tap();
+    await expect(notice).toBeVisible();
+    // 一覧の終わりは、知らせの上まで送れる
+    const end = await page.locator(".board-in").evaluate((e) => { e.scrollTop = e.scrollHeight; const last = [...e.querySelectorAll("button, a")].filter((b) => b.getBoundingClientRect().height).at(-1)!; return last.getBoundingClientRect().bottom; });
+    expect(end).toBeLessThanOrEqual((await notice.boundingBox())!.y);
     // メニューを開いている間は引っ込み、メニューの中を押せる
     await page.getByRole("button", { name: "メニュー" }).click();
     await expect(notice).toBeHidden();
@@ -466,6 +498,16 @@ test.describe("更新の知らせ", () => {
     await page.getByRole("dialog", { name: "使い方" }).getByRole("button", { name: "閉じる" }).click();
     await notice.getByRole("button", { name: "更新の内容を見る" }).click();
     await expect(page.getByRole("dialog", { name: "お知らせ" })).toBeVisible();
+  });
+});
+
+test.describe("ほかの画面の更新の知らせ", () => {
+  test.use({ newsUnread: true });
+  test("技術ガイドと地震の隆起でも、板を開いている間は出る", async ({ page }) => {
+    for (const path of ["guide", "noto"]) {
+      await page.goto(`/?fps=1#/${path}`);
+      await expect(page.getByRole("region", { name: "更新の知らせ" })).toBeInViewport({ ratio: 1 });
+    }
   });
 });
 

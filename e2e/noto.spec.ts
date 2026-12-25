@@ -58,6 +58,61 @@ test("色・強調・表示を切り替え、地点と断面を選べる", async
   await expect(p.getByText("地形を2回クリックすると")).toBeVisible();
 });
 
+test("キーボードだけで、真ん中の印の所の高さと断面を見られる", async ({ page }) => {
+  await page.goto("/#/noto");
+  await expect(page.getByText("地形と写真を読み込み中")).toBeHidden({ timeout: 30_000 });
+  const canvas = page.locator(".view canvas"), graph = panel(page).getByRole("img", { name: /^断面図。長さ[1-9]\d*m/ });
+  await page.locator(".wide-btn").focus();
+  await page.keyboard.press("Tab");
+  await canvas.focus();
+  await expect(page.locator(".view .aim")).toHaveCSS("visibility", "visible");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".view .readout")).toContainText(/→.*隆起/);
+  // 同じ所をもう一度押しても、長さの無い断面にはならない
+  await page.keyboard.press("Enter");
+  await expect(panel(page).getByText("終点を")).toBeVisible();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+  await expect(async () => {
+    await page.keyboard.press("Enter");
+    await expect(graph).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+});
+
+test.describe("指で操作する端末", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("2本指で拡大しても断面の点を置かず、1本指で押すと置く", async ({ page }) => {
+    await page.goto("/#/noto");
+    await expect(page.getByText("地形と写真を読み込み中")).toBeHidden({ timeout: 30_000 });
+    const cdp = await page.context().newCDPSession(page), hint = panel(page).getByText("地形を2回タップすると");
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", ...points: [number, number, number][]) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
+    // 後から触れた指を止めたまま、先の指で広げて、止めていた指から離す
+    await send("touchStart", [1, 160, 260]);
+    await send("touchStart", [1, 160, 260], [2, 230, 260]);
+    for (const x of [140, 120, 100]) await send("touchMove", [1, x, 260], [2, 230, 260]);
+    await send("touchMove", [1, 100, 260]); // 並びから外した指は、離したことになる
+    await send("touchEnd");
+    await expect(hint).toBeVisible();
+    await page.touchscreen.tap(200, 260);
+    await expect(hint).toHaveCount(0);
+    await expect(page.locator(".view .readout")).toContainText(/→.*隆起/);
+  });
+});
+
+test.describe("地形のデータを読めないとき", () => {
+  test.use({ expectedErrors: [/Failed to load resource/] });
+  test("理由を出し、「もう一度読み込む」で戻れる", async ({ page }) => {
+    await page.route("**/noto/**", (r) => r.abort());
+    await page.goto("/#/noto");
+    const again = page.getByRole("button", { name: "もう一度読み込む" });
+    await expect(again).toBeVisible();
+    await page.unroute("**/noto/**");
+    await again.click();
+    await expect(page.locator(".view .fallback")).toHaveCount(0);
+    await expect(page.getByText("地形と写真を読み込み中")).toBeHidden({ timeout: 30_000 });
+    await expect(page.locator(".zlabel", { hasText: "鹿磯漁港" })).toBeAttached();
+  });
+});
+
 test("写真の日付と、途中は計算でつないだことと、高さの強調を、いつも3Dの上に書く", async ({ page }) => {
   await page.goto("/#/noto");
   const p = panel(page), legend = page.getByLabel("色の凡例"), exag = page.locator(".view .exag");

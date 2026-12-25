@@ -16,20 +16,26 @@ export const isNewer = (running: string | null, html: string): boolean => {
   return !!running && !!latest && latest !== running;
 };
 
+/** いま動いている入口のファイル名。ページを開いたときのものなので、変わらない */
+const running = () => document.querySelector('script[type="module"][src]')?.getAttribute("src") ?? null;
+/** 新しい版が公開されているかを、その場で確かめる。つながらないときと、4秒待っても返らないときは false */
+export async function hasNewer(): Promise<boolean> {
+  try {
+    const res = await fetch(location.pathname, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    return res.ok && isNewer(running(), await res.text());
+  } catch { return false; }
+}
+
 /** 新しい版が公開されていれば true。画面に戻ってきたときと、見えている間は10分ごとに確かめる */
 export function useNewVersion(): boolean {
   const [newer, setNewer] = useState(false);
   useEffect(() => {
     if (!import.meta.env.PROD || newer) return;
-    const running = document.querySelector('script[type="module"][src]')?.getAttribute("src") ?? null;
     let last = Date.now(), alive = true;
     const check = async () => {
       if (document.visibilityState !== "visible" || Date.now() - last < REST_MS) return;
       last = Date.now();
-      try {
-        const res = await fetch(location.pathname, { cache: "no-store" });
-        if (res.ok && isNewer(running, await res.text()) && alive) setNewer(true);
-      } catch { /* つながらないときは、次の機会に確かめる */ }
+      if (await hasNewer() && alive) setNewer(true);
     };
     const timer = window.setInterval(check, EVERY_MS);
     document.addEventListener("visibilitychange", check);

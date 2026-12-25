@@ -11,9 +11,9 @@ export function Compass({ heading }: { heading: number }) {
           {Array.from({ length: 24 }, (_, i) => (
             <line key={i} y1={-21} y2={i % 6 === 0 ? -16 : -18.5} transform={`rotate(${i * 15})`} className={i === 0 ? "c-n" : "c-tick"} />
           ))}
-          <path d="M0 -14 L3.2 0 L-3.2 0 Z" className="c-n-fill" />
-          <path d="M0 14 L3.2 0 L-3.2 0 Z" className="c-s-fill" />
-          <text y={-6} className="c-label" transform="translate(0 -3)">N</text>
+          <path d="M0 -8 L3.2 0 L-3.2 0 Z" className="c-n-fill" />
+          <path d="M0 8 L3.2 0 L-3.2 0 Z" className="c-s-fill" />
+          <text y={-9.5} className="c-label">N</text>
         </g>
         <line y1={-24} y2={-20} className="c-index" />
       </svg>

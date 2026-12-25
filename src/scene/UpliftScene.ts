@@ -10,6 +10,8 @@ import { threeColor } from "../design/three";
 import { sceneAt, spotAt, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
 import { blockDoubleTouch } from "../lib/touch";
 import { createEngine, detectTier, paintFor, tierFrom, type Engine, type SeaPlace, type Tier, type Weather } from "./engine";
+import { Aim } from "./engine/aim";
+import { Pace } from "./engine/pace";
 import { createDrawer, type Drawer } from "./engine/passes";
 import { CameraRig, type Insets, type View } from "./port/camera";
 import { createGround, type Ground } from "./uplift/ground";
@@ -67,6 +69,7 @@ export class UpliftScene {
   private scene = new THREE.Scene();
   private rig: CameraRig;
   private labels = new CSS2DRenderer();
+  private aim: Aim | null = null;
   private section: Line2 | null = null;
   private ends: CSS2DObject[] = [];
   /** 断面の両端 */
@@ -90,7 +93,7 @@ export class UpliftScene {
   private dirty = true;
   /** low の段で、止まった画面を細かく描き終えたか */
   private sharp = false;
-  private slow = 0;
+  private adjust: Pace;
   private down = { x: 0, y: 0 };
   private hover: PointerEvent | null = null;
   private shadedFor = "";
@@ -105,6 +108,7 @@ export class UpliftScene {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.tier = tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
     this.ratio = this.tier === "low" ? 1 : Math.min(this.tier === "high" ? 2 : 1.5, window.devicePixelRatio);
+    this.adjust = new Pace(this.ratio);
     this.terrain = data.terrain;
     this.uplift = data.uplift;
     this.eased = this.goal();
@@ -125,6 +129,7 @@ export class UpliftScene {
       Object.assign(this.labels.domElement.style, { position: "absolute", inset: "0", pointerEvents: "none" });
       this.labels.domElement.className = "labels";
       labelHost.append(this.labels.domElement);
+      this.aim = new Aim(labelHost);
       const { x, z } = sceneAt(this.terrain, PORT.lon, PORT.lat);
       this.addLabel("zlabel", PORT.name, x, 24, z);
     }
@@ -135,6 +140,7 @@ export class UpliftScene {
     canvas.addEventListener("pointermove", this.handleMove);
     canvas.addEventListener("pointerleave", this.handleLeave);
     canvas.addEventListener("wheel", this.handleWheel, { passive: true });
+    canvas.addEventListener("keydown", this.handleKey);
     canvas.addEventListener("webglcontextlost", this.handleLost);
     canvas.addEventListener("webglcontextrestored", this.handleRestored);
     this.observer = new ResizeObserver(() => this.resize());
@@ -193,7 +199,7 @@ export class UpliftScene {
   setMaxFps(fps: number) { this.minFrameMs = fps > 0 ? 1000 / fps : 0; }
 
   /** 画面の上に重ねた板の幅と高さ（px）。隠れていない所の真ん中に、見ている所が来るようにする */
-  setInsets(insets: Insets) { this.rig.setInsets(insets); this.dirty = true; }
+  setInsets(insets: Insets) { this.rig.setInsets(insets); this.aim?.place(this.rig.centre); this.dirty = true; }
   resetCamera() { this.rig.go(this.home); this.dirty = true; }
   zoomBy(scale: number, ms: number) { this.rig.zoom(scale, ms, "inOut"); this.dirty = true; }
 
@@ -284,7 +290,7 @@ export class UpliftScene {
   }
 
   /** 画面の点の下の地点。海面が出ているときは海面の上の位置、隠しているときは海底の位置 */
-  private pick(e: PointerEvent): Spot | null {
+  private pick(e: { clientX: number; clientY: number }): Spot | null {
     const r = this.canvas.getBoundingClientRect(), p = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
     this.raycaster.setFromCamera(p, this.rig.camera);
     const { origin, direction } = this.raycaster.ray, at = new THREE.Vector3(), level = this.opts.water ? 0 : -Infinity;
@@ -302,15 +308,28 @@ export class UpliftScene {
   }
 
   private touch() { this.lastInput = performance.now(); this.dirty = true; }
-  private handleDown = (e: PointerEvent) => { this.down = { x: e.clientX, y: e.clientY }; this.rig.cancel(); this.touch(); };
+  private handleDown = (e: PointerEvent) => { this.down = e.isPrimary ? { x: e.clientX, y: e.clientY } : { x: NaN, y: NaN }; this.rig.cancel(); this.touch(); };
   private handleUp = (e: PointerEvent) => {
-    if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 4 || e.button !== 0) return; // ドラッグ（回転）は選択にしない
+    // ドラッグ（回転）と、2本指の拡大は、選択にしない。指は押すだけでも少しずれるので、広めに見る
+    if (!(Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) <= (e.pointerType === "touch" ? 10 : 4)) || e.button !== 0) return;
     const p = this.pick(e);
     if (p) this.onPick(p);
   };
   private handleMove = (e: PointerEvent) => { this.touch(); if (!e.buttons) this.hover = e; };
   private handleLeave = () => { this.hover = null; this.onHover(null); };
   private handleWheel = () => { this.rig.cancel(); this.touch(); };
+  private handleKey = (e: KeyboardEvent) => {
+    this.touch();
+    if (e.key.startsWith("Arrow")) this.rig.cancel(); // Ctrlと矢印では、向きが変わる
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // ブラウザの拡大・縮小などのキー
+    if (e.key === "+" || e.key === "=" || e.key === ";") this.zoomBy(0.8, 250);
+    else if (e.key === "-") this.zoomBy(1.25, 250);
+    else if (e.key === "Enter" && !e.repeat) {
+      const r = this.canvas.getBoundingClientRect(), c = this.rig.centre, p = this.pick({ clientX: r.left + c.x, clientY: r.top + c.y });
+      this.onHover(p);
+      if (p) this.onPick(p);
+    }
+  };
   private handleLost = (e: Event) => { e.preventDefault(); }; // 復帰を許す
   private handleRestored = () => { this.engine.restore(); this.shadedFor = ""; this.dirty = true; };
 
@@ -322,6 +341,7 @@ export class UpliftScene {
     this.engine.setSize(w, h, this.ratio);
     this.labels.setSize(w, h);
     this.rig.setSize(w, h);
+    this.aim?.place(this.rig.centre);
     this.dirty = true;
   }
   private setRatio(ratio: number) {
@@ -330,13 +350,10 @@ export class UpliftScene {
     this.engine.setSize(this.w, this.h, ratio);
     this.ground.setPixel(ratio);
   }
-  /** 描くのが追いつかない端末では、画素の細かさを少しずつ下げる。上げ直すと行き来するので、下げるだけ */
+  /** 描くのが追いつかない端末では、画素の細かさを下げる。下げても速くならなければ元に戻す（端末が描く回数を抑えているとき） */
   private pace(ms: number) {
     if (this.tier === "low" || this.minFrameMs || ms > 400) return;
-    this.slow = ms > 26 ? this.slow + 1 : Math.max(0, this.slow - 2);
-    if (this.slow < 45 || this.ratio <= 0.8) return;
-    this.slow = 0;
-    this.setRatio(Math.max(0.8, this.ratio * 0.82));
+    if (this.adjust.push(ms)) this.setRatio(this.adjust.ratio);
   }
 
   private frame(time: number) {
@@ -376,6 +393,7 @@ export class UpliftScene {
     c.removeEventListener("pointermove", this.handleMove);
     c.removeEventListener("pointerleave", this.handleLeave);
     c.removeEventListener("wheel", this.handleWheel);
+    c.removeEventListener("keydown", this.handleKey);
     c.removeEventListener("webglcontextlost", this.handleLost);
     c.removeEventListener("webglcontextrestored", this.handleRestored);
     this.unblock();
@@ -383,6 +401,7 @@ export class UpliftScene {
     this.setMarks([]);
     this.rig.dispose();
     this.labels.domElement.remove();
+    this.aim?.dispose();
     this.ground.dispose();
     this.field.forEach((t) => t.dispose());
     this.drawer.dispose();

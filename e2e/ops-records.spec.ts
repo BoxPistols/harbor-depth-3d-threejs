@@ -1,5 +1,5 @@
 // 業務の画面：記録（しゅんせつ要望・再測深依頼・操業メモ）の作成・閲覧・更新・削除
-import { test, expect, ui } from "./fixtures";
+import { test, expect, ui, waitForScene } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 // 記録のCRUDだけを確かめるので、3Dの描画は1秒に2回に抑える。
@@ -176,4 +176,52 @@ test("モックAPIの呼び出しが記録される", async ({ page }) => {
   const log = u.detail.locator(".apilog li");
   await expect(log.filter({ hasText: "PATCH" }).first()).toContainText("/records/r-1");
   await expect(log.filter({ hasText: "GET" }).first()).toContainText("200");
+});
+
+test("断面を引いている途中で記録を開くと、断面は引き終える。3Dを押しても、入力が消えない", async ({ page }) => {
+  const u = ui(page), f = form(page);
+  await waitForScene(page);
+  await u.view.getByRole("button", { name: "断面を引く" }).click();
+  await expect(page.getByText("断面の初めの点を")).toBeVisible();
+  await u.tab("記録").click();
+  await u.item(/中の航路の浅い所/).click();
+  await expect(page.getByText("断面の初めの点を")).toHaveCount(0);
+  await f.memo.fill("書きかけの申し送り");
+  const box = (await page.locator(".view canvas").boundingBox())!;
+  for (const x of [0.45, 0.55]) await page.mouse.click(box.x + box.width * x, box.y + box.height * 0.6);
+  await expect(f.memo).toHaveValue("書きかけの申し送り");
+});
+
+test("書いている途中で3Dや一覧の別の物を押しても、入力が消えない。書きかけが無ければ、3Dで選べる", async ({ page }) => {
+  const u = ui(page), f = form(page);
+  await waitForScene(page);
+  await u.item(/中の航路/).click();
+  await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
+  await f.memo.fill("書きかけの申し送り");
+  const box = (await page.locator(".view canvas").boundingBox())!, press = () => page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.6);
+  await press();
+  const notice = page.getByText("書きかけの記録です");
+  await expect(notice).toBeVisible();
+  await expect(f.memo).toHaveValue("書きかけの申し送り");
+  // 3Dの上のボタン・一覧の別の行・業務の流れ・立場・「区画を見る」でも、同じように残す
+  const others = [u.view.getByRole("button", { name: "断面" }), u.item(/港口の外の航路/), u.flow.getByRole("button").nth(1), u.role("漁業者"), u.detail.getByRole("button", { name: "区画を見る" })];
+  for (const b of others) {
+    await page.getByRole("button", { name: "知らせを閉じる" }).click();
+    await b.click();
+    await expect(notice).toBeVisible();
+    await expect(f.memo).toHaveValue("書きかけの申し送り");
+  }
+  await u.view.getByRole("button", { name: "全体に戻す" }).click(); // 眺めだけを戻す
+  await expect(f.memo).toHaveValue("書きかけの申し送り");
+  // 閉じると下書きは残らない。もう一度作って保存すると、また3Dで選べる
+  await u.detail.getByRole("button", { name: "閉じる" }).click();
+  await expect(u.heading()).toHaveText("中の航路");
+  await expect(notice).toHaveCount(0);
+  await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
+  await expect(f.memo).not.toHaveValue("書きかけの申し送り");
+  await f.memo.fill("書き直した申し送り");
+  await f.save.click();
+  await expect(f.message).toContainText("保存しました");
+  await press();
+  await expect(f.memo).toHaveCount(0);
 });

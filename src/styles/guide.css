@@ -25,7 +25,8 @@
 .cut .profile { width: 100%; }
 .toggle:disabled { opacity: 0.5; border-color: var(--line); cursor: default; }
 .panel input[type="range"]:disabled { opacity: 0.4; }
-.guide details .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guide details summary { white-space: nowrap; }
+.guide details .file { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 720px) { .guide-top .exag { margin-left: 0; } }
 /* 携帯の画面：凡例は1行に詰め、半分の高さの板にも断面の図が入るようにする（条件は useCompact.ts と同じ） */

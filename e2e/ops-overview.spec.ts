@@ -56,11 +56,17 @@ test.describe("立場を切り替える", () => {
 });
 
 test.describe("業務の流れの番号で移る", () => {
+  // 港のデータを読み終えるまでは、番号を押しても進まない
+  test.beforeEach(async ({ page }) => { await expect(ui(page).item(/中の航路/)).toBeVisible(); });
   test("管理者：1〜5", async ({ page }) => {
     const u = ui(page);
     const step = (n: number) => u.flow.getByRole("button").nth(n - 1);
     await step(2).click();
     await expect(u.heading()).toHaveText("中の航路");
+    // 3番目を押すと、見積もりの節が見える所まで動く
+    await step(3).click();
+    await expect(step(3)).toHaveAttribute("aria-current", "step");
+    await expect(u.detail.getByRole("heading", { name: /しゅんせつの見積もり/ })).toBeInViewport();
     await step(4).click();
     await expect(u.heading()).toHaveText("しゅんせつ要望を作る");
     await expect(step(4)).toHaveAttribute("aria-current", "step");
@@ -69,6 +75,32 @@ test.describe("業務の流れの番号で移る", () => {
     await step(1).click();
     await expect(u.heading()).toHaveText("港の全体");
   });
+  test("3で節へ動いたあと、別の区画を選ぶと先頭から見せる。詳細をたたんでいれば、開いてから動く", async ({ page }) => {
+    const u = ui(page), step = (n: number) => u.flow.getByRole("button").nth(n - 1);
+    const estimate = u.detail.getByRole("heading", { name: /しゅんせつの見積もり/ });
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await step(3).click();
+    await expect(estimate).toBeInViewport();
+    await u.item(/東の泊地/).click();
+    await expect(u.heading()).toHaveText("東の泊地");
+    await expect(u.heading()).toBeInViewport({ ratio: 1 });
+    await step(3).click();
+    await expect(estimate).toBeInViewport();
+    await step(2).click();
+    await expect(u.heading()).toBeInViewport({ ratio: 1 });
+    // 技術ガイドから戻ると、区画の先頭（2番目）から始まる
+    await step(3).click();
+    const nav = page.getByRole("navigation", { name: "画面" });
+    await nav.getByRole("link", { name: "技術ガイド" }).click();
+    await nav.getByRole("link", { name: "業務の画面" }).click();
+    await expect(step(2)).toHaveAttribute("aria-current", "step");
+    await expect(u.heading()).toBeInViewport({ ratio: 1 });
+    // たたんだ詳細は、開いてから見積もりの節へ動く
+    await page.locator(".fold.is-right").click();
+    await expect(u.detail).toBeHidden();
+    await step(3).click();
+    await expect(estimate).toBeInViewport();
+  });
   test("データ収集：3は漁船を選ぶ", async ({ page }) => {
     const u = ui(page);
     await u.role("データ収集").click();
@@ -76,6 +108,30 @@ test.describe("業務の流れの番号で移る", () => {
     await expect(u.tab("漁船")).toHaveAttribute("aria-selected", "true");
     await expect(u.heading()).toHaveText("第一 海幸丸");
   });
+  test("漁業者：3は断面を読む。一覧から漁船を選んでも、3へは進まない", async ({ page }) => {
+    const u = ui(page), step = (n: number) => u.flow.getByRole("button").nth(n - 1);
+    await u.role("漁業者").click();
+    await step(3).click();
+    await expect(step(3)).toHaveAttribute("aria-current", "step");
+    await expect(u.detail.getByRole("heading", { name: "区画を通る断面" })).toBeInViewport();
+    await u.tab("漁船").click();
+    await u.item(/海幸丸/).click();
+    await expect(step(2)).toHaveAttribute("aria-current", "step");
+  });
+});
+
+test("別の画面から戻ると、立場・選んだ区画・時期が、離れる前のまま", async ({ page }) => {
+  const u = ui(page);
+  await u.role("漁業者").click();
+  await u.item(/東の泊地/).click();
+  await u.view.getByRole("group", { name: "いつの見込みか" }).getByRole("slider").fill("3");
+  const nav = page.getByRole("navigation", { name: "画面" });
+  await nav.getByRole("link", { name: "技術ガイド" }).click();
+  await expect(page).toHaveURL(/#\/guide/);
+  await nav.getByRole("link", { name: "業務の画面" }).click();
+  await expect(u.role("漁業者")).toHaveAttribute("aria-pressed", "true");
+  await expect(u.heading()).toHaveText("東の泊地");
+  await expect(u.detail).toContainText("3年後の見込み");
 });
 
 test.describe("3Dの表示", () => {

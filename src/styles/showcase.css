@@ -1,13 +1,14 @@
 /* 展示会モード：一覧・詳細・操作を隠して、3Dだけを見せる。状態の帯はデータの断りを持つので残す */
 .is-showcase :is(.bar, .board, .browser, .detail, .stage) { display: none; }
+.is-showcase .aim { display: none; }
 .is-showcase .statusbar .readout, .is-showcase .statusbar dl { display: none; }
-.showcase { position: absolute; z-index: 3; left: 24px; bottom: 56px; width: min(520px, calc(100% - 48px)); padding: 18px 22px; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
-.showcase .end { position: absolute; top: 6px; right: 8px; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: none; font-size: 13px; color: var(--muted); cursor: pointer; pointer-events: auto; }
+.showcase { position: absolute; z-index: 3; left: 24px; bottom: 56px; width: min(520px, calc(100% - 48px)); padding: 18px 22px; display: flex; flex-direction: column; gap: 4px; }
+.showcase .end { position: absolute; top: 6px; right: 8px; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: none; font-size: 13px; color: var(--muted); cursor: pointer; }
 .showcase .end:hover { background: var(--veil); color: var(--fg); }
 .showcase .cap { padding-right: 76px; font-size: 24px; font-weight: 700; line-height: 1.35; }
 .showcase .csub { font-size: 14px; color: var(--muted); }
-.showcase .chint { margin-top: 6px; font-size: 12px; color: var(--muted); }
-.snav { display: flex; align-items: center; gap: 8px; margin-top: 12px; pointer-events: auto; }
+.showcase .chint { flex: 1 0 100%; margin-top: -2px; font-size: 12px; color: var(--muted); }
+.snav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin-top: 12px; }
 .snums { flex: 1; display: flex; align-items: center; gap: 4px; }
 .snav button { border: 0; background: none; padding: 0; cursor: pointer; }
 .snav .icon { display: grid; place-items: center; width: 36px; height: 44px; border-radius: var(--r-ctl); }
@@ -19,6 +20,8 @@
 .snav .num::before, .snav .num i { content: ""; position: absolute; left: 0; top: 20px; height: 4px; border-radius: 2px; }
 .snav .num::before { width: 100%; background: var(--veil-strong); }
 .snav .num:hover::before { background: var(--muted); }
+/* 止めて1枚ずつ見せているときも、いまの場面が分かるように、線の全体に色を敷く */
+.snav .num[aria-current="step"]::before { background: color-mix(in oklch, var(--accent) 45%, var(--veil-strong)); }
 .snav .num i { width: 0; background: var(--accent); }
 .snav .num[aria-current="step"] i { width: 100%; }
 .snav .sound { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px; border-radius: var(--r-ctl); font-size: 13px; }
