@@ -60,7 +60,7 @@ export function Overview({ rows, records, role, years, geo, lead, onZone, onTour
       <dl className="sums">
         <Fact label="必要水深を下回る">{count((r) => r.stats.status === "danger")}<i>区画</i></Fact>
         <Fact label="1年以内の見込み">{count((r) => r.stats.status === "caution")}<i>区画</i></Fact>
-        {role === "admin" && <Fact label={`掘る土量（余掘り${OVERDIG}m込み）`} help="volume">{m3(volume)}</Fact>}
+        {role === "admin" && <Fact label="掘る土量（余掘り込み）" help="volume">{m3(volume)}</Fact>}
         <Fact label="データが30日より古い" help="fresh">{count((r) => r.fresh.days > STALE_DAYS)}<i>区画</i></Fact>
         <Fact label="未完了の記録">{records.filter((r) => r.status !== "done").length}<i>件</i></Fact>
       </dl>

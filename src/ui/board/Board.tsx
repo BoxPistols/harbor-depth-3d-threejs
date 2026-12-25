@@ -123,7 +123,9 @@ export function Board({ size, onSize, view = "list", peek = 128, onBack, childre
   const swallow = (e: MouseEvent) => {
     // 一覧から何かを選ぶ直前の位置。スクロールの知らせは描画の後に届くので、間に合わないことがある
     if (size !== "peek" && inner.current) tops.current[part] = inner.current.scrollTop;
-    if (view === "list" || (!compact && (e.target as Element).closest(".browser"))) opener.current = (e.target as Element).closest<HTMLElement>(".board-in button");
+    // 広い画面では、詳細を開いたまま一覧の別の行を選べるので、行を選ぶたびに覚え直す
+    const pressed = (e.target as Element).closest<HTMLElement>(".board-in button");
+    if (view === "list" || pressed?.matches(".oitem")) opener.current = pressed;
     if (dragged.current) { e.preventDefault(); e.stopPropagation(); }
   };
   // たたんであるときは、文字の所を押しても開く

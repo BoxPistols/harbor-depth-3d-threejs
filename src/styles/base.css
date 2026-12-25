@@ -48,5 +48,5 @@ code, pre, kbd { font-family: var(--mono); }
 .aim::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; background: var(--focus); }
 canvas:focus-visible ~ .label-host .aim { visibility: visible; }
 .label-host { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
-.fallback { display: grid; place-items: center; height: 100%; color: var(--muted); padding: 24px; text-align: center; }
-.fallback p { display: flex; gap: 8px; align-items: center; max-width: 32em; }
+.fallback { display: grid; place-items: center; align-content: center; gap: 12px; height: 100%; color: var(--muted); padding: 24px; text-align: center; }
+.fallback p { display: flex; gap: 8px; align-items: center; max-width: 32em; text-wrap: balance; word-break: auto-phrase; }

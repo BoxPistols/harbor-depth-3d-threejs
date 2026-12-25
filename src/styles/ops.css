@@ -105,7 +105,7 @@
 .legend .m-unknown { background: repeating-linear-gradient(135deg, var(--muted) 0 1.5px, transparent 1.5px 4px); }
 .legend .ramp { width: 120px; }
 .stage .hint { display: flex; align-items: center; gap: 12px; padding: 8px 14px; font-size: 13px; font-weight: 600; }
-.stage .hint button { border: 0; background: none; padding: 0; font-weight: 400; color: var(--accent); cursor: pointer; }
+.stage .hint button { flex: none; white-space: nowrap; border: 0; background: none; padding: 0; font-weight: 400; color: var(--accent); cursor: pointer; }
 .view.is-cutting canvas { cursor: crosshair; }
 
 .tools { right: 0; bottom: 64px; display: flex; flex-direction: column; padding: 3px; }

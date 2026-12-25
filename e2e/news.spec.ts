@@ -71,6 +71,11 @@ test("開いている間に新しい版が公開されると、読み込み直�
   await comeBack();
   await expect(notice).toContainText("新しい版が公開されました");
   await expect(notice.getByRole("button", { name: "読み込み直す" })).toBeVisible();
+  // 低い画面や狭い画面でも、入力を保存するよう断る
+  for (const size of [{ width: 1366, height: 650 }, { width: 390, height: 664 }]) {
+    await page.setViewportSize(size);
+    await expect(notice.getByText("保存してから読み込み直してください")).toBeInViewport({ ratio: 1 });
+  }
   await notice.getByRole("button", { name: "あとで" }).click();
   await expect(notice).toHaveCount(0);
 });

@@ -6,7 +6,7 @@ import type { Update } from "./updates";
 export function UpdateNotice({ update, newer, onOpen, onClose }: { update: Update | null; newer: boolean; onOpen: () => void; onClose: () => void }) {
   if (!newer && !update) return null;
   return (
-    <section className="update-notice" aria-label="更新の知らせ">
+    <section className={`update-notice${newer ? " is-newer" : ""}`} aria-label="更新の知らせ">
       <div role="status">
         <p className="update-kind"><Icon name={newer ? "refresh" : "bell"} size={14} />{newer ? "新しい版が公開されました" : "更新しました"}</p>
         <p className="update-title">{newer ? "読み込み直すと、新しい画面になります" : update!.title}</p>

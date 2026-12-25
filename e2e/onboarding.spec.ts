@@ -112,6 +112,12 @@ test.describe("キーボードの位置", () => {
     await page.keyboard.press("Enter");
     await expect(u.detail).toContainText("保存しました");
     await expect(save).toBeFocused();
+    // 保存済みの記録を書き足して、もう一度保存したとき
+    await u.detail.locator("textarea").fill("書き足し");
+    await save.focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => JSON.stringify({ ...localStorage }).includes("書き足し"))).toBe(true);
+    await expect(save).toBeFocused();
   });
 
   test("断面を引き始めると3Dへ移り、「引き直す」でも移る", async ({ page }) => {

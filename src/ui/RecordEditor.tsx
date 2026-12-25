@@ -176,7 +176,8 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
         <textarea rows={3} maxLength={500} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={coarse ? undefined : `Enterで改行。保存は ${SAVE_KEY}`} />
       </label>
       <div className="actions">
-        <button ref={submit} type="submit" className="btn primary" disabled={busy}><Icon name="save" />保存{!coarse && <kbd>{SAVE_KEY}</kbd>}</button>
+        {/* disabled にすると、キーボードの位置が画面の先頭へ戻る。2度目の保存は save() が止める */}
+        <button ref={submit} type="submit" className="btn primary" aria-disabled={busy || undefined}><Icon name="save" />保存{!coarse && <kbd>{SAVE_KEY}</kbd>}</button>
         <button type="button" className="btn" onClick={() => onZone(zoneId)}><Icon name="target" />区画を見る</button>
         {record && <button type="button" className={`btn push${armed ? " danger" : ""}`} onClick={remove} disabled={busy}><Icon name="trash" />{armed ? "もう一度押すと削除" : "削除"}</button>}
       </div>

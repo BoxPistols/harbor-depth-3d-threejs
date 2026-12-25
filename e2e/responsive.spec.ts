@@ -478,6 +478,18 @@ test.describe("更新の知らせ", () => {
     const n = (await notice.boundingBox())!, d = (await page.locator(".dock").boundingBox())!, t = (await page.locator(".tools").boundingBox())!;
     expect(n.y).toBeGreaterThanOrEqual(d.y + d.height);
     expect(n.y).toBeGreaterThanOrEqual(t.y + t.height);
+    // 詳細を開いている間と、板をたたんでいる間は、板のボタンをふさがないように引っ込む
+    const u = ui(page);
+    await u.item(/中の航路/).tap();
+    await expect(notice).toBeHidden();
+    await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).tap({ trial: true });
+    const stick = (await u.detail.locator(".actions.stick").boundingBox())!, b = (await board(page).boundingBox())!;
+    expect(b.y + b.height - stick.y - stick.height, "ボタンの帯は板の下の端に付く").toBeLessThan(4);
+    await page.getByRole("button", { name: "一覧", exact: true }).tap();
+    await expect(notice).toBeVisible();
+    // 一覧の終わりは、知らせの上まで送れる
+    const end = await page.locator(".board-in").evaluate((e) => { e.scrollTop = e.scrollHeight; const last = [...e.querySelectorAll("button, a")].filter((b) => b.getBoundingClientRect().height).at(-1)!; return last.getBoundingClientRect().bottom; });
+    expect(end).toBeLessThanOrEqual((await notice.boundingBox())!.y);
     // メニューを開いている間は引っ込み、メニューの中を押せる
     await page.getByRole("button", { name: "メニュー" }).click();
     await expect(notice).toBeHidden();

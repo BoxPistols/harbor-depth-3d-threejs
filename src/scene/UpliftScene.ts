@@ -319,9 +319,9 @@ export class UpliftScene {
   private handleLeave = () => { this.hover = null; this.onHover(null); };
   private handleWheel = () => { this.rig.cancel(); this.touch(); };
   private handleKey = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return; // ブラウザの拡大・縮小などのキー
     this.touch();
-    if (e.key.startsWith("Arrow")) this.rig.cancel();
+    if (e.key.startsWith("Arrow")) this.rig.cancel(); // Ctrlと矢印では、向きが変わる
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // ブラウザの拡大・縮小などのキー
     if (e.key === "+" || e.key === "=" || e.key === ";") this.zoomBy(0.8, 250);
     else if (e.key === "-") this.zoomBy(1.25, 250);
     else if (e.key === "Enter" && !e.repeat) {

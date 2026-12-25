@@ -74,7 +74,7 @@
   .board .actions.stick { margin: 0 -16px -16px; padding: 10px 16px; }
   .board[data-size="peek"] .actions.stick { display: none; }
   .board :is(.btn, .seg button, .toggle, .guide summary) { min-height: 40px; }
-  .actions .btn { min-height: 44px; }
+  .actions .btn, .board .actions .btn { min-height: 44px; }
   /* 16px より小さい欄に入ると、iPhone は画面を拡大してしまい、板と3Dの配置が崩れる */
   .board :is(input:not([type="range"], [type="checkbox"]), select, textarea) { font-size: 16px; }
 
@@ -121,7 +121,13 @@
   .app:has(.tour) .update-notice { display: none; }
   .update-actions .btn, .tour-nav .btn { min-height: 44px; }
   .update-title { margin-top: 0; font-size: 14px; }
-  .update-kind, .update-text { display: none; }
+  .update-notice:not(.is-newer) .update-text, .update-kind { display: none; }
+  /* 板が画面の下にあるときは、詳細のボタンやたたんだ板のタブをふさがないように、一覧へ戻るまで引っ込める。一覧の終わりは、知らせの上まで送れるようにする */
+  @media (orientation: portrait), (max-width: 559px) {
+    .app:not(.is-wide):has(.board:is([data-view="detail"], [data-size="peek"])) .update-notice { visibility: hidden; }
+    .app:has(.update-notice) .board[data-view="list"] .board-in { padding-bottom: 116px; }
+    .app:has(.update-notice.is-newer) .board[data-view="list"] .board-in { padding-bottom: 152px; }
+  }
 
   /* ---- 前に出る板：下から重ね、上に3Dの見える所を残す ---- */
   .welcome, .modal, .drawer { width: min(640px, 100vw); max-width: none; height: auto; max-height: 74dvh; margin: auto auto 0; border-width: 1px 1px 0; border-radius: 18px 18px 0 0; }
