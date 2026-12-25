@@ -6,13 +6,19 @@ import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { WideButton, WideExit } from "../ui/wide/WideButton";
 import { useWide } from "../ui/wide/useWide";
+import { SoundButton } from "../ui/SoundButton";
+import type { SoundScene } from "../lib/harbor-sound";
 import { blockDoubleTouch, blockTouch } from "../lib/touch";
+import { useSound } from "../react/useSound";
 import { DiveScene, type DiveHud } from "../scene/dive/DiveScene";
 import { openSea } from "../scene/dive/seas";
 import { BONUS, SITES, diveHrefOf, siteFromHash, startAt, type DiveSite, type SeaId } from "../scene/dive/sites";
 
 /** スティックを端まで倒したときの、中心からの距離（px） */
 const STICK_REACH = 44;
+
+/** 海ごとの音 */
+const TUNES: Record<SeaId, SoundScene> = { harbor: "dive-harbor", "blue-cave": "dive-cave", tropical: "dive-reef" };
 
 const meters = (v: number) => `${Math.max(0, v).toFixed(1)}m`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -35,6 +41,7 @@ export function DivePage() {
   const [picking, setPicking] = useState(() => !siteFromHash(window.location.hash));
   const [drifting, setDrifting] = useState(false);
   const [wide, setWide] = useWide(!!failed);
+  const { sound, on: soundOn, turn: turnSound } = useSound();
   const { site } = dive, here = progress === null && shown ? shown : site, made = (s: DiveSite) => s.sea !== "harbor";
 
   useEffect(() => {
@@ -49,11 +56,15 @@ export function DivePage() {
     }
     // ?fps=2のように付けると描く回数を抑える（e2e用）
     scene.setMaxFps(Number(new URLSearchParams(window.location.search).get("fps")) || 0);
-    scene.onHud = setHud;
+    scene.onHud = (h) => { setHud(h); sound.setDepth(h.depth); };
+    scene.onBreath = (seconds) => sound.breathe(seconds);
     scene.onDriftEnd = () => setDrifting(false);
     stage.current = { scene, sea: null };
     return () => { stage.current = null; scene.dispose(); };
-  }, []);
+  }, [sound]);
+
+  // 音は、海を選んだところで、その海のものへ移る
+  useEffect(() => sound.setScene(TUNES[here.sea]), [sound, here.sea]);
 
   useEffect(() => {
     const now = stage.current;
@@ -122,6 +133,7 @@ export function DivePage() {
         <BackLink />
         <button type="button" className="btn glass-btn" onClick={() => setPicking(true)}><Icon name="pin" />ポイント<span className="dive-site">{here.name}</span></button>
         {!failed && <WideButton className="btn glass-btn" onClick={() => setWide(true)} />}
+        <SoundButton className="btn glass-btn dive-sound" on={soundOn} onClick={() => turnSound(!soundOn)} />
       </nav>
 
       {swimming && hud && (

@@ -27,6 +27,11 @@ float swell(vec2 p) {
 
 void main() {
   vec3 v = normalize(vDir), col;
+  // 仕上げで、ずらした跡をまわりと平均して消してよいか（0なら消す、1なら残す）。真上に近い海面の細かい波は、ぼかさずに残す
+  float keep = 1.0;
+#ifndef DIVE_LOW
+  keep = smoothstep(0.12, 0.4, v.y);
+#endif
   if (v.y > 0.002) {
     // 見上げた向き：視線が海面に当たる所まで進む
     float s = max(-cameraPosition.y, 0.0) / v.y;
@@ -48,7 +53,7 @@ void main() {
     // 水平より下：どこまでも水が続く
     col = waterLight(v, 200.0);
   }
-  gl_FragColor = vec4(max(col, 0.0), 1.0);
+  gl_FragColor = vec4(max(col, 0.0), keep);
   ${OUTPUT}
 }`;
 
@@ -145,7 +150,7 @@ export class Snow {
 const BUBBLE_MAX = 96;
 /** 息を吐く間隔（秒）と、吐いている時間（秒） */
 const BREATH_EVERY = 4.6;
-const BREATH_OUT = 1.3;
+export const BREATH_OUT = 1.3;
 /** 泡が上る速さ（m/秒）。大きい泡ほど速い */
 const BUBBLE_RISE = 0.42;
 
@@ -220,10 +225,11 @@ export class Bubbles {
     this.owed = 0;
   }
 
-  /** dt秒だけ進める。mouthは口元の位置、rightは右を向く単位ベクトル、tは経った時間（揺れに使う） */
+  /** dt秒だけ進める。mouthは口元の位置、rightは右を向く単位ベクトル、tは経った時間（揺れに使う）。息を吐き始めたらtrueを返す */
   update(dt: number, t: number, mouth: THREE.Vector3, right: { x: number; z: number }) {
     this.breath += dt;
-    if (this.breath > BREATH_EVERY) this.breath -= BREATH_EVERY;
+    const began = this.breath > BREATH_EVERY;
+    if (began) this.breath -= BREATH_EVERY;
     if (this.breath < BREATH_OUT) {
       // 吐いている間は、1秒に26個ほど出す
       this.owed += dt * 26;
@@ -261,6 +267,7 @@ export class Bubbles {
     const geo = this.points.geometry;
     geo.attributes.position.needsUpdate = true;
     geo.attributes.aSize.needsUpdate = true;
+    return began;
   }
 
   dispose() {

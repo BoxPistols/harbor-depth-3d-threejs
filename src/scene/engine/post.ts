@@ -40,8 +40,20 @@ const FINISH = /* glsl */ `
     c = mix(c, c * c * (3.0 - 2.0 * c), 0.28);
     return clamp(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.16), 0.0, 1.0);
   }
+  // 描いた物の色。aが1より小さい画素（水の中の光など、取る位置を画素ごとにずらして描いた所）は、まわり9画素の同じ種類の画素と平均する。
+  // ずらし方は3×3の中でほぼ均等に散るので、平均するとずらした跡が消える。物の輪郭の外へは混ぜない
+  vec3 seen(ivec2 at) {
+    vec4 here = texelFetch(tScene, at, 0);
+    if (here.a > 0.99) return here.rgb;
+    ivec2 last = textureSize(tScene, 0) - 1; vec4 sum = vec4(0.0);
+    for (int i = 0; i < 9; i++) {
+      vec4 c = texelFetch(tScene, clamp(at + ivec2(i % 3 - 1, i / 3 - 1), ivec2(0), last), 0);
+      sum += vec4(c.rgb, 1.0) * max(1.0 - c.a, 0.0);
+    }
+    return mix(sum.rgb / max(sum.a, 1e-4), here.rgb, here.a);
+  }
   void main() {
-    vec3 c = mix(texelFetch(tScene, ivec2(gl_FragCoord.xy), 0).rgb, textureLod(tBloom, vUv, 0.0).rgb, uBloom);
+    vec3 c = mix(seen(ivec2(gl_FragCoord.xy)), textureLod(tBloom, vUv, 0.0).rgb, uBloom);
     c = clamp(toneMapNeutral(max(c, 0.0)), 0.0, 1.0);
     c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));   // リニア → sRGB
     if (uGrade > 0.0) c = mix(c, develop(c), uGrade);

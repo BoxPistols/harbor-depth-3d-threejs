@@ -98,11 +98,12 @@ vec3 downwelling(float depth) { return exp(-uKd * max(depth, 0.0)); }
 vec2 surfaceOf(vec3 p) { return p.xz - uSunRefr.xz / uSunRefr.y * p.y; }
 
 // 海面の波が光を集めた所と散らした所の濃淡（平均が1）。海面の位置qで引く。筋は網模様よりずっと太いので、ぼかして引く。
-// 光の筋を取る点の間隔が広い段では、さらにぼかして、点のずれが粒の模様に見えないようにする
-float beamAt(vec2 q) {
-  float a = textureLod(uCausticMap, q / ${(CAUSTIC_TILE * 1.7).toFixed(2)} + uTime * 0.002, 4.2 - CAUSTIC_FINER + BEAM_BLUR).g, b = textureLod(uCausticMap, q.yx / ${(CAUSTIC_TILE * 4.3).toFixed(2)} - uTime * 0.0013, 3.4 - CAUSTIC_FINER + BEAM_BLUR).g;
+// 点と点の間隔が広いときは、blurでさらにぼかして、間の濃淡を取りこぼさないようにする
+float beamAt(vec2 q, float blur) {
+  float a = textureLod(uCausticMap, q / ${(CAUSTIC_TILE * 1.7).toFixed(2)} + uTime * 0.002, 4.2 - CAUSTIC_FINER + blur).g, b = textureLod(uCausticMap, q.yx / ${(CAUSTIC_TILE * 4.3).toFixed(2)} - uTime * 0.0013, 3.4 - CAUSTIC_FINER + blur).g;
   return clamp(1.0 + (a * ${CAUSTIC_MAX.toFixed(1)} - 1.0) * 1.5 + (b * ${CAUSTIC_MAX.toFixed(1)} - 1.0) * 1.1, 0.0, 4.0);
 }
+float beamAt(vec2 q) { return beamAt(q, BEAM_BLUR); }
 
 // 視線に沿って、水が散らす光を足し合わせる。深さdepth0の点から、向きvへ距離sまで。
 // 下向きの光はexp(-Kd·深さ)に、目に届くまでにexp(-c·距離)に減る。この積の積分は式で解ける
@@ -314,8 +315,9 @@ export function diveMaterial(
       CAUSTIC_FINER: Math.log2(CAUSTIC_SIZES.high.size / CAUSTIC_SIZES[o.tier].size).toFixed(2),
       RAY_STEPS: taken,
       BEAM_BLUR: Math.max(0, Math.log2(RAY_STEPS.high.backdrop / steps.backdrop)).toFixed(2),
-      // 背景の水では、画素ごとに取る位置をずらして、段の縞を目立たなくする（隣の画素と値が離れる並べ方）。
-      // 物の表面でずらすと、細かい網目の模様が面に乗って見えるので、ずらさない
+      // 背景の水では、画素ごとに取る位置をずらして、段の縞をなくす（隣の画素と値が離れる並べ方）。
+      // ずらした跡は細かい網目に見えるので、仕上げ（post）で、まわり9画素を平均して消す。
+      // 物の表面では平均すると模様までぼけるので、ずらさない
       RAY_JITTER: backdrop ? "fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))" : "0.5",
       ...o.defines, ...rest.defines,
     },

@@ -1,5 +1,5 @@
 // 展示会に向けた見せ方：航跡の再生と、展示会モード（自動で見どころを順に見せる）。大きい入口は first-visit.spec.ts
-import { test, expect, ui, waitForScene } from "./fixtures";
+import { test, expect, ui, waitForScene, listen } from "./fixtures";
 
 test.beforeEach(() => { test.slow(); });
 
@@ -71,13 +71,7 @@ test("展示会モード：区画を選んだ場面で終えても、全体の�
 
 test("展示会モード：サウンドをONにしても続き、最初の場面から音が鳴る", async ({ page }) => {
   test.setTimeout(60_000);
-  // 鳴らした音の数を数える（音そのものは聞けないので、音を作った回数で確かめる）
-  await page.addInitScript(() => {
-    const w = window as unknown as { __tones: number };
-    w.__tones = 0;
-    const orig = AudioContext.prototype.createOscillator;
-    AudioContext.prototype.createOscillator = function () { w.__tones++; return orig.call(this); };
-  });
+  const { tones } = await listen(page);
   const u = ui(page);
   await page.goto("/");
   await waitForScene(page);
@@ -90,7 +84,6 @@ test("展示会モード：サウンドをONにしても続き、最初の場面
   await expect(sound).toContainText("ON");
   await expect(show).toBeVisible();
   // オンの合図と海の揺れ（6つ）に加えて、最初の場面の和音（9つ）が鳴る
-  const tones = () => page.evaluate(() => (window as unknown as { __tones: number }).__tones);
   await expect.poll(tones, { timeout: 15_000 }).toBeGreaterThanOrEqual(15);
   // 場面を移ると、その場面の和音（9つ）が新しく始まる
   const before = await tones();

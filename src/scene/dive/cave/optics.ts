@@ -2,13 +2,15 @@
 // 視線に沿って水が散らす光を足し合わせるので、口の外の明るい水がにじみ、奥の岩が影の形になって浮かぶ
 import type { Lighting } from "../optics";
 import { SUNMAP_GLSL } from "../sunmap";
-import { CRACK } from "./shape";
+import { CRACK, CRACK_MAP } from "./shape";
 
 export const CAVE_LIGHT: Lighting = {
   point: /* glsl */ `
 ${SUNMAP_GLSL}
 uniform sampler3D uField, uRockField;
 uniform vec3 uFieldMin, uFieldSpan, uRockMin, uRockSpan, uMouth;
+uniform sampler2D uCrack;
+uniform vec3 uShaft;
 // 点pの明るさ：光の来る向き（x・y・z）と、全方向の平均
 vec4 fieldAt(vec3 p) { return texture(uField, (p - uFieldMin) / uFieldSpan); }
 // 海面から点pまで、光が水の中を通ってきた道のおよその長さ（m）。奥ほど長く、青くなる
@@ -28,7 +30,32 @@ vec3 ambientLight(vec3 p, vec3 n) {
 float sunSoft(vec3 p, vec3 n) { return sunSoft(p, n, 2.2); }
 // 口の外の水か（0〜1）
 float outer(vec3 p) { return smoothstep(uMouth.z - 4.0, uMouth.z + 3.0, p.z); }
-// 点pの水が、目の方へ散らす光。水の粒は光を前へ散らすので、光の来る方を見るほど明るい
+// 点oから向きvへ距離sまでの、割れ目から差す日の柱が散らす光。柱を通る区間だけを細かく取り、間隔に合わせてぼかした絵を引くので、
+// 点の数が少なくても、点々や段が出ない
+vec3 shaftLight(vec3 o, vec3 v, float s) {
+  // 柱の中の点は、日差しをさかのぼると、海面の円（uShaft：中心と半径）の中に着く。視線を海面へ写した線が、円を通る区間を求める
+  vec2 q = surfaceOf(o), d = v.xz - uSunRefr.xz / uSunRefr.y * v.y, a = q - uShaft.xy;
+  float bb = max(dot(d, d), 1e-5), ab = dot(a, d), in2 = ab * ab - bb * (dot(a, a) - uShaft.z * uShaft.z);
+  if (in2 <= 0.0) return vec3(0.0);
+  float from = max((-ab - sqrt(in2)) / bb, 0.0), to = min((-ab + sqrt(in2)) / bb, min(s, 40.0));
+  if (to <= from) return vec3(0.0);
+  float gap = (to - from) / float(SHAFT_STEPS), wide = gap * length(d);
+  float soft = max(log2(wide * ${(CRACK_MAP.size / CRACK_MAP.half / 2).toFixed(2)}), 1.0), blur = max(log2(wide / 0.3), 0.0);
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < SHAFT_STEPS; i++) {
+    float t = from + gap * (float(i) + 0.5), depth = max(-o.y - v.y * t, 0.0);
+    vec2 at = q + d * t;
+    float lit = textureLod(uCrack, (at - vec2(${CRACK.x.toFixed(2)}, ${CRACK.z.toFixed(2)})) / ${(CRACK_MAP.half * 2).toFixed(1)} + 0.5, soft).r;
+#ifndef DIVE_LOW
+    lit *= beamAt(at, blur);
+#endif
+    sum += lit * exp(-uKd * depth * 1.2 - uC * t);
+  }
+  float toward = max(dot(v, -uSunRefr), 0.0);
+  // 暗さに慣れた目には、外の筋より強く見える
+  return sum * gap * 6.0 * (0.16 + 0.9 * toward * toward);
+}
+// 点pの水が、目の方へ散らす光（割れ目から差す日の柱は除く。shaftLightで足す）。水の粒は光を前へ散らすので、光の来る方を見るほど明るい
 vec3 glowAt(vec3 p, vec3 v) {
   vec4 f = fieldAt(p);
   // 面の明るさほどには持ち上げない（LIFTをほとんど戻す）。奥の水まで光ると、岩の影が霞んでしまう
@@ -42,8 +69,7 @@ vec3 glowAt(vec3 p, vec3 v) {
 #else
   float beam = beamAt(surfaceOf(p));
 #endif
-  // 割れ目から差す日は、暗さに慣れた目には、外の筋より強く見える
-  return light + sunOpen(p) * beam * mix(4.5, 1.0, outer(p)) * (0.16 + 0.9 * toward * toward) * exp(-uKd * max(-p.y, 0.0) * 1.2);
+  return light + step(uShaft.z, distance(surfaceOf(p), uShaft.xy)) * sunOpen(p) * beam * mix(4.5, 1.0, outer(p)) * (0.16 + 0.9 * toward * toward) * exp(-uKd * max(-p.y, 0.0) * 1.2);
 }
 vec3 waterLight(vec3 v, float s) {
   float reach = min(s, 36.0), last = 0.0;
@@ -54,19 +80,20 @@ vec3 waterLight(vec3 v, float s) {
     sum += glowAt(cameraPosition + v * t, v) * exp(-uC * t) * (next - last);
     last = next;
   }
-  sum *= uWater * SCATTER * uC;
+  sum = (sum + shaftLight(cameraPosition, v, s)) * uWater * SCATTER * uC;
   return s > reach ? sum + inscatter(max(-cameraPosition.y - v.y * reach, 0.0), v, s - reach) * exp(-uC * reach) : sum;
 }
-// 岩に当たるまで進む。当たらなければ-1
+// 岩に当たるまで進む。当たらなければ-1。
+// 岩をかすめて進む向きでは、少しずつしか進めないまま回数を使い切る。すぐ近くに岩があるので、当たったものとして扱う
 float toRock(vec3 p, vec3 v, float far) {
   float t = 0.3;
   for (int i = 0; i < ROCK_STEPS; i++) {
     float d = texture(uRockField, (p + v * t - uRockMin) / uRockSpan).r;
     if (d < 0.08) return t;
     t += max(d * 0.9, 0.15);
-    if (t > far) break;
+    if (t > far) return -1.0;
   }
-  return -1.0;
+  return t;
 }
 vec3 mirrorLight(vec3 p, vec3 r) {
   float t = toRock(p, r, 45.0), s = t < 0.0 ? 45.0 : t;
@@ -75,7 +102,7 @@ vec3 mirrorLight(vec3 p, vec3 r) {
     float u = (float(i) + 0.5) * 0.2, at = s * u * u;
     sum += glowAt(p + r * at, r) * exp(-uC * at) * 0.4 * u * s;
   }
-  sum *= uWater * SCATTER * uC;
+  sum = (sum + shaftLight(p, r, s)) * uWater * SCATTER * uC;
   vec3 end = p + r * s;
   return sum + (t < 0.0 ? inscatter(max(-end.y, 0.0), r, 60.0) : vec3(0.1) * ambientLight(end, -r)) * exp(-uC * s);
 }

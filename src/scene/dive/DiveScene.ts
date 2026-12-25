@@ -9,7 +9,7 @@ import type { Tier } from "../engine/types";
 import { Caustics } from "./caustics";
 import { forwardOf, headingOf, lookDiver, stepDiver, type DiverInput, type DiverState } from "./diver";
 import { nearestOnDrift, stepDrift } from "./drift";
-import { Bubbles, Snow, makeBackdrop } from "./effects";
+import { BREATH_OUT, Bubbles, Snow, makeBackdrop } from "./effects";
 import { Pace } from "./pace";
 import type { Sea } from "./sea";
 
@@ -42,6 +42,8 @@ const HUD_EVERY = 100;
 const PREVIEW_TURN = 0.12;
 /** 段ごとの、画素の密度の上限 */
 const PIXEL_RATIO: Record<Tier, number> = { high: 1.5, medium: 1.25, low: 1 };
+/** 携帯のように画面が小さいときは、描く画素の数がこれに収まる所まで密度を上げる。追いつかない端末では Pace が下げる */
+const SMALL = { pixels: 800_000, ratio: 1.75 };
 /** lowで描く画素の数の上限。GPUの無い環境でも動かせるよう、大きい画面では粗く描いて引き伸ばす */
 const LOW_PIXELS = 600_000;
 
@@ -66,6 +68,8 @@ export class DiveScene {
   onHud?: (h: DiveHud) => void;
   /** 自分で泳ぎ始めて、「流れに乗る」が終わったとき */
   onDriftEnd?: () => void;
+  /** 息を吐き始めたとき（泡が出始めるとき）。secondsは、泡が出ている長さ */
+  onBreath?: (seconds: number) => void;
   readonly tier: Tier;
 
   private gl: THREE.WebGLRenderer;
@@ -108,7 +112,7 @@ export class DiveScene {
     this.tier = preview ? "low" : tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
     // 明るい海面と暗い海底が同じ画面に入るので、明るさを丸めて白飛びを抑える。lowのほかは、仕上げ（post）で1回だけ丸める
     this.gl.toneMapping = DETAIL[this.tier].samples ? THREE.NoToneMapping : THREE.NeutralToneMapping;
-    this.pace = new Pace(Math.min(PIXEL_RATIO[this.tier], window.devicePixelRatio));
+    this.pace = new Pace(this.density());
     this.drawer = createDrawer(this.gl);
     this.caustics = new Caustics(this.tier);
 
@@ -242,6 +246,13 @@ export class DiveScene {
     this.canvas.classList.remove("dragging");
   };
 
+  /** 描き始めの画素の密度 */
+  private density() {
+    const { clientWidth: w, clientHeight: h } = this.canvas, base = PIXEL_RATIO[this.tier];
+    const fine = this.tier === "medium" && w * h > 0 ? Math.min(SMALL.ratio, Math.sqrt(SMALL.pixels / (w * h))) : base;
+    return Math.min(Math.max(base, fine), window.devicePixelRatio);
+  }
+
   private resize() {
     const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
     const ratio = this.tier === "low" ? Math.min(this.pace.ratio, Math.sqrt(LOW_PIXELS / (w * h))) : this.pace.ratio;
@@ -309,7 +320,8 @@ export class DiveScene {
     const t = (u.uTime.value = this.timer.getElapsed());
     sea.update(dt, d);
     const f = forwardOf(d.yaw, 0);
-    bubbles.update(dt, t, this.mouth.set(d.x + f.x * 0.2, d.y - 0.2, d.z + f.z * 0.2), { x: Math.cos(d.yaw), z: Math.sin(d.yaw) });
+    const began = bubbles.update(dt, t, this.mouth.set(d.x + f.x * 0.2, d.y - 0.2, d.z + f.z * 0.2), { x: Math.cos(d.yaw), z: Math.sin(d.yaw) });
+    if (began) this.onBreath?.(BREATH_OUT);
   }
 
   private render({ sea, scene, post }: Dressed) {

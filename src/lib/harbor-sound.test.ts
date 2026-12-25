@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CHORD_STEPS, DEEP, HarborSound, SCORE, depthToNote, noteToHz, plan, type SoundScene } from "./harbor-sound";
+import { CHORD_STEPS, DEEP, HarborSound, SCORE, depthToNote, muffleAt, noteToHz, plan, type SoundScene } from "./harbor-sound";
 
 describe("水深を音にする", () => {
   it("浅いほど高い音で、5音音階（ド・レ・ミ・ソ・ラ）に乗る", () => {
@@ -24,6 +24,7 @@ describe("水深を音にする", () => {
 describe("場面ごとの音の作り", () => {
   const SCENES = Object.keys(SCORE) as SoundScene[];
   const steps = (scene: SoundScene, n = CHORD_STEPS * 2) => Array.from({ length: n }, (_, i) => plan(scene, i));
+  const DIVES = SCENES.filter((s) => SCORE[s].dive);
 
   it("どの場面も、最初の目で和音が始まり、8秒ごとに次の和音へ移る", () => {
     for (const s of SCENES) {
@@ -36,8 +37,8 @@ describe("場面ごとの音の作り", () => {
 
   it("鈴は8秒に3つまでにして、1秒より詰めて並べない", () => {
     for (const s of SCENES) {
-      const at = steps(s).flatMap((p, i) => (p.bell === null ? [] : [i]));
-      expect(at.length).toBeLessThanOrEqual(6);
+      const at = steps(s, CHORD_STEPS * 12).flatMap((p, i) => (p.bell === null ? [] : [i]));
+      for (let bar = 0; bar < 12; bar++) expect(at.filter((i) => Math.floor(i / CHORD_STEPS) === bar).length).toBeLessThanOrEqual(3);
       for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThan(2);
     }
   });
@@ -49,6 +50,20 @@ describe("場面ごとの音の作り", () => {
   it("水の下では、海も和音もこもらせる", () => {
     expect(SCORE.underwater.seaTone).toBeLessThan(SCORE.harbor.seaTone / 3);
     expect(SCORE.underwater.tone).toBeLessThan(SCORE.harbor.tone);
+  });
+
+  it("長く聞く潜る画面は、同じ和音と鈴の重なりが1分半は戻らない", () => {
+    expect(DIVES).toHaveLength(3);
+    for (const s of DIVES) {
+      const bars = Array.from({ length: 12 }, (_, b) => JSON.stringify(steps(s, CHORD_STEPS * 12).slice(b * CHORD_STEPS, (b + 1) * CHORD_STEPS)));
+      expect(new Set(bars).size).toBe(12);
+    }
+  });
+
+  it("深く潜るほど高い音から消え、いちばん深くても和音は残る", () => {
+    for (let d = 0; d < 20; d++) expect(muffleAt(d + 1)).toBeLessThanOrEqual(muffleAt(d));
+    expect(muffleAt(0)).toBeGreaterThan(4000);
+    expect(muffleAt(99)).toBeGreaterThan(noteToHz(67));
   });
 });
 
@@ -97,9 +112,12 @@ describe("音を鳴らす・止める・場面を移る", () => {
     vi.useFakeTimers();
     vi.stubGlobal("AudioContext", FakeContext);
     vi.stubGlobal("window", { setInterval, clearInterval, setTimeout, clearTimeout });
+    const page = Object.assign(new EventTarget(), { hidden: false }), phone = { audioSession: { type: "auto" } };
+    vi.stubGlobal("document", page);
+    vi.stubGlobal("navigator", phone);
     const sound = new HarborSound();
     sound.enable();
-    return { sound, ...(sound as unknown as { ctx: FakeContext; master: { gain: { goal: number } } }) };
+    return { sound, page, phone, ...(sound as unknown as { ctx: FakeContext; master: { gain: { goal: number } }; water: { frequency: { goal: number } } }) };
   };
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); FakeNode.live = 0; FakeSource.all = []; });
 
@@ -184,5 +202,60 @@ describe("音を鳴らす・止める・場面を移る", () => {
     vi.advanceTimersByTime(600);
     expect(suspend).toHaveBeenCalledTimes(1);
     sound.dispose();
+  });
+
+  it("息の音は潜る画面だけで鳴らし、海を移ると、前の海の息を持ち越さない", () => {
+    const { sound } = start(), made = (f: () => void) => { const n = FakeSource.all.length; f(); return FakeSource.all.slice(n); };
+    expect(made(() => sound.breathe(1.3))).toHaveLength(0);
+    sound.setScene("dive-cave");
+    // 吸う音などの雑音は、自分で0まで下がるので除き、泡の音だけを見る
+    const cave = made(() => sound.breathe(1.3)).filter((s) => s.buffer === null);
+    expect(cave.length).toBeGreaterThan(8);
+    expect(cave.some(silenced)).toBe(false);
+    sound.setScene("dive-reef");
+    expect(cave.every(silenced)).toBe(true);
+    sound.dispose();
+  });
+
+  it("潜る画面では水深でこもらせ、展示会モードの場面ではこもらせない", () => {
+    const { sound, water } = start();
+    sound.setDepth(9);
+    expect(water.frequency.goal).toBe(20_000);
+    sound.setScene("dive-reef");
+    expect(water.frequency.goal).toBeCloseTo(muffleAt(9));
+    sound.setDepth(2);
+    expect(water.frequency.goal).toBeCloseTo(muffleAt(2));
+    sound.setScene("harbor");
+    expect(water.frequency.goal).toBe(20_000);
+    sound.dispose();
+  });
+
+  it("画面を離れると止まり、戻ると続きから鳴る。止めたあとは、戻っても鳴らさない", () => {
+    const { sound, ctx, page } = start(), suspend = vi.spyOn(ctx, "suspend"), resume = vi.spyOn(ctx, "resume");
+    const look = (hidden: boolean) => { page.hidden = hidden; ctx.state = hidden ? "suspended" : ctx.state; page.dispatchEvent(new Event("visibilitychange")); };
+    look(true);
+    expect(suspend).toHaveBeenCalledTimes(1);
+    look(false);
+    expect(resume).toHaveBeenCalledTimes(1);
+    // 電話などで止められたときは、画面に触れると鳴らし直す
+    ctx.state = "interrupted";
+    page.dispatchEvent(new Event("pointerup"));
+    expect(resume).toHaveBeenCalledTimes(2);
+    sound.disable();
+    look(false);
+    page.dispatchEvent(new Event("pointerup"));
+    expect(resume).toHaveBeenCalledTimes(2);
+    sound.dispose();
+  });
+
+  it("鳴らしている間だけ、消音にしたiPhoneでも鳴る扱いにする", () => {
+    const { sound, phone } = start();
+    expect(phone.audioSession.type).toBe("playback");
+    sound.disable();
+    expect(phone.audioSession.type).toBe("auto");
+    sound.enable();
+    expect(phone.audioSession.type).toBe("playback");
+    sound.dispose();
+    expect(phone.audioSession.type).toBe("auto");
   });
 });

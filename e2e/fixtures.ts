@@ -46,6 +46,26 @@ export const test = base.extend<Options & Fixtures>({
 });
 export { expect };
 
+/** 音そのものは聞けないので、作られた音の数で確かめる。ページを開く前に呼ぶ */
+export async function listen(page: Page) {
+  await page.addInitScript(() => {
+    const s = { tones: 0, sides: 0, all: [] as AudioContext[] };
+    Object.assign(window, { __sound: s });
+    const proto = AudioContext.prototype, { createOscillator, createStereoPanner } = proto;
+    proto.createOscillator = function () { s.tones++; if (!s.all.includes(this as AudioContext)) s.all.push(this as AudioContext); return createOscillator.call(this); };
+    proto.createStereoPanner = function () { s.sides++; return createStereoPanner.call(this); };
+  });
+  const read = () => page.evaluate(() => { const { tones, sides, all } = (window as unknown as { __sound: { tones: number; sides: number; all: AudioContext[] } }).__sound; return { tones, sides, states: all.map((c) => String(c.state)) }; });
+  return {
+    /** 高さのある音の数 */
+    tones: async () => (await read()).tones,
+    /** 左右の位置を決めて置いた音の数。息の音は、泡を左右に散らすのでまとめて増える */
+    sides: async () => (await read()).sides,
+    /** 音の出口の状態（running・suspended・closed） */
+    states: async () => (await read()).states,
+  };
+}
+
 // ---- 画面の部品を探す（役割と名前で探し、見た目の変更に強くする） ----
 export const ui = (page: Page) => ({
   header: page.getByRole("banner"),
