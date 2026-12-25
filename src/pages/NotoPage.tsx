@@ -14,7 +14,7 @@ import type { useTheme } from "../ui/useTheme";
 import { Fold } from "../ui/wide/Fold";
 import { WideExit } from "../ui/wide/WideButton";
 import { useWide } from "../ui/wide/useWide";
-import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, nowText, parseSoundingsCsv, photoText, sectionOf, slipText, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
+import { CAVEATS, FIT_RMS, Kind, NOTO_FAULTS, SOURCES, applySoundings, emergedArea, nowText, parseSoundingsCsv, photoText, sceneAt, sectionOf, slipText, spotAt, type SectionPoint, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
 import { momentMagnitude } from "../domain/uplift/okada";
 import { StatusBar } from "../ui/StatusBar";
 import { UP_MAX, UP_MIN, UpliftScene, type UpliftColor } from "../scene/UpliftScene";
@@ -135,12 +135,17 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
   const points = useRef<Sounding[]>([]);
   const onCsv = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !terrain) return;
+    if (!file || !terrain || !uplift) return;
     try {
-      const next = applySoundings(terrain, parseSoundingsCsv(await file.text()));
+      // 地形は地震前の高さで持っているので、地震後に測った値からは、持ち上がった分を引く
+      const before = parseSoundingsCsv(await file.text()).map((p) => {
+        const { x, z } = sceneAt(terrain, p.lon, p.lat);
+        return { ...p, z: p.z - (spotAt(terrain, uplift, x, z)?.uplift ?? 0) };
+      });
+      const next = applySoundings(terrain, before);
       setTerrain(next.terrain);
       sceneRef.current?.setTerrain(next.terrain, points.current = [...points.current, ...next.used]);
-      setSoundings(next.used.length ? `${next.used.length.toLocaleString("ja-JP")}点の測深で海底を置き換えました（3Dの緑の点）` : "範囲内の点がありませんでした。経度,緯度,水深 の順か確かめてください");
+      setSoundings(next.used.length ? `${next.used.length.toLocaleString("ja-JP")}点の測深で海底を置き換えました（3Dの緑の点）` : "範囲の中の海に当たる点がありませんでした。経度,緯度,水深 の順か確かめてください");
     } catch {
       setSoundings("ファイルを読み込めませんでした。もう一度選び直してください");
     } finally {
@@ -274,7 +279,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
 
           <section className="card">
             <h2><Icon name="ship" />測深データで海底を置き換える</h2>
-            <p className="muted">今も海の下にある海底は、推定の値です。測量船やドローンの測深を「経度,緯度,水深」のCSVで読み込むと、その周り（半径60m）を置き換えます。データは端末の中だけで使い、送信しません。</p>
+            <p className="muted">今も海の下にある海底は、推定の値です。地震後に測った水深を「経度,緯度,水深」のCSVで読み込むと、その周り（半径60m）を置き換えます。データは端末の中だけで使い、送信しません。</p>
             <label className="btn file-btn">
               <Icon name="file" />CSVを読み込む
               <input type="file" accept=".csv,.txt,text/csv" onChange={onCsv} disabled={!terrain} />

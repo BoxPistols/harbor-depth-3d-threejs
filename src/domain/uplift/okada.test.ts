@@ -85,10 +85,10 @@ describe("能登のモデル", () => {
   });
 
   it("CSVの測深で海底を置き換え、陸ともとの地形は変えない", () => {
-    const pts = parseSoundingsCsv("lon,lat,depth\n136.73,37.28,12\nbad\n136.72,37.29,-3");
+    const pts = parseSoundingsCsv("lon,lat,depth\n136.73,37.28,12\nbad\n136.72,37.28,\n136.72,37.29,-3");
     expect(pts).toEqual([{ lon: 136.73, lat: 37.28, z: -12 }, { lon: 136.72, lat: 37.29, z: -3 }]);
     const before = tiny(), { terrain: t, used } = applySoundings(before, [...pts, { lon: 140, lat: 40, z: -3 }], 100);
-    expect(used).toEqual(pts);
+    expect(used).toEqual([pts[0]]); // 2つ目は周りがすべて陸、3つ目は範囲の外なので、海底を変えない
     expect(t.elevation[8]).toBeCloseTo(-12);
     expect(t.kind[8]).toBe(Kind.sounding);
     expect(t.elevation[0]).toBe(1); // 陸の点は測深で上書きしない

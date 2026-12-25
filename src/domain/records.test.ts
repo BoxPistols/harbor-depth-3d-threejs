@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  ConflictError, NotFoundError, ValidationError, dropRecord, recordsApi, upsertRecord, validate,
+  ConflictError, NotFoundError, ValidationError, dateOf, dropRecord, recordsApi, upsertRecord, validate,
   type HarborRecord, type RecordInput,
 } from "./records";
 
@@ -28,7 +28,7 @@ describe("記録のモックAPI", () => {
     it("先頭に入り、版は1・更新日は今日", async () => {
       const r = await recordsApi.create(input());
       expect(r.version).toBe(1);
-      expect(r.updatedAt).toBe(new Date().toISOString().slice(0, 10));
+      expect(r.updatedAt).toBe(dateOf(new Date()));
       expect((await recordsApi.list())[0].id).toBe(r.id);
     });
     it("続けて作ってもidが重ならない", async () => {
@@ -129,6 +129,24 @@ describe("保存先（localStorage）からの読み込み", () => {
     const b = await fresh();
     expect((await b.get(r.id)).title).toBe("残る記録");
   });
+  it("2つのタブで保存しても、先に保存した記録が消えない", async () => {
+    const a = await fresh(), b = await fresh();
+    await a.create(input({ title: "タブA" }));
+    await b.create(input({ title: "タブB" }));
+    for (const tab of [a, b]) expect((await tab.list()).map((r) => r.title).slice(0, 2)).toEqual(["タブB", "タブA"]);
+  });
+  it("別のタブで先に更新された記録は、上書きせずにぶつかったと知らせる", async () => {
+    const a = await fresh(), b = await fresh(), [first] = await b.list();
+    await a.update(first.id, { memo: "先に更新" }, first.version);
+    await expect(b.update(first.id, { memo: "あとから" }, first.version)).rejects.toMatchObject({ latest: { memo: "先に更新" } });
+  });
+  it("保存できない環境では、この画面の間だけ持つ", async () => {
+    const a = await fresh();
+    await a.create(input({ title: "保存できた記録" }));
+    vi.stubGlobal("localStorage", { ...fake, setItem: () => { throw new Error("QuotaExceeded"); } });
+    await a.create(input({ title: "保存できない記録" }));
+    expect((await a.list())[0].title).toBe("保存できない記録");
+  });
   it("壊れたJSONなら初期データで始める", async () => {
     store.set("harbor-records-v1", "{壊れ");
     expect((await (await fresh()).list()).length).toBe(3);
@@ -139,6 +157,14 @@ describe("保存先（localStorage）からの読み込み", () => {
     const ok: HarborRecord = { id: "r-ok", kind: "memo", zoneId: "z-ground", title: "ok", value: null, status: "draft", memo: "", updatedAt: "2026-12-01", version: 1 };
     store.set("harbor-records-v2", JSON.stringify([ok, null, { id: "r-bad", title: null }]));
     expect((await (await fresh()).list()).map((r) => r.id)).toEqual(["r-ok"]);
+  });
+});
+
+describe("更新日", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  it("端末の日付で数える。日本の朝8時は、世界標準時ではまだ前の日", () => {
+    vi.stubEnv("TZ", "Asia/Tokyo");
+    expect(dateOf(new Date("2026-12-24T23:00:00Z"))).toBe("2026-12-25");
   });
 });
 

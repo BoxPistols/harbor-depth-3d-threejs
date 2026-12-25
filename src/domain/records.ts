@@ -38,10 +38,12 @@ export type RecordPatch = Partial<Pick<HarborRecord, "zoneId" | "title" | "value
 
 // v1 は架空の港の区画にひも付いた記録。区画が変わったので、混ざらないように名前を分ける（v1 の中身は消さずに残す）
 const KEY = "harbor-records-v2";
-const today = () => new Date().toISOString().slice(0, 10);
+/** 端末の日付（YYYY-MM-DD）。toISOString だと世界標準時になり、日本では朝9時まで前の日になる */
+export const dateOf = (d: Date) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+const today = () => dateOf(new Date());
 
 const SEED: HarborRecord[] = [
-  { id: "r-1", kind: "dredge", zoneId: "z-channel", title: "中の航路の浅い所を掘り下げたい", value: 980, status: "submitted", memo: "総会で要望あり（架空の例）", updatedAt: "2026-11-18", version: 1 },
+  { id: "r-1", kind: "dredge", zoneId: "z-channel", title: "中の航路の浅い所を掘り下げたい", value: 27144, status: "submitted", memo: "総会で要望あり（架空の例）", updatedAt: "2026-11-18", version: 1 },
   { id: "r-2", kind: "resurvey", zoneId: "z-east", title: "東の岸壁の前を測り直したい", value: 30, status: "draft", memo: "", updatedAt: "2026-11-25", version: 1 },
   { id: "r-3", kind: "memo", zoneId: "z-ground", title: "港の南の漁場、東寄りで反応あり", value: 8, status: "done", memo: "", updatedAt: "2026-11-30", version: 1 },
 ];
@@ -69,10 +71,16 @@ function load(): HarborRecord[] {
   return SEED.map((r) => ({ ...r }));
 }
 function save(rows: HarborRecord[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch { /* 保存できない環境では、この画面の間だけ持つ */ }
+  try { localStorage.setItem(KEY, JSON.stringify(rows)); kept = true; } catch { kept = false; /* 保存できない環境では、この画面の間だけ持つ */ }
 }
 
+/** 今の写しを保存できているか。できていないときは、古い保存で今の写しを上書きしない */
+let kept = true;
 let rows = load();
+/** 別のタブで保存された記録を取り込む。取り込まずに保存すると、あちらの記録が消える */
+function sync() {
+  try { if (kept && localStorage.getItem(KEY)) rows = load(); } catch { /* 読めない環境では、今の写しを使う */ }
+}
 let seq = 0;
 const newId = () => `r-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 const wait = (ms = 220) => new Promise((r) => setTimeout(r, ms));
@@ -88,10 +96,12 @@ export function validate(r: Pick<HarborRecord, "title" | "value" | "kind">) {
 export const recordsApi = {
   async list(): Promise<HarborRecord[]> {
     await wait(120);
+    sync();
     return rows.map((r) => ({ ...r }));
   },
   async get(id: string): Promise<HarborRecord> {
     await wait(80);
+    sync();
     const cur = rows.find((r) => r.id === id);
     if (!cur) throw new NotFoundError(id);
     return { ...cur };
@@ -100,6 +110,7 @@ export const recordsApi = {
     await wait();
     const f = validate(input);
     if (Object.keys(f).length) throw new ValidationError(f);
+    sync();
     const { kind, zoneId, title, value, status, memo } = input;
     const rec: HarborRecord = { kind, zoneId, title: title.trim(), value, status, memo, id: newId(), updatedAt: today(), version: 1 };
     rows = [rec, ...rows];
@@ -108,6 +119,7 @@ export const recordsApi = {
   },
   async update(id: string, patch: RecordPatch, version: number): Promise<HarborRecord> {
     await wait();
+    sync();
     const cur = rows.find((r) => r.id === id);
     if (!cur) throw new NotFoundError(id);
     if (cur.version !== version) throw new ConflictError({ ...cur });
@@ -121,12 +133,14 @@ export const recordsApi = {
   },
   async remove(id: string): Promise<void> {
     await wait();
+    sync();
     if (!rows.some((r) => r.id === id)) throw new NotFoundError(id);
     rows = rows.filter((r) => r.id !== id);
     save(rows);
   },
   /** 動作確認用：別の端末で更新されたことにする */
   touch(id: string) {
+    sync();
     rows = rows.map((r) => (r.id === id ? { ...r, version: r.version + 1, memo: `${r.memo}（別の端末で追記）`.trim() } : r));
     save(rows);
   },

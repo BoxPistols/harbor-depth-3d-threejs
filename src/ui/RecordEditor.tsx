@@ -1,5 +1,5 @@
 // 記録（しゅんせつ要望・再測深依頼・操業メモ）の作成・編集・削除
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ZONES } from "../site/zones";
 import {
   ConflictError, NotFoundError, ValidationError, recordsApi, validate,
@@ -21,16 +21,18 @@ export type RecordTarget =
  * 選んだ記録を一覧から引いて編集フォームを出す。
  * 一覧にまだ無い（読み込み中）・もう無い（削除された）ときも落ちずに案内を出す
  */
-export function RecordPanel({ target, store, onSaved, onDeleted, onZone, onClose }: {
+export function RecordPanel({ target, store, onSaved, onDeleted, onZone, onClose, onDirty }: {
   target: RecordTarget; store: RecordStore;
   onSaved: (r: HarborRecord) => void; onDeleted: () => void; onZone: (id: string) => void; onClose: () => void;
+  /** 書きかけの入力があるかが変わったとき */
+  onDirty?: (dirty: boolean) => void;
 }) {
   if (target.type === "new") {
     return (
       <RecordEditor
         initial={target.draft} record={null} call={store.call} log={store.log}
         onSaved={(r) => { store.saved(r); onSaved(r); }}
-        onDeleted={() => undefined} onZone={onZone}
+        onDeleted={() => undefined} onZone={onZone} onClose={onClose} onDirty={onDirty}
       />
     );
   }
@@ -42,7 +44,7 @@ export function RecordPanel({ target, store, onSaved, onDeleted, onZone, onClose
       onSaved={(r) => { store.saved(r); onSaved(r); }}
       onDeleted={() => { store.removed(record.id); onDeleted(); }}
       onRemoteDeleted={() => store.removed(record.id)}
-      onZone={onZone}
+      onZone={onZone} onClose={onClose} onDirty={onDirty}
     />
   );
 }
@@ -60,7 +62,7 @@ function RecordMissing({ loading, onClose }: { loading: boolean; onClose: () => 
   );
 }
 
-export function RecordEditor({ initial, record, call, log, notice = "", onSaved, onDeleted, onRemoteDeleted, onZone }: {
+export function RecordEditor({ initial, record, call, log, notice = "", onSaved, onDeleted, onRemoteDeleted, onZone, onClose, onDirty }: {
   initial: RecordInput;
   notice?: string;
   record: HarborRecord | null;
@@ -69,6 +71,7 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
   onSaved: (r: HarborRecord) => void; onDeleted: () => void; onZone: (id: string) => void;
   /** 保存しようとしたら、すでに別の端末で消されていたとき */
   onRemoteDeleted?: () => void;
+  onClose: () => void; onDirty?: (dirty: boolean) => void;
 }) {
   const kind = initial.kind;
   const [title, setTitle] = useState(initial.title);
@@ -81,6 +84,7 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
   const [message, setMessage] = useState(notice);
   const [armed, setArmed] = useState(false);
   const [version, setVersion] = useState(record?.version ?? 0);
+  useEffect(() => () => onDirty?.(false), [onDirty]);
 
   const save = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -98,6 +102,7 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
       setVersion(r.version);
       setMessage("保存しました");
       setBusy(false);
+      onDirty?.(false);
       onSaved(r);
     } catch (err) {
       setBusy(false);
@@ -132,11 +137,12 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
   };
 
   return (
-    <form className="dcard" onSubmit={save} onKeyDown={onKey} noValidate aria-label={record ? KIND_LABEL[kind] : `${KIND_LABEL[kind]}を作る`}>
+    <form className="dcard" onSubmit={save} onKeyDown={onKey} onChange={() => onDirty?.(true)} noValidate aria-label={record ? KIND_LABEL[kind] : `${KIND_LABEL[kind]}を作る`}>
       <div className="dhead">
         <span className="sicon"><Icon name={REC_ICON[kind]} /></span>
         <div><h2>{record ? KIND_LABEL[kind] : `${KIND_LABEL[kind]}を作る`}</h2>
           <p className="sub">{record ? `更新 ${record.updatedAt}・版 ${version}` : "下書きから始めます"}</p></div>
+        <button type="button" className="icon-btn plain" onClick={onClose} aria-label="閉じる" title="保存せずに閉じる"><Icon name="x" /></button>
       </div>
       <label className="fld">件名
         <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!errors.title} placeholder="Enterでは保存されません（変換の確定に使うため）" />

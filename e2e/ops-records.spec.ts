@@ -1,5 +1,5 @@
 // 業務の画面：記録（しゅんせつ要望・再測深依頼・操業メモ）の作成・閲覧・更新・削除
-import { test, expect, ui } from "./fixtures";
+import { test, expect, ui, waitForScene } from "./fixtures";
 import type { Page } from "@playwright/test";
 
 // 記録のCRUDだけを確かめるので、3Dの描画は1秒に2回に抑える。
@@ -176,4 +176,26 @@ test("モックAPIの呼び出しが記録される", async ({ page }) => {
   const log = u.detail.locator(".apilog li");
   await expect(log.filter({ hasText: "PATCH" }).first()).toContainText("/records/r-1");
   await expect(log.filter({ hasText: "GET" }).first()).toContainText("200");
+});
+
+test("書いている途中で3Dを押しても、入力が消えない。書きかけが無ければ、3Dで選べる", async ({ page }) => {
+  const u = ui(page), f = form(page);
+  await waitForScene(page);
+  await u.item(/中の航路/).click();
+  await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
+  await f.memo.fill("書きかけの申し送り");
+  const box = (await page.locator(".view canvas").boundingBox())!, press = () => page.mouse.click(box.x + box.width / 2, box.y + box.height * 0.6);
+  await press();
+  await expect(page.getByText("書きかけの記録があります")).toBeVisible();
+  await expect(f.memo).toHaveValue("書きかけの申し送り");
+  // 閉じると下書きは残らない。もう一度作って保存すると、また3Dで選べる
+  await u.detail.getByRole("button", { name: "閉じる" }).click();
+  await expect(u.heading()).toHaveText("中の航路");
+  await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
+  await expect(f.memo).not.toHaveValue("書きかけの申し送り");
+  await f.memo.fill("書き直した申し送り");
+  await f.save.click();
+  await expect(f.message).toContainText("保存しました");
+  await press();
+  await expect(f.memo).toHaveCount(0);
 });

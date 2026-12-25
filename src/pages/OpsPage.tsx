@@ -61,17 +61,26 @@ const PEEK = { list: 148, zone: 184, boat: 164, section: 112, record: 112, new: 
 const dredged = (points: ProfilePoint[], z: Zone): ProfilePoint[] => points.map((p) =>
   (Number.isNaN(p.depth) || z.need === null ? p : { ...p, depth: Math.max(p.depth, Math.min(z.need + OVERDIG, p.depth + edgeDistance(z.poly, p.x, p.z) * 0.5)) }));
 
+/** 潜る画面や技術ガイドから戻ったときに、見ていた所から続けられるよう、画面を離れる前の状態を覚えておく（ページを開き直すまで） */
+let left: { role: Role; tab: Tab; sel: Selection; years: number; look: SeabedColor; layers: typeof DEFAULT_LAYERS; unitPrice: number } | null = null;
+/** 覚えておく選択。書きかけの下書きと「保存しました」の知らせは、開き直さない */
+const keepable = (s: Selection): Selection => (s?.type === "new" ? { type: "zone", id: s.zoneId } : s?.type === "record" ? { type: "record", id: s.id } : s);
+
 /** kiosk：展示会のブース用。開くとすぐ展示会モードになり、触られなくなったら戻る */
 export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof useTheme>; kiosk?: boolean }) {
-  const [role, setRole] = useState<Role>("admin");
-  const [tab, setTab] = useState<Tab>("zones");
-  const [sel, setSel] = useState<Selection>(null);
-  const [years, setYears] = useState(0);
-  const [look, setLook] = useState<SeabedColor>("real");
-  const [layers, setLayers] = useState(DEFAULT_LAYERS);
+  const [was] = useState(kiosk ? null : left);
+  const [role, setRole] = useState<Role>(was?.role ?? "admin");
+  const [tab, setTab] = useState<Tab>(was?.tab ?? "zones");
+  const [sel, setSel] = useState<Selection>(was?.sel ?? null);
+  const [years, setYears] = useState(was?.years ?? 0);
+  const [look, setLook] = useState<SeabedColor>(was?.look ?? "real");
+  const [layers, setLayers] = useState(was?.layers ?? DEFAULT_LAYERS);
   const [plan, setPlan] = useState(false);
   const [dug, setDug] = useState(false);
-  const [unitPrice, setUnitPrice] = useState(6000);
+  const [unitPrice, setUnitPrice] = useState(was?.unitPrice ?? 6000);
+  useEffect(() => { if (!kiosk) left = { role, tab, sel: keepable(sel), years, look, layers, unitPrice }; }, [kiosk, role, tab, sel, years, look, layers, unitPrice]);
+  /** 記録に、書きかけの入力があるか */
+  const dirty = useRef(false), onDirty = useCallback((v: boolean) => { dirty.current = v; }, []);
   /** 断面を引いている途中。a は、先に押した点 */
   const [cutting, setCutting] = useState<{ a: Pt | null } | null>(null);
   /** 3Dを出せないわけ。webgl は環境のせい、data は通信のせいなので読み直せる */
@@ -146,9 +155,14 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
 
   // ---- 3D ----
   const options: PortOptions = {
-    dark: on?.dusk ?? theme.dark, color: on ? on.look : look, years: year, exag: layers.exag, contours: layers.contours,
+    dark: on?.dusk ?? theme.dark, color: on ? on.look : look, years: year, exag: on ? DEFAULT_LAYERS.exag : layers.exag, contours: on ? DEFAULT_LAYERS.contours : layers.contours,
     zones: on ? on.zones : layers.zones, tracks: on ? on.tracks : layers.tracks, places: on ? on.places : layers.places,
     base: on ? "photo" : layers.base, soundings: on ? false : layers.soundings,
+  };
+  /** 書いている途中で3Dに触れても、入力を消さない。止めたらtrueを返す */
+  const guard = () => {
+    if (dirty.current) setNotice(`書きかけの記録があります。保存するか、${compact ? "「一覧」" : "記録の右上の×"}で閉じてください`);
+    return dirty.current;
   };
   const cuttingRef = useRef(cutting);
   cuttingRef.current = cutting;
@@ -161,13 +175,13 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     onPick: (p) => {
       if (!p) return;
       const at: Pt = [p.x, p.z], c = cuttingRef.current;
-      if (!c) { const z = zoneAt(p.x, p.z, zones); setSel(z ? { type: "zone", id: z.id } : null); return; }
+      if (!c) { if (guard()) return; const z = zoneAt(p.x, p.z, zones); setSel(z ? { type: "zone", id: z.id } : null); return; }
       if (!c.a) { setCutting({ a: at }); return; }
       if (Math.hypot(at[0] - c.a[0], at[1] - c.a[1]) < 5) return; // 同じ所を2度押したとき
       setCutting(null);
       setSel({ type: "section", a: c.a, b: at });
     },
-    onSelectZone: (id) => { if (cuttingRef.current) return false; setSel({ type: "zone", id }); },
+    onSelectZone: (id) => { if (cuttingRef.current || guard()) return false; setSel({ type: "zone", id }); },
     onTrack: track.set, onHeading: heading.set, onScale: scale.set,
     onPing: (d, short, pan) => sound.ping(d, short, pan),
     onNotice: setNotice,
@@ -288,10 +302,14 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const goHome = () => { setSel(null); setCutting(null); if (plan) setPlan(false); sceneRef.current?.go(HOME); };
   const pickZone = (id: string) => { setTab("zones"); setSel({ type: "zone", id }); };
   const roleDef = ROLES.find((r) => r.id === role)!;
+  const jump = useRef(false);
   const onFlow = (i: number) => {
     const id = ownZoneId ?? urgent?.id;
     if (i === 0) { setTab(roleDef.tab); goHome(); }
-    if (id && (i === 1 || (i === 2 && role !== "collect"))) pickZone(id);
+    if (id && i === 1) pickZone(id);
+    // 漁場には見積もりが無いので、管理者のときは、いちばん急ぐ区画の見積もりを開く
+    const third = role === "admin" && zones.find((z) => z.id === id)?.need === null ? urgent?.id : id;
+    if (third && i === 2 && role !== "collect") { jump.current = true; setTab("zones"); setSel({ type: "zone", id: third, step: 2 }); }
     if (i === 2 && role === "collect") { setTab("boats"); setSel({ type: "boat", id: BOATS[0].id }); }
     if (id && i === 3) setSel({ type: "new", kind: roleDef.kind, zoneId: id });
     if (i === 4) { setTab("records"); setSel(null); }
@@ -307,7 +325,15 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const zoneNameAt = useCallback((x: number, z: number) => zoneAt(x, z, zones)?.name ?? null, [zones]);
   const row = ownZoneId ? rowOf(ownZoneId) : undefined;
   /** 板の中身の名前。保存して作成から編集に切り替わったときは、同じフォームとして扱い、見ている所を動かさない */
-  const boardView = !sel ? "list" : sel.type === "new" ? `form-${sel.zoneId}` : sel.type === "record" && sel.notice && record ? `form-${record.zoneId}` : JSON.stringify(sel);
+  const boardView = !sel ? "list" : sel.type === "new" ? `form-${sel.zoneId}` : sel.type === "record" && sel.notice && record ? `form-${record.zoneId}` : sel.type === "zone" ? `zone-${sel.id}` : JSON.stringify(sel);
+  // 「見積もる」「断面を読む」を押したときに1回だけ、その節が見える所まで送る。携帯でたたんでいる板は、先に開く
+  useEffect(() => {
+    if (!jump.current || !rows.length) return;
+    if (sel?.type !== "zone" || !sel.step) { jump.current = false; return; }
+    if (board === "peek") { setBoard("half"); return; }
+    jump.current = false;
+    viewRef.current?.closest(".app")?.querySelector(`.detail [data-tour="${role === "admin" ? "estimate" : "profile"}"]`)?.scrollIntoView({ block: "start" });
+  }, [sel, board, role, rows.length]);
   const close = () => { if (sel?.type === "zone" || sel?.type === "boat") goHome(); else setSel(null); };
 
   // 詳細をたたんでいる間も、何を選んでいるかと、その判定が分かるようにする
@@ -365,7 +391,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
                   // 作成のあとは編集のフォームに切り替わるので、知らせを引き継ぐ
                   if (sel.type === "new") { setTab("records"); setSel({ type: "record", id: r.id, notice: "保存しました" }); }
                 }}
-                onDeleted={() => setSel(null)} onZone={pickZone} onClose={() => setSel(null)}
+                onDeleted={() => setSel(null)} onZone={pickZone} onClose={() => setSel(sel.type === "new" ? { type: "zone", id: sel.zoneId } : null)} onDirty={onDirty}
               />
             )}
           </aside>

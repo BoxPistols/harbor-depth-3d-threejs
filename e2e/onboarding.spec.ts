@@ -90,6 +90,20 @@ test.describe("立場ごとのツアーを最後まで進める", () => {
 });
 
 test.describe("使い方", () => {
+  test("地震の隆起では、その画面の説明だけを出し、福田漁港の業務の説明は出さない", async ({ page }) => {
+    await page.goto("/#/noto");
+    await page.getByRole("button", { name: "使い方" }).click();
+    const drawer = page.getByRole("dialog", { name: "使い方" });
+    for (const s of ["能登半島地震", "すべり量の倍率", "CSVを読み込む", "防災や避難の判断には使わないでください"]) await expect(drawer).toContainText(s);
+    for (const s of ["福田", "必要水深", "はさみのボタン"]) await expect(drawer).not.toContainText(s);
+  });
+  test("技術ガイドの操作は、章の移り方と見比べ方を説明する", async ({ page }) => {
+    await page.goto("/#/guide");
+    await page.getByRole("button", { name: "使い方" }).click();
+    const drawer = page.getByRole("dialog", { name: "使い方" });
+    await expect(drawer).toContainText("「見比べる」");
+    await expect(drawer).not.toContainText("展示会モード");
+  });
   for (const path of ["/", "/#/guide"]) {
     test(`${path === "/" ? "業務の画面" : "技術ガイド"}：開いて閉じる`, async ({ page }) => {
       await page.goto(path);
