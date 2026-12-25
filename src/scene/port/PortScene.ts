@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
 import { depth as DEPTH, mapStyle, mark, scene as SCENE } from "../../design/tokens";
 import { themeColor, threeColor } from "../../design/three";
+import { blockDoubleTouch } from "../../lib/touch";
 import { heightAt, sampleAt, sampleProfile, type ProfilePoint, type Sample, type SeaField } from "../../site/field";
 import { loadDrawing, type SiteData } from "../../site/load";
 import { cellsIn, edgeDistance, inside } from "../../site/polygon";
@@ -176,6 +177,7 @@ export class PortScene {
   private h = 0;
   private ratio: number;
   private minFrameMs = 0;
+  private unblock: () => void;
   private lastDraw = -Infinity;
   private lastInput = -Infinity;
   private dirty = true;
@@ -232,6 +234,7 @@ export class PortScene {
       labelHost.append(this.labels.domElement);
     }
 
+    this.unblock = blockDoubleTouch(canvas);
     canvas.addEventListener("pointerdown", this.handleDown);
     canvas.addEventListener("pointerup", this.handleUp);
     canvas.addEventListener("pointermove", this.handleMove);
@@ -803,6 +806,7 @@ export class PortScene {
     c.removeEventListener("keydown", this.handleKey);
     c.removeEventListener("webglcontextlost", this.handleLost);
     c.removeEventListener("webglcontextrestored", this.handleRestored);
+    this.unblock();
     this.rig.dispose();
     this.overlays.dispose();
     this.labels?.domElement.remove();

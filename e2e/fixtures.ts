@@ -10,6 +10,12 @@ type Options = {
   newsUnread: boolean;
   /** はじめて開いた人（展示会モードの大きい入口が出る人）として開くか。既定は、入口を済ませた人として開く */
   firstVisit: boolean;
+  /**
+   * 3Dを1秒に描く回数の上限（アプリの ?fps= で渡す）。上限が無いと、ソフトウェア描画では描くだけで手がふさがり、
+   * 1つの操作に1〜2秒かかって時間切れになる。上限なしで描かせるテストだけ test.use({ fps: 0 }) で外す。
+   * URLに ?fps= を書いたテストでは、そちらを使う
+   */
+  fps: number;
 };
 type Fixtures = { errors: string[] };
 
@@ -20,7 +26,10 @@ export const test = base.extend<Options & Fixtures>({
   expectedErrors: [[], { option: true }],
   newsUnread: [false, { option: true }],
   firstVisit: [false, { option: true }],
-  page: async ({ page, newsUnread, firstVisit }, use) => {
+  fps: [2, { option: true }],
+  page: async ({ page, newsUnread, firstVisit, fps }, use) => {
+    const goto = page.goto.bind(page);
+    page.goto = (url, options) => goto(withFps(url, fps), options);
     if (!newsUnread) await page.addInitScript((id) => localStorage.setItem("harbor-news-seen", id), UPDATES[0].id);
     if (!firstVisit) await page.addInitScript(() => localStorage.setItem("harbor-showcase-seen", "1"));
     await use(page);
@@ -50,6 +59,15 @@ export const ui = (page: Page) => ({
   detail: page.getByRole("complementary", { name: "詳細" }),
   heading: () => page.getByRole("complementary", { name: "詳細" }).getByRole("heading", { level: 2 }).first(),
 });
+
+/** 描く回数の上限をURLに足す。すでに書いてあれば、そのまま使う */
+function withFps(url: string, fps: number) {
+  const { pathname, search, hash } = new URL(url, "http://localhost/");
+  const query = new URLSearchParams(search);
+  if (!fps || query.has("fps")) return url;
+  query.set("fps", String(fps));
+  return `${pathname}?${query}${hash}`;
+}
 
 /** 3D の場面ができ、港のデータを読み終え、区画の名札が出るまで待つ */
 export async function waitForScene(page: Page) {

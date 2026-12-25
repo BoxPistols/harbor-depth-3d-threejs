@@ -1,6 +1,7 @@
 // 潜る画面の場面。泳ぐ人の目の位置から、水中を実寸で描く。どの海を描くかは Sea（sea.ts）として受け取る。
 // 入力（キー・ドラッグ・画面のスティック）を受け、泳ぐ人の動きは毎コマ進め、計器に出す値をReactへ知らせる
 import * as THREE from "three";
+import { blockDoubleTouch } from "../../lib/touch";
 import { createDrawer, type Drawer } from "../engine/passes";
 import { createPost, type Post } from "../engine/post";
 import { DETAIL, detectTier, tierFrom } from "../engine/quality";
@@ -77,6 +78,7 @@ export class DiveScene {
   private raf = 0;
   /** 描画の間隔の下限（ミリ秒）。0なら毎コマ描く */
   private minInterval = 0;
+  private unblock?: () => void;
   private lastRender = -Infinity;
   private lastHud = -Infinity;
   private pace: Pace;
@@ -122,6 +124,7 @@ export class DiveScene {
       canvas.addEventListener("pointermove", this.onPointerMove);
       canvas.addEventListener("pointerup", this.onPointerUp);
       canvas.addEventListener("pointercancel", this.onPointerUp);
+      this.unblock = blockDoubleTouch(canvas);
     }
     canvas.addEventListener("webglcontextrestored", this.onRestored);
     this.raf = requestAnimationFrame(this.frame);
@@ -344,6 +347,7 @@ export class DiveScene {
     this.canvas.removeEventListener("pointermove", this.onPointerMove);
     this.canvas.removeEventListener("pointerup", this.onPointerUp);
     this.canvas.removeEventListener("pointercancel", this.onPointerUp);
+    this.unblock?.();
     if (this.now) discard(this.now);
     this.timer.dispose();
     this.caustics.dispose();
