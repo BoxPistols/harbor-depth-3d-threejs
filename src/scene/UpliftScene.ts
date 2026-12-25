@@ -9,7 +9,7 @@ import { uplift as U } from "../design/tokens";
 import { threeColor } from "../design/three";
 import { sceneAt, spotAt, type Sounding, type Spot, type Terrain } from "../domain/uplift/noto";
 import { blockDoubleTouch } from "../lib/touch";
-import { createEngine, detectTier, paintFor, tierFrom, type Engine, type SeaPlace, type Tier, type Weather } from "./engine";
+import { createEngine, densityOf, detectTier, paintFor, tierFrom, type Engine, type SeaPlace, type Tier, type Weather } from "./engine";
 import { Aim } from "./engine/aim";
 import { Pace } from "./engine/pace";
 import { createDrawer, type Drawer } from "./engine/passes";
@@ -94,6 +94,8 @@ export class UpliftScene {
   /** low の段で、止まった画面を細かく描き終えたか */
   private sharp = false;
   private adjust: Pace;
+  /** 細かさを決めたときの、モニターの画素の密度 */
+  private screen = window.devicePixelRatio;
   private down = { x: 0, y: 0 };
   private hover: PointerEvent | null = null;
   private shadedFor = "";
@@ -107,7 +109,7 @@ export class UpliftScene {
   constructor(private canvas: HTMLCanvasElement, data: UpliftData, private opts: UpliftOptions, labelHost?: HTMLElement) {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.tier = tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
-    this.ratio = this.tier === "low" ? 1 : Math.min(this.tier === "high" ? 2 : 1.5, window.devicePixelRatio);
+    this.ratio = densityOf(this.tier, this.screen);
     this.adjust = new Pace(this.ratio);
     this.terrain = data.terrain;
     this.uplift = data.uplift;
@@ -356,8 +358,20 @@ export class UpliftScene {
     if (this.adjust.push(ms)) this.setRatio(this.adjust.ratio);
   }
 
+  /** 密度の違うモニターへ窓を移すか、ページを拡大・縮小したときに、細かさを決め直す。前のモニターで測った重さは当てはまらないので、測り直す */
+  private follow() {
+    if (window.devicePixelRatio === this.screen) return;
+    this.screen = window.devicePixelRatio;
+    if (this.tier === "low") return; // 画面によらず、決まった細かさで描く
+    this.ratio = densityOf(this.tier, this.screen);
+    this.adjust = new Pace(this.ratio);
+    this.ground.setPixel(this.ratio);
+    this.resize();
+  }
+
   private frame(time: number) {
     if (this.disposed || !this.ready || !this.w) return;                  // 写真がそろうまでは、何も描かない
+    this.follow();
     const now = performance.now(), low = this.tier === "low", still = low || this.reduce.matches;
     // 触っていない間は描く回数を減らす。GPU の無い環境では、変わったときだけ描く（PortScene と同じ）
     const busy = this.dirty || (!low && now - this.lastInput < 1200), since = now - this.lastDraw;

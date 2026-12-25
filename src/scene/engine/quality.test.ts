@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tierFrom, tierOf } from "./quality";
+import { densityOf, tierFrom, tierOf } from "./quality";
 
 const device = { name: "ANGLE (NVIDIA GeForce RTX 3060)", touch: false, floats: true, maxTexture: 16384 };
 
@@ -31,4 +31,12 @@ describe("描き込みの段", () => {
     expect(tierFrom(null, "high")).toBe("high");
     expect(tierFrom("toString", "high")).toBe("high");
   });
+});
+
+describe("描き始めの画素の密度", () => {
+  it("モニターの密度に合わせ、段ごとの上限で止める", () => {
+    expect([1, 1.25, 2, 3].map((s) => densityOf("high", s))).toEqual([1, 1.25, 2, 2]);
+    expect([1, 1.25, 2, 3].map((s) => densityOf("medium", s))).toEqual([1, 1.25, 1.5, 1.5]);
+  });
+  it("lowは、モニターによらず1にする", () => { expect([1, 2].map((s) => densityOf("low", s))).toEqual([1, 1]); });
 });

@@ -78,6 +78,8 @@ export class DiveScene {
   private camera = new THREE.PerspectiveCamera(FOV, 1, 0.08, 150);
   private now: Dressed | null = null;
   private resizeObserver: ResizeObserver;
+  /** 細かさを決めたときの、モニターの画素の密度 */
+  private screen = window.devicePixelRatio;
   private timer = new THREE.Timer();
   private raf = 0;
   /** 描画の間隔の下限（ミリ秒）。0なら毎コマ描く */
@@ -276,9 +278,18 @@ export class DiveScene {
     this.now.bubbles.setPixels(pixels);
   }
 
+  /** 密度の違うモニターへ窓を移すか、ページを拡大・縮小したときに、細かさを決め直す。前のモニターで測った重さは当てはまらないので、測り直す */
+  private follow() {
+    if (window.devicePixelRatio === this.screen) return;
+    this.screen = window.devicePixelRatio;
+    this.pace = new Pace(this.density(), this.base);
+    this.resize();
+  }
+
   private frame = (now: number) => {
     this.raf = requestAnimationFrame(this.frame);
     this.timer.update(now);
+    this.follow();
     if (!this.now) return;
     const { sea } = this.now, elapsed = this.timer.getDelta();
     // 画面を離れて戻ったときに、一度に大きく進まないようにする

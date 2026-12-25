@@ -9,7 +9,7 @@ import { createSky } from "./sky";
 import type { Engine, SeaLook, SeaPlace, Tier, Weather } from "./types";
 import { createWaves } from "./waves";
 
-export { detectTier, tierFrom } from "./quality";
+export { densityOf, detectTier, tierFrom } from "./quality";
 export { paintFor, toneInverse, toneMap, TONE_GLSL } from "./tone";
 export { SKY_GLSL } from "./air";
 export type { Engine, EngineUniforms, SeaLook, SeaPlace, SeaSite, Tier, Weather } from "./types";
