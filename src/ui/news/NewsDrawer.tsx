@@ -1,14 +1,12 @@
 // 「お知らせ」の一覧。使い方と同じく、右から開く引き出しに出す
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Icon } from "../Icon";
 import type { Update } from "./updates";
+import { useModal } from "../useReturnFocus";
 
 export function NewsDrawer({ updates, unread, onClose }: { updates: Update[]; unread: number; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
+  useModal(ref);
 
   return (
     <dialog ref={ref} className="drawer" aria-labelledby="news-title" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>

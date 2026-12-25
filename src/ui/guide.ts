@@ -314,7 +314,7 @@ vec3 judged = over < 0. ? mix(uDanger, uDanger * vec3(.62, .5, .56), clamp(-over
   },
   {
     id: "tier", title: "端末に合わせる", short: "端末",
-    body: "GPUの種類から、高・中・低の3段のどれで描くかを決めます。そのうえで描くのが追いつかなければ、画素の細かさを少しずつ下げます。",
+    body: "GPUの種類から、高・中・低の3段のどれで描くかを決めます。そのうえで描くのが追いつかなければ画素の細かさを下げ、下げても速くならなければ元に戻します。",
     points: [
       `海底の網の目は高${SPACING.high}m・中${SPACING.medium}m・低${SPACING.low}m。低では影・雲・にじみを省く`,
       "スマートフォンは中、GPUの代わりにCPUで描く環境は低になる",
@@ -322,12 +322,13 @@ vec3 judged = over < 0. ? mix(uDanger, uDanger * vec3(.62, .5, .56), clamp(-over
     ],
     where: "業務の画面と、この技術ガイドの3D。",
     tryIt: "同じ所を見たまま、段だけが変わります。切り替えるたびに「この条件で測る」を押して、三角形の数と速さを比べてください。",
-    file: "src/scene/port/PortScene.ts",
-    code: `if (this.tier === "low" || !this.ready || this.minFrameMs || ms > 400) return;
-this.slow = ms > 26 ? this.slow + 1 : Math.max(0, this.slow - 2);
-if (this.slow < 45 || this.ratio <= 0.8) return;
-this.slow = 0;
-this.setRatio(Math.max(0.8, this.ratio * 0.82));`,
+    file: "src/scene/engine/pace.ts",
+    code: `const mean = this.total / FRAMES, { before } = this;
+…
+if (before && mean > before.ms * …) { this.settled = true; this.ratio = before.ratio; return true; }
+if (mean <= SLOW || this.ratio <= MIN_RATIO) return false;
+this.before = { ratio: this.ratio, ms: mean };
+this.ratio = Math.max(…, this.ratio * STEP);`,
     show: WHOLE, compare: { off: "低の段", on: "この端末の段", without: { light: true } },
     low: { text: "この環境は、GPUを使わない低の段で描いています。GPUのある端末で開くと見比べられます。", usable: false },
     view: view("mouth"),

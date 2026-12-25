@@ -58,21 +58,21 @@ export function Board({ size, onSize, view = "list", peek = 128, onBack, childre
   }, [view, size, part]);
 
   // 板の中で選んで中身が入れ替わると、押した部品が消える。読み上げとキーボードが画面の先頭へ戻らないように、新しい中身の見出しへ移す。
-  // 一覧へ戻ったときは、開いた行へ戻す。3Dの名札から選んだときは、動かさない
+  // 一覧へ戻ったときは、開いた行へ戻す。3Dの名札から選んだときは、動かさない。
+  // 広い画面では一覧と詳細が並ぶので、押した部品が消えたときだけ移す（一覧の行を押したときは、その行に残す）
   const within = useRef(false), opener = useRef<HTMLElement | null>(null), shown = useRef(view);
   useEffect(() => {
-    if (!compact) return;
     const note = (e: Event) => { within.current = !!box.current?.contains(e.target as Node); };
     document.addEventListener("pointerdown", note, true);
     document.addEventListener("focusin", note, true);
     return () => { document.removeEventListener("pointerdown", note, true); document.removeEventListener("focusin", note, true); };
-  }, [compact]);
+  }, []);
   useLayoutEffect(() => {
     const changed = shown.current !== view;
     shown.current = view;
-    if (!changed || !compact || !within.current) return;
+    if (!changed || !within.current || (!compact && document.activeElement !== document.body)) return;
     const row = view === "list" && opener.current?.isConnected ? opener.current : null;
-    const to = row ?? (view === "list" ? grip.current?.querySelector<HTMLElement>(".grip-bar") : inner.current?.querySelector<HTMLElement>(".detail h2, .guide-head h2"));
+    const to = row ?? (view === "list" && compact ? grip.current?.querySelector<HTMLElement>(".grip-bar") : inner.current?.querySelector<HTMLElement>(".detail h2, .guide-head h2"));
     if (!to) return;
     if (to.tagName === "H2") to.tabIndex = -1;
     to.focus({ preventScroll: true });

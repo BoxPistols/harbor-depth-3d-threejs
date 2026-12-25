@@ -30,6 +30,8 @@
 .update-title { margin-top: 4px; font-size: 15px; font-weight: 700; line-height: 1.5; text-wrap: balance; word-break: auto-phrase; }
 .update-text { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .update-actions { display: flex; gap: 8px; }
+/* 低い画面や狭い画面では、3Dと区画の名札を隠さないように、題だけにする。全文は「更新の内容を見る」で読める */
+@media (max-height: 800px), (max-width: 1100px) { .update-text { display: none; } }
 .bar .update-actions .btn { padding: 0 14px; border-color: var(--line); }
 .bar .update-actions .btn.primary { background: var(--accent); border-color: var(--accent); }
 

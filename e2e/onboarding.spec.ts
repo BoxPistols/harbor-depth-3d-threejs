@@ -40,6 +40,59 @@ test.describe("はじめての方への案内", () => {
   });
 });
 
+test.describe("キーボードの位置", () => {
+  test("窓を閉じると、開いたボタンへ戻る", async ({ page }) => {
+    await page.goto("/");
+    const windows = [
+      [page.getByRole("button", { name: "使い方" }), "使い方"],
+      [page.getByRole("button", { name: /^お知らせ/ }), "お知らせ"],
+      [ui(page).detail.getByRole("button", { name: /はじめての方へ/ }), "福田漁港の水深管理"],
+      [page.getByRole("contentinfo").getByRole("button", { name: /出典/ }), "データの出典と、仮の値"],
+    ] as const;
+    for (const [button, name] of windows) {
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("dialog", { name })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(button, name).toBeFocused();
+    }
+  });
+
+  test("ツアーの間は、Tabで札の外へ出ない。終えると、使い方のボタンへ戻る", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "使い方" }).click();
+    await page.getByRole("dialog", { name: "使い方" }).getByRole("button", { name: /漁港の管理者/ }).click();
+    await expect(page.locator(".tour-card")).toBeVisible();
+    for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+      await page.keyboard.press(key);
+      await expect(page.locator(".tour-card button:focus")).toHaveCount(1);
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "使い方" })).toBeFocused();
+  });
+
+  test("詳細の中のボタンで中身が入れ替わると、新しい見出しへ移る", async ({ page }) => {
+    await page.goto("/");
+    await ui(page).detail.getByRole("button", { name: /最初に対応する区画/ }).focus();
+    await page.keyboard.press("Enter");
+    await expect(ui(page).heading()).toHaveText("中の航路");
+    await expect(ui(page).heading()).toBeFocused();
+  });
+});
+
+test.describe("携帯の大きさ", () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+  test("「はじめての方へ」は題から見え、×で閉じられる", async ({ page }) => {
+    await page.goto("/");
+    await ui(page).detail.getByRole("button", { name: /はじめての方へ/ }).click();
+    const dialog = page.getByRole("dialog", { name: "福田漁港の水深管理" });
+    await expect(dialog.getByRole("heading", { level: 2 })).toBeInViewport({ ratio: 1 });
+    await dialog.getByRole("button", { name: "閉じる" }).tap();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+});
+
 test.describe("立場ごとのツアーを最後まで進める", () => {
   const tours = [
     { role: "漁港の管理者", titles: ["区画の一覧", "実際の港の3D", "水を透かして見る", "何年後かの海底", "区画の詳細", "見積もり", "次にできること", "業務の流れ", "立場の切り替え", "潜る画面"], selects: { 5: "中の航路" } },
@@ -95,7 +148,7 @@ test.describe("使い方", () => {
     await page.getByRole("button", { name: "使い方" }).click();
     const drawer = page.getByRole("dialog", { name: "使い方" });
     for (const s of ["能登半島地震", "すべり量の倍率", "CSVを読み込む", "防災や避難の判断には使わないでください"]) await expect(drawer).toContainText(s);
-    for (const s of ["福田", "必要水深", "はさみのボタン"]) await expect(drawer).not.toContainText(s);
+    for (const s of ["福田", "必要水深", "断面のボタン"]) await expect(drawer).not.toContainText(s);
   });
   test("技術ガイドの操作は、章の移り方と見比べ方を説明する", async ({ page }) => {
     await page.goto("/#/guide");

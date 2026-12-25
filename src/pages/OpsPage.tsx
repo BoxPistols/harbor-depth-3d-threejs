@@ -219,6 +219,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   useEffect(() => {
     const view = viewRef.current, stage = stageRef.current;
     if (!view || !stage) return;
+    let caption = 0;
     const tell = () => {
       const v = view.getBoundingClientRect(), s = stage.getBoundingClientRect();
       if (!v.width) return;
@@ -227,14 +228,17 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       const top = above?.height ? above.bottom : s.top;
       let right = s.right, bottom = below?.height ? below.top : s.bottom;
       // 低い画面で操作が横に広がったときは、その左か上を空いている所とみなす
-      if (tools && tools.width > s.width * 0.3) { if (tools.width > s.width * 0.5) bottom = tools.top; else right = tools.left; }
-      sceneRef.current?.setInsets(showcase ? { left: 0, right: 0, top: 0, bottom: 0 } : { left: s.left - v.left, right: v.right - right, top: top - v.top, bottom: v.bottom - bottom });
+      if (tools && tools.width > s.width * 0.2) { if (tools.width > s.width * 0.5) bottom = tools.top; else right = tools.left; }
+      // 展示会モードの携帯の画面では、説明の板の上を空いている所とみなす。説明の行数で板の高さが変わっても、眺めが跳ねないように、いちばん高いときに合わせる
+      const panel = showcase && compact ? view.querySelector(".showcase")?.getBoundingClientRect() : undefined;
+      caption = showcase ? Math.max(caption, panel ? v.bottom - panel.top : 0) : 0;
+      sceneRef.current?.setInsets(showcase ? { left: 0, right: 0, top: 0, bottom: caption } : { left: s.left - v.left, right: v.right - right, top: top - v.top, bottom: v.bottom - bottom });
       sceneRef.current?.setCovers(panels().map((el) => el.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - v.left, r.top - v.top, r.right - v.left, r.bottom - v.top]));
     };
     const panels = () => [...(view.closest(".app")?.querySelectorAll(PANELS) ?? [])];
     tell();
     const watch = new ResizeObserver(tell);
-    for (const el of [view, stage, ...panels(), ...stage.querySelectorAll(".stage-top, .stage-read")]) watch.observe(el);
+    for (const el of [view, stage, ...panels(), ...stage.querySelectorAll(".stage-top, .stage-read"), ...view.querySelectorAll(".showcase")]) watch.observe(el);
     return () => watch.disconnect();
   }, [ready, showcase, compact, entry, sceneRef]);
 
@@ -408,7 +412,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
               {failed === "data" && <button type="button" className="btn" onClick={() => { track.set({ t: 1, playing: false }); setFailed(""); }}><Icon name="refresh" />もう一度読み込む</button>}
             </div>
           ) : (
-            <canvas ref={canvasRef} tabIndex={0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールか2本指で拡大、区画を押して選択、矢印キーで移動" />
+            <canvas ref={canvasRef} tabIndex={0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールか2本指で拡大、区画を押して選択、矢印キーで移動、Enterで真ん中の印の所を選択" />
           )}
           <div ref={labelRef} className="label-host" />
           {on?.uplift && !failed && <ShowcaseUplift dark={theme.dark} />}
@@ -423,13 +427,17 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
                 {!compact && !entry && !broken && <ShowcaseButton scenes={scenes} onStart={() => setShowcase(true)} className="float ctl" />}
               </div>
               <Legend look={look} zones={layers.zones} tracks={layers.tracks} short={compact} />
-              {cutting && <p className="float hint" role="status">{cutting.a ? "断面の終わりの点を押してください" : "断面の初めの点を、海の上で押してください"}<button type="button" onClick={() => setCutting(null)}>やめる</button></p>}
+              {cutting && <p className="float hint" role="status">{cutting.a ? "断面の終わりの点を押してください" : "断面の初めの点を、海の上で押してください"}{!coarse && "（キーボードでは、矢印で動かしてEnter）"}<button type="button" onClick={() => setCutting(null)}>やめる</button></p>}
               {notice && <p className="float hint" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="知らせを閉じる"><Icon name="x" size={14} /></button></p>}
             </div>
             {!failed && (
               <ViewTools
                 heading={heading} plan={plan} onPlan={setPlan} onNorth={() => sceneRef.current?.faceNorth()} onZoom={(k) => sceneRef.current?.zoomBy(k)} onHome={goHome}
-                cutting={!!cutting} onCut={() => { setSel(null); setCutting(cutting ? null : { a: null }); }}
+                cutting={!!cutting} onCut={() => {
+                  setSel(null); setCutting(cutting ? null : { a: null });
+                  // キーボードで始めたときは、そのまま3Dの真ん中の印で選べるようにする
+                  if (!cutting && document.activeElement?.matches(":focus-visible")) canvasRef.current?.focus();
+                }}
               />
             )}
             {compact && (

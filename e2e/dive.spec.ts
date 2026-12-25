@@ -16,7 +16,7 @@ test("見出しの「潜る」から開き、ポイントを選ぶと計器が�
   await page.goto("/?fps=2");
   await page.getByRole("navigation", { name: "画面" }).getByRole("link", { name: "潜る" }).click();
   await expect(page).toHaveURL(/#\/dive/);
-  await expect(page).toHaveTitle("潜る｜港の水深管理");
+  await expect(page).toHaveTitle("潜る：沖の防波堤のすそ｜港の水深管理");
 
   // 開くと、まずポイントを選ぶ
   await expect(sites(page).getByRole("region", { name: "福田漁港（実測の海底）" }).getByRole("listitem")).toHaveCount(5);
@@ -176,8 +176,8 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
       const box = (await sites(page).boundingBox())!;
       // 一覧は画面の6割までで、残りに海が見える。長い分は、一覧の中でスクロールする
       expect((box.width * box.height) / (width * height)).toBeLessThanOrEqual(0.6);
-      // 縦に持てば架空の海の行まで、横に持ってもその見出しまでは、スクロールせずに見える
-      await expect(height > width ? sites(page).getByRole("button", { name: /青の洞窟/ }) : sites(page).getByRole("heading", { name: "スキューバダイビング（架空の海）" })).toBeInViewport({ ratio: 1 });
+      // 架空の海の名前まで、スクロールせずに見える
+      for (const name of ["青の洞窟", "南国の海"]) await expect(sites(page).locator("b", { hasText: name })).toBeInViewport({ ratio: 1 });
       const item = sites(page).getByRole("button", { name: /南国の海/ });
       await item.scrollIntoViewIfNeeded();
       await item.tap();
@@ -199,6 +199,17 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
       await expect.poll(() => meters(page, "水深"), { timeout: 30_000 }).toBeLessThan(start - 0.5);
       await up.dispatchEvent("pointerup", { pointerId: 1 });
       expect(await still()).toEqual([0, true, true]);
+
+      // スティックを倒している間に別の指が触れて離れても、泳ぎ続ける
+      const stick = page.locator(".dive-stick"), knob = stick.locator("span"), s = (await stick.boundingBox())!;
+      const touch = (id: number, dx: number, dy: number) => ({ pointerId: id, pointerType: "touch", bubbles: true, clientX: s.x + s.width / 2 + dx, clientY: s.y + s.height / 2 + dy });
+      await stick.dispatchEvent("pointerdown", touch(21, 0, -30));
+      const tilt = await knob.evaluate((e) => (e as HTMLElement).style.transform);
+      await stick.dispatchEvent("pointerdown", touch(22, 30, 20));
+      await stick.dispatchEvent("pointerup", touch(22, 30, 20));
+      expect(await knob.evaluate((e) => (e as HTMLElement).style.transform)).toBe(tilt);
+      await stick.dispatchEvent("pointerup", touch(21, 0, -30));
+      expect(await knob.evaluate((e) => (e as HTMLElement).style.transform)).toBe("");
 
       // 画面が低い横向き（小さめの携帯や、ブラウザのバーが出ているとき）でも、サウンドと浮上は重ならない
       await page.setViewportSize({ width: 692, height: 280 });

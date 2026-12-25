@@ -8,6 +8,10 @@ import {
 } from "../domain/records";
 import type { ApiCall, ApiLog, RecordStore } from "../react/useRecords";
 import { Icon, type IconName } from "./Icon";
+import { useCoarse } from "./useCompact";
+
+/** 保存のキー。MacとWindowsで、書き方を分ける */
+const SAVE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter";
 
 export const REC_ICON: Record<RecordKind, IconName> = { dredge: "anchor", resurvey: "ship", memo: "fish" };
 
@@ -73,6 +77,7 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
   onRemoteDeleted?: () => void;
   onClose: () => void; onDirty?: (dirty: boolean) => void;
 }) {
+  const coarse = useCoarse(); // 指で操作する端末には、キーの説明を出さない
   const kind = initial.kind;
   const [title, setTitle] = useState(initial.title);
   const [zoneId, setZoneId] = useState(initial.zoneId);
@@ -145,7 +150,7 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
         <button type="button" className="icon-btn plain" onClick={onClose} aria-label="閉じる" title="保存せずに閉じる"><Icon name="x" /></button>
       </div>
       <label className="fld">件名
-        <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!errors.title} placeholder="Enterでは保存されません（変換の確定に使うため）" />
+        <input value={title} maxLength={60} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!errors.title} placeholder={coarse ? undefined : "Enterでは保存されません（変換の確定に使うため）"} />
         {errors.title && <small className="err">{errors.title}</small>}
       </label>
       <div className="two">
@@ -165,10 +170,10 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
         </select>
       </label>
       <label className="fld">申し送り
-        <textarea rows={3} maxLength={500} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="Shift+Enterで改行。保存は ⌘+Enter（WindowsはCtrl+Enter）" />
+        <textarea rows={3} maxLength={500} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={coarse ? undefined : `Enterで改行。保存は ${SAVE_KEY}`} />
       </label>
       <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy}><Icon name="save" />保存<kbd>⌘ Enter</kbd></button>
+        <button type="submit" className="btn primary" disabled={busy}><Icon name="save" />保存{!coarse && <kbd>{SAVE_KEY}</kbd>}</button>
         <button type="button" className="btn" onClick={() => onZone(zoneId)}><Icon name="target" />区画を見る</button>
         {record && <button type="button" className={`btn push${armed ? " danger" : ""}`} onClick={remove} disabled={busy}><Icon name="trash" />{armed ? "もう一度押すと削除" : "削除"}</button>}
       </div>

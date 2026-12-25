@@ -1,10 +1,11 @@
 // いつでも開ける使い方。画面の見かた・色の意味・操作・用語・この試作について
 import type { Page } from "../AppHeader";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { Icon, type IconName } from "../Icon";
 import { useCoarse, useCompact } from "../useCompact";
 import { TERMS } from "./glossary";
 import type { RoleId } from "./Welcome";
+import { useModal } from "../useReturnFocus";
 
 /** icon の無いものは、一覧の見出しと3Dの名札に付く印（三角・ひし形・丸・四角）で示す */
 const COLORS: { cls: string; icon?: IconName; label: string; text: string }[] = [
@@ -21,7 +22,7 @@ const OPS: [string, string][] = [
   ["ホイール・2本指", "拡大・縮小"],
   ["区画をクリック", "その区画を選ぶ（名札を押しても同じ）"],
   ["海の上を指す", "左下に、その地点の水深と緯度・経度"],
-  ["はさみのボタン", "海の上の2か所を選び、その間の断面を出す"],
+  ["断面のボタン（2つの丸を結ぶ線）", "海の上の2か所を選び、その間の断面を出す"],
   ["方位のボタン", "北を上にする"],
   ["地図のボタン", "真上から見る"],
   ["「展示会モード」のボタン", "7つの場面を順に見る。3Dに触れるか「終わる」で戻る"],
@@ -63,10 +64,7 @@ const BOARD_OP: [string, string] = ["板の上の端", "引くか押すと、板
 
 export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onTour?: (r: RoleId) => void; page: Page }) {
   const ref = useRef<HTMLDialogElement>(null), compact = useCompact(), coarse = useCoarse();
-  useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
-  }, []);
+  useModal(ref);
   const ops = page === "guide" ? guideOps(coarse, compact) : page === "noto" ? notoOps(coarse) : coarse ? TOUCH_OPS : OPS;
 
   return (

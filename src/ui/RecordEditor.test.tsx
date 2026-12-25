@@ -38,6 +38,8 @@ const list = () => screen.getByRole("list", { name: "記録の一覧" });
 
 let errors: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
+  // jsdomには画面の条件（指で操作する端末か）を調べる仕組みが無い
+  window.matchMedia = () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList;
   recordsApi.reset();
   errors = vi.spyOn(console, "error");
 });
