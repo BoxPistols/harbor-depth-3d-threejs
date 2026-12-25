@@ -112,7 +112,7 @@ export class DiveScene {
     this.tier = preview ? "low" : tierFrom(new URLSearchParams(window.location.search).get("q"), detectTier(this.gl));
     // 明るい海面と暗い海底が同じ画面に入るので、明るさを丸めて白飛びを抑える。lowのほかは、仕上げ（post）で1回だけ丸める
     this.gl.toneMapping = DETAIL[this.tier].samples ? THREE.NoToneMapping : THREE.NeutralToneMapping;
-    this.pace = new Pace(this.density());
+    this.pace = new Pace(this.density(), this.base);
     this.drawer = createDrawer(this.gl);
     this.caustics = new Caustics(this.tier);
 
@@ -153,7 +153,7 @@ export class DiveScene {
     if (signal.aborted) { discard(next); return; }
     if (this.now) discard(this.now);
     this.now = next;
-    this.pace = new Pace(this.pace.ratio); // 描く重さは海ごとに違うので、前の海で決めた「以後は変えない」を引き継がない
+    this.pace = new Pace(this.pace.ratio, this.base); // 描く重さは海ごとに違うので、前の海で決めた「以後は変えない」を引き継がない
     this.resize();
     this.goTo(start);
     this.render(next);
@@ -246,9 +246,12 @@ export class DiveScene {
     this.canvas.classList.remove("dragging");
   };
 
+  /** 段ごとの、ふだんの画素の密度 */
+  private get base() { return Math.min(PIXEL_RATIO[this.tier], window.devicePixelRatio); }
+
   /** 描き始めの画素の密度 */
   private density() {
-    const { clientWidth: w, clientHeight: h } = this.canvas, base = PIXEL_RATIO[this.tier];
+    const { clientWidth: w, clientHeight: h } = this.canvas, { base } = this;
     const fine = this.tier === "medium" && w * h > 0 ? Math.min(SMALL.ratio, Math.sqrt(SMALL.pixels / (w * h))) : base;
     return Math.min(Math.max(base, fine), window.devicePixelRatio);
   }

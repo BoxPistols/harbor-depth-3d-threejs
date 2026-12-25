@@ -94,7 +94,7 @@ describe("音を鳴らす・止める・場面を移る", () => {
     stop() { this.stopped = true; }
   }
   class FakeContext {
-    state = "running"; currentTime = 0; sampleRate = 8000; destination = new FakeNode();
+    state = "running"; onstatechange: (() => void) | null = null; currentTime = 0; sampleRate = 8000; destination = new FakeNode();
     resume() { return Promise.resolve(); } suspend() { return Promise.resolve(); } close() { return Promise.resolve(); }
     createStereoPanner() { return Object.assign(new FakeNode(), { pan: param() }); }
     createOscillator() { return new FakeSource(); }
@@ -246,6 +246,37 @@ describe("音を鳴らす・止める・場面を移る", () => {
     page.dispatchEvent(new Event("pointerup"));
     expect(resume).toHaveBeenCalledTimes(2);
     sound.dispose();
+  });
+
+  it("画面を離れている間に場面が何度変わっても、音をためない。戻ると、今の場面へ1回だけ移る", () => {
+    const { sound, ctx, water } = start(), n = FakeSource.all.length;
+    ctx.state = "suspended";
+    for (let i = 0; i < 20; i++) sound.setScene(i % 2 ? "dive-reef" : "harbor");
+    expect(FakeSource.all).toHaveLength(n);
+    ctx.state = "running";
+    ctx.onstatechange!();
+    const made = FakeSource.all.slice(n);
+    expect(made.filter((s) => s.buffer !== null)).toHaveLength(1); // 波は1つ
+    for (const note of SCORE["dive-reef"].chords[0]) expect(made.some((s) => Math.abs(s.frequency.value / noteToHz(note) - 1) < 0.004)).toBe(true);
+    expect(water.frequency.goal).toBeLessThan(20_000);
+    // もう一度鳴り始めても、移り直さない
+    ctx.onstatechange!();
+    expect(FakeSource.all).toHaveLength(n + made.length);
+    sound.dispose();
+  });
+
+  it("鳴ったまま画面を出ると、短く絞ってから閉じる。止まっていれば、すぐ閉じる", () => {
+    const { sound, ctx, master } = start(), close = vi.spyOn(ctx, "close");
+    sound.dispose();
+    expect(master.gain.goal).toBe(0);
+    expect(close).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    expect(close).toHaveBeenCalledTimes(1);
+    const next = start(), shut = vi.spyOn(next.ctx, "close");
+    next.ctx.state = "suspended";
+    next.sound.dispose();
+    next.sound.dispose();
+    expect(shut).toHaveBeenCalledTimes(1);
   });
 
   it("鳴らしている間だけ、消音にしたiPhoneでも鳴る扱いにする", () => {

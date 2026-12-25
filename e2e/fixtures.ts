@@ -49,18 +49,19 @@ export { expect };
 /** 音そのものは聞けないので、作られた音の数で確かめる。ページを開く前に呼ぶ */
 export async function listen(page: Page) {
   await page.addInitScript(() => {
-    const s = { tones: 0, sides: 0, all: [] as AudioContext[] };
+    const s = { notes: [] as number[], breaths: 0, all: [] as AudioContext[] };
     Object.assign(window, { __sound: s });
-    const proto = AudioContext.prototype, { createOscillator, createStereoPanner } = proto;
-    proto.createOscillator = function () { s.tones++; if (!s.all.includes(this as AudioContext)) s.all.push(this as AudioContext); return createOscillator.call(this); };
-    proto.createStereoPanner = function () { s.sides++; return createStereoPanner.call(this); };
+    const proto = AudioContext.prototype, { createOscillator, createBiquadFilter } = proto, { start } = OscillatorNode.prototype;
+    proto.createOscillator = function () { if (!s.all.includes(this as AudioContext)) s.all.push(this as AudioContext); return createOscillator.call(this); };
+    proto.createBiquadFilter = function () { const f = createBiquadFilter.call(this); queueMicrotask(() => { if (f.type === "bandpass") s.breaths++; }); return f; };
+    OscillatorNode.prototype.start = function (when) { if (this.type === "triangle") s.notes.push(Math.round(69 + 12 * Math.log2(this.frequency.value / 440))); return start.call(this, when); };
   });
-  const read = () => page.evaluate(() => { const { tones, sides, all } = (window as unknown as { __sound: { tones: number; sides: number; all: AudioContext[] } }).__sound; return { tones, sides, states: all.map((c) => String(c.state)) }; });
+  const read = () => page.evaluate(() => { const { notes, breaths, all } = (window as unknown as { __sound: { notes: number[]; breaths: number; all: AudioContext[] } }).__sound; return { notes, breaths, states: all.map((c) => String(c.state)) }; });
   return {
-    /** 高さのある音の数 */
-    tones: async () => (await read()).tones,
-    /** 左右の位置を決めて置いた音の数。息の音は、泡を左右に散らすのでまとめて増える */
-    sides: async () => (await read()).sides,
+    /** 最後に鳴らした和音（MIDIの番号）。三角波を使うのは和音だけで、いちばん低い音のほかの4つを、2つずつ重ねる */
+    chord: async () => [...new Set((await read()).notes.slice(-8))].sort((a, b) => a - b),
+    /** 息の音の数。帯で切り取るフィルターを使うのは、息の音だけ */
+    breaths: async () => (await read()).breaths,
     /** 音の出口の状態（running・suspended・closed） */
     states: async () => (await read()).states,
   };

@@ -1,5 +1,6 @@
 // 潜る画面（#/dive）：見出しから開き、ポイントを選んで潜り、キーで泳ぎ、業務の画面へ戻る
 import { test, expect, listen } from "./fixtures";
+import { SCORE } from "../src/lib/harbor-sound";
 import type { Page } from "@playwright/test";
 
 test.beforeEach(() => { test.slow(); });
@@ -198,6 +199,11 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
       await expect.poll(() => meters(page, "水深"), { timeout: 30_000 }).toBeLessThan(start - 0.5);
       await up.dispatchEvent("pointerup", { pointerId: 1 });
       expect(await still()).toEqual([0, true, true]);
+
+      // 画面が低い横向き（小さめの携帯や、ブラウザのバーが出ているとき）でも、サウンドと浮上は重ならない
+      await page.setViewportSize({ width: 692, height: 280 });
+      const [sound, rise] = await Promise.all([".dive-sound", ".dive-rise"].map(async (s) => (await page.locator(s).boundingBox())!));
+      expect(sound.y + sound.height <= rise.y || sound.x + sound.width <= rise.x).toBe(true);
     });
   });
 }
@@ -227,7 +233,7 @@ test.describe("別の海を用意できなかったとき", () => {
 
 test("「サウンド」はOFFから始まり、押すと曲と息の音が鳴る。海を変えても続き、「戻る」と止まる", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 500 });
-  const { tones, sides, states } = await listen(page);
+  const { chord, breaths, states } = await listen(page);
   await page.goto("/?fps=2#/dive/z-east");
   await expect(gauge(page, "現在地")).toHaveText("港の中", { timeout: 60_000 });
   const sound = page.getByRole("button", { name: "サウンド" });
@@ -238,17 +244,18 @@ test("「サウンド」はOFFから始まり、押すと曲と息の音が鳴�
   await sound.click();
   await expect(sound).toHaveAttribute("aria-pressed", "true");
   await expect(sound).toContainText("ON");
-  // オンの合図と海の揺れ（6つ）に加えて、最初の和音（9つ）が鳴る
-  await expect.poll(tones, { timeout: 15_000 }).toBeGreaterThanOrEqual(15);
-  // 画面の泡に合わせて、息の音が鳴る（ひと息で、左右に散らした泡の音が14）
-  const quiet = await sides();
-  await expect.poll(sides, { timeout: 30_000 }).toBeGreaterThanOrEqual(quiet + 14);
+  // 最初の和音と、画面の泡に合わせた息の音が鳴る
+  await expect.poll(chord, { timeout: 15_000 }).toEqual(SCORE["dive-harbor"].chords[0].slice(1));
+  await expect.poll(breaths, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+  // マウスで押したあとは入力が3Dに戻る。続けて浮上のSpaceを押しても、サウンドは切れない
+  await expect(page.locator(".dive canvas")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
 
   // 別の海を選ぶと、ONのまま、その海の和音が始まる
   await page.getByRole("button", { name: /ポイント/ }).click();
-  const before = await tones();
   await sites(page).getByRole("button", { name: /南国の海/ }).click();
-  await expect.poll(tones, { timeout: 5_000 }).toBeGreaterThanOrEqual(before + 9);
+  await expect.poll(chord, { timeout: 5_000 }).toEqual(SCORE["dive-reef"].chords[0].slice(1));
   await expect(gauge(page, "現在地")).toHaveText(/南国の海/, { timeout: 60_000 });
   await expect(sound).toHaveAttribute("aria-pressed", "true");
   expect(await states()).toEqual(["running"]);

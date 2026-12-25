@@ -51,7 +51,9 @@
   .dive-gauges { min-width: 0; grid-template-columns: repeat(3, auto); gap: 2px 14px; padding: 10px 14px; }
   .dive-gauges .main { grid-column: 1 / -1; }
   .dive-gauges .main dd { font-size: 26px; }
-  /* 上のボタンの列には入りきらないので、方位計の下に、方位計と同じ幅で置く */
+}
+/* 縦に持った携帯：上のボタンの列には入りきらないので、方位計の下に、方位計と同じ幅で置く。横向きでは低くて「浮上」に重なるので、列に残す */
+@media (max-width: 720px) and (orientation: portrait) {
   .dive-top .dive-sound { position: fixed; right: 12px; top: 103px; width: 62px; height: 54px; padding: 0; display: grid; grid-template: auto auto / auto auto; place-content: center; align-items: center; gap: 1px 4px; }
   .dive-sound .lbl { grid-area: 2 / 1 / 3 / 3; font-size: 12px; line-height: 1.3; }
   .dive-sound .state { grid-area: 1 / 2; }
@@ -61,8 +63,8 @@
   .dive-top { left: 8px; gap: 4px; }
   .dive-top .btn { padding: 0 8px; }
   .dive .compass { right: 8px; }
-  .dive-top .dive-sound { right: 8px; padding: 0; }
 }
+@media (max-width: 350px) and (orientation: portrait) { .dive-top .dive-sound { right: 8px; padding: 0; } }
 @media (max-width: 350px) and (pointer: coarse) { .dive-drift { left: 50%; bottom: 172px; } }
 /* 横に持った携帯では、計器を1段に並べ、下のスティックに重ならないようにする */
 @media (max-height: 520px) and (orientation: landscape) {

@@ -138,6 +138,8 @@ export class HarborSound {
   private stopping = 0;
   private step = 0;
   private next = 0;
+  /** 音が止まっている間に、場面が変わったか */
+  private moved = false;
 
   /** 音を出す。利用者の操作（クリック）の中で呼ぶ */
   enable() {
@@ -145,6 +147,7 @@ export class HarborSound {
     const ctx = this.ctx!, t = ctx.currentTime;
     void ctx.resume();
     this.on = true;
+    this.moved = false;
     window.clearTimeout(this.stopping);
     this.fadeMaster(0.85, t, 0.25);
     this.newLayer(t);
@@ -185,12 +188,19 @@ export class HarborSound {
     this.stopping = window.setTimeout(() => void ctx.suspend(), 1000);
   }
 
-  /** 場面が変わったとき。波をひとつ寄せ、次の場面の和音へゆっくり移る。画面を離れて止まっている間も、次の場面を用意しておく */
+  /**
+   * 場面が変わったとき。波をひとつ寄せ、次の場面の和音へゆっくり移る。
+   * 画面を離れて止まっている間は、場面が何度変わっても覚えておくだけにし、鳴り始めたときに1回だけ移る（音の時計が止まっているので、予約すると同じ時刻に積み重なる）
+   */
   setScene(scene: SoundScene) {
     this.scene = scene;
-    const ctx = this.ctx;
-    if (!this.on || !ctx) return;
-    const t = ctx.currentTime;
+    if (!this.on || !this.ctx) return;
+    if (this.ctx.state === "running") this.enter(); else this.moved = true;
+  }
+
+  private enter() {
+    const t = this.ctx!.currentTime;
+    this.moved = false;
     this.newLayer(t);
     this.wave(t, 0.8);
     this.begin(t + 0.3);
@@ -221,15 +231,21 @@ export class HarborSound {
     this.oneShot((c, out) => breath(c, out, this.noise, c.currentTime + 0.02, seconds), 0, this.layer?.breath);
   }
 
+  /** 片付ける。鳴っているときは、途中で切れて雑音にならないように、短く絞ってから閉じる */
   dispose() {
     if (this.on) this.letGo();
     this.on = false;
     window.clearInterval(this.timer);
     window.clearTimeout(this.stopping);
-    this.persistent.forEach((s) => { try { s.stop(); } catch { /* 止まっていれば何もしない */ } });
+    const ctx = this.ctx, always = this.persistent;
+    if (!ctx) return;
+    const end = () => {
+      always.forEach((s) => { try { s.stop(); } catch { /* 止まっていれば何もしない */ } });
+      void ctx.close();
+    };
+    if (ctx.state === "running") { this.fadeMaster(0, ctx.currentTime, 0.25); window.setTimeout(end, 300); } else end();
+    this.ctx = this.layer = this.pad = null;
     this.persistent = [];
-    void this.ctx?.close();
-    this.ctx = null;
   }
 
   // ---- ここから内部の処理 ----
@@ -275,6 +291,8 @@ export class HarborSound {
   private build() {
     const ctx = new AudioContext();
     this.ctx = ctx;
+    this.fade = { from: 0, to: 0, at: 0, seconds: 1 };
+    ctx.onstatechange = () => { if (this.on && this.moved && this.ctx === ctx && ctx.state === "running") this.enter(); };
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
     comp.ratio.value = 3;

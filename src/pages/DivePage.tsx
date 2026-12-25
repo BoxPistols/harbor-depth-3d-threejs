@@ -1,7 +1,7 @@
 // 潜る画面（#/dive）。業務の画面とは別の、遊びの画面。水の中を、泳ぐ人の目の高さから実寸で見る。
 // 福田漁港の実測の海底のほかに、架空の海（青の洞窟・南国の海）を選べる。架空の海では、いつも「架空の海」と出す。
 // 3Dを全面に出し、計器（水深・海底まで・時間・方位）を重ねる。計器の値は、泳ぐ人の実際の位置から求める
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from "react";
 import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { WideButton, WideExit } from "../ui/wide/WideButton";
@@ -125,6 +125,8 @@ export function DivePage() {
     );
   }
   const swimming = progress === null && !failed;
+  /** マウスでボタンを押したときは、続けてSpaceで浮上できるよう、入力を3Dに戻す。キーボードや読み上げで押したときは、ボタンに残す */
+  const backToSea = (e: ReactMouseEvent) => { if ((e.nativeEvent as globalThis.PointerEvent).pointerType === "mouse") canvasRef.current?.focus(); };
   return (
     <div className={`dive${wide ? " is-wide" : ""}`}>
       <canvas ref={canvasRef} tabIndex={0} aria-label={`${made(here) ? `${here.name}（架空の海）` : "水中の港"}の3D表示。ドラッグか矢印キーで見回し、W・A・S・Dで泳ぐ。Spaceで浮上、Shiftで潜降`} />
@@ -133,7 +135,7 @@ export function DivePage() {
         <BackLink />
         <button type="button" className="btn glass-btn" onClick={() => setPicking(true)}><Icon name="pin" />ポイント<span className="dive-site">{here.name}</span></button>
         {!failed && <WideButton className="btn glass-btn" onClick={() => setWide(true)} />}
-        <SoundButton className="btn glass-btn dive-sound" on={soundOn} onClick={() => turnSound(!soundOn)} />
+        <SoundButton className="btn glass-btn dive-sound" on={soundOn} onClick={(e) => { turnSound(!soundOn); backToSea(e); }} />
       </nav>
 
       {swimming && hud && (
@@ -165,8 +167,7 @@ export function DivePage() {
         <button type="button" className="btn glass-btn dive-drift" aria-pressed={drifting} onClick={(e) => {
           stage.current?.scene.setDrift(!drifting);
           setDrifting(!drifting);
-          // マウスで押したときは、続けてSpaceで浮上できるよう、入力を3Dに戻す
-          if ((e.nativeEvent as globalThis.PointerEvent).pointerType === "mouse") canvasRef.current?.focus();
+          backToSea(e);
         }}>
           <Icon name="waves" />流れに乗る
         </button>

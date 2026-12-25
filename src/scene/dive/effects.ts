@@ -74,6 +74,11 @@ export function makeBackdrop(o: Optics): THREE.Mesh<THREE.BufferGeometry, THREE.
   return mesh;
 }
 
+/** 粒と泡は、後ろの色に光を足して描く。仕上げで水と一緒にならすと薄くなるので、その画素には「残す」印（a）も付ける */
+const ADD_LIGHT = /* glsl */ `
+  gl_FragColor = vec4(gl_FragColor.rgb * a, min(a * 6.0, 1.0));`;
+const ADD_BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
+
 /** 漂う粒を置く箱の一辺（m）。目のまわりで繰り返す */
 const SNOW_BOX = 16;
 
@@ -104,8 +109,9 @@ void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   float a = (1.0 - smoothstep(0.35, 1.0, r)) * vAlpha;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(uParticle * vLight * 0.5, a);
+  gl_FragColor = vec4(uParticle * vLight * 0.5, 1.0);
   ${OUTPUT}
+  ${ADD_LIGHT}
 }`;
 
 /** 漂う粒（プランクトンや、沈んでいく有機物）。奥行きと水の流れが分かる */
@@ -129,9 +135,7 @@ export class Snow {
       vertexShader: SNOW_VERTEX,
       fragmentShader: SNOW_FRAGMENT,
       uniforms: { uParticle: c(COLOR.particle), uPixels: { value: 600 } },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      ...ADD_BLEND,
     });
     this.points = new THREE.Points(geo, material);
     this.points.frustumCulled = false;
@@ -183,8 +187,9 @@ void main() {
   float top = smoothstep(-0.1, 0.9, -q.y) * (1.0 - ball * 0.75);
   float rim = smoothstep(0.8, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r));
   float a = (0.03 + 0.5 * top + 0.22 * rim) * vAlpha;
-  gl_FragColor = vec4(uBubble * vLight, a);
+  gl_FragColor = vec4(uBubble * vLight, 1.0);
   ${OUTPUT}
+  ${ADD_LIGHT}
 }`;
 
 /** 吐く息の泡。数秒おきに口元から出て、揺れながら海面へ上る */
@@ -207,9 +212,7 @@ export class Bubbles {
       vertexShader: BUBBLE_VERTEX,
       fragmentShader: BUBBLE_FRAGMENT,
       uniforms: { uBubble: c(COLOR.bubble), uPixels: { value: 600 } },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      ...ADD_BLEND,
     });
     this.points = new THREE.Points(geo, material);
     this.points.frustumCulled = false;
