@@ -261,24 +261,32 @@ function Stick({ onMove }: { onMove: (x: number, y: number) => void }) {
 const TAP_SECONDS = 0.6;
 /** 離してからこの間（ミリ秒）に来たclickは、指やキーで押したことの続きとみなす */
 const SAME_PRESS_MS = 700;
+/** 押してからこの間（ミリ秒）に離れたら、指ではなく、読み上げの操作が送る形だけの「押す・離す」とみなす */
+const INSTANT_MS = 30;
 
 /** 押している間だけ働くボタン */
 function HoldButton({ label, icon, onHold, onTap }: { label: string; icon: "up" | "down"; onHold: (on: boolean) => void; onTap: () => void }) {
-  // 指やキーで押したあとに来るclickは数えない。読み上げやスイッチの操作はclickだけが届くので、短い間だけ働かせる。
+  // 指やキーで押したあとに来るclickは数えない。読み上げやスイッチの操作は、clickだけか、間を置かない「押す・離す・click」で届くので、短い間だけ働かせる。
   // 素早い2回目の指のあとはclickが来ない（blockDoubleTouch）ので、来るのを待たず、離した時刻で見分ける
-  const held = useRef(false), released = useRef(-Infinity);
-  const press = () => { held.current = true; onHold(true); };
+  const held = useRef(false), pressed = useRef(0), released = useRef(-Infinity);
+  const press = (e: SyntheticEvent) => {
+    if (!held.current) pressed.current = e.timeStamp;
+    held.current = true;
+    onHold(true);
+  };
   const release = (e: SyntheticEvent) => {
-    if (held.current) released.current = e.timeStamp;
-    held.current = false;
+    const up = e.type === "pointerup";
     onHold(false);
+    if (held.current && up && e.timeStamp - pressed.current < INSTANT_MS) onTap();
+    if (held.current || up) released.current = e.timeStamp;
+    held.current = false;
   };
   const click = (e: SyntheticEvent) => { if (!held.current && e.timeStamp - released.current > SAME_PRESS_MS) onTap(); };
   return (
     <button type="button" className="btn glass-btn" aria-label={label} ref={blockDoubleTouch} onContextMenu={(e) => e.preventDefault()}
-      onPointerDown={(e) => { capture(e); press(); }}
+      onPointerDown={(e) => { capture(e); press(e); }}
       onPointerUp={release} onPointerCancel={release}
-      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") press(); }}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") press(e); }}
       onKeyUp={release} onBlur={release} onClick={click}>
       <Icon name={icon} size={20} />
     </button>
