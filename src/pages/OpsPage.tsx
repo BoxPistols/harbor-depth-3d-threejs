@@ -407,9 +407,9 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
                 key={sel.type === "record" ? sel.id : `new-${sel.kind}-${sel.zoneId}`}
                 target={sel.type === "record" ? sel : { type: "new", draft: makeDraft(sel.kind, row!, unitPrice, years) }}
                 store={store}
-                onSaved={(r) => {
+                onSaved={(r, later) => {
                   // 作成のあとは編集のフォームに切り替わるので、知らせを引き継ぐ
-                  if (sel.type === "new") { setTab("records"); setSel({ type: "record", id: r.id, notice: "保存しました" }); }
+                  if (sel.type === "new") { setTab("records"); setSel({ type: "record", id: r.id, notice: "保存しました", later }); }
                 }}
                 onDeleted={() => setSel(null)} onZone={pickZone} onClose={() => setSel(sel.type === "new" ? { type: "zone", id: sel.zoneId } : null)} onDirty={onDirty}
               />

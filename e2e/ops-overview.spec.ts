@@ -56,6 +56,8 @@ test.describe("立場を切り替える", () => {
 });
 
 test.describe("業務の流れの番号で移る", () => {
+  // 港のデータを読み終えるまでは、番号を押しても進まない
+  test.beforeEach(async ({ page }) => { await expect(ui(page).item(/中の航路/)).toBeVisible(); });
   test("管理者：1〜5", async ({ page }) => {
     const u = ui(page);
     const step = (n: number) => u.flow.getByRole("button").nth(n - 1);
@@ -77,7 +79,6 @@ test.describe("業務の流れの番号で移る", () => {
     const u = ui(page), step = (n: number) => u.flow.getByRole("button").nth(n - 1);
     const estimate = u.detail.getByRole("heading", { name: /しゅんせつの見積もり/ });
     await page.setViewportSize({ width: 1366, height: 768 });
-    await expect(u.item(/中の航路/)).toBeVisible(); // 港のデータを読み終えるまで待つ
     await step(3).click();
     await expect(estimate).toBeInViewport();
     await u.item(/東の泊地/).click();

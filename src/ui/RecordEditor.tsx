@@ -17,9 +17,19 @@ export const REC_ICON: Record<RecordKind, IconName> = { dredge: "anchor", resurv
 
 /** 右の欄に出す対象：既存の記録か、作りかけの下書きか */
 export type RecordTarget =
-  /** notice：開いたときに出す知らせ（作成の直後に「保存しました」を残すため） */
-  | { type: "record"; id: string; notice?: string }
+  /** notice：開いたときに出す知らせ（作成の直後に「保存しました」を残すため）。later：保存を待つ間に書き足していた入力 */
+  | { type: "record"; id: string; notice?: string; later?: RecordInput }
   | { type: "new"; draft: RecordInput };
+
+/** 保存を待つ間に書き足した分が残っているときの知らせ */
+const UNSAVED = "保存しました。あとから書き足した分は、まだ保存していません";
+
+/** この部品がまだ画面に出ているか。保存や削除を待つ間に閉じたかを見る */
+function useLive() {
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  return live;
+}
 
 /**
  * 選んだ記録を一覧から引いて編集フォームを出す。
@@ -27,15 +37,18 @@ export type RecordTarget =
  */
 export function RecordPanel({ target, store, onSaved, onDeleted, onZone, onClose, onDirty }: {
   target: RecordTarget; store: RecordStore;
-  onSaved: (r: HarborRecord) => void; onDeleted: () => void; onZone: (id: string) => void; onClose: () => void;
+  onSaved: (r: HarborRecord, later?: RecordInput) => void; onDeleted: () => void; onZone: (id: string) => void; onClose: () => void;
   /** 書きかけの入力があるかが変わったとき */
   onDirty?: (dirty: boolean) => void;
 }) {
+  // 待つ間に閉じたり別の物を選んだりしていたら、一覧にだけ反映し、選んでいる物は変えない
+  const live = useLive();
+  const saved = (r: HarborRecord, later?: RecordInput) => { store.saved(r); if (live.current) onSaved(r, later); };
   if (target.type === "new") {
     return (
       <RecordEditor
         initial={target.draft} record={null} call={store.call} log={store.log}
-        onSaved={(r) => { store.saved(r); onSaved(r); }}
+        onSaved={saved}
         onDeleted={() => undefined} onZone={onZone} onClose={onClose} onDirty={onDirty}
       />
     );
@@ -44,9 +57,9 @@ export function RecordPanel({ target, store, onSaved, onDeleted, onZone, onClose
   if (!record) return <RecordMissing loading={!store.loaded} onClose={onClose} />;
   return (
     <RecordEditor
-      initial={record} record={record} call={store.call} log={store.log} notice={target.notice}
-      onSaved={(r) => { store.saved(r); onSaved(r); }}
-      onDeleted={() => { store.removed(record.id); onDeleted(); }}
+      initial={target.later ?? record} record={record} call={store.call} log={store.log} notice={target.notice} unsaved={!!target.later}
+      onSaved={saved}
+      onDeleted={() => { store.removed(record.id); if (live.current) onDeleted(); }}
       onRemoteDeleted={() => store.removed(record.id)}
       onZone={onZone} onClose={onClose} onDirty={onDirty}
     />
@@ -66,13 +79,16 @@ function RecordMissing({ loading, onClose }: { loading: boolean; onClose: () => 
   );
 }
 
-export function RecordEditor({ initial, record, call, log, notice = "", onSaved, onDeleted, onRemoteDeleted, onZone, onClose, onDirty }: {
+export function RecordEditor({ initial, record, call, log, notice = "", unsaved = false, onSaved, onDeleted, onRemoteDeleted, onZone, onClose, onDirty }: {
   initial: RecordInput;
   notice?: string;
+  /** はじめから、保存していない入力が入っているか */
+  unsaved?: boolean;
   record: HarborRecord | null;
   call: ApiCall;
   log: ApiLog[];
-  onSaved: (r: HarborRecord) => void; onDeleted: () => void; onZone: (id: string) => void;
+  /** later：待つ間に書き足していたときの、いまの入力 */
+  onSaved: (r: HarborRecord, later?: RecordInput) => void; onDeleted: () => void; onZone: (id: string) => void;
   /** 保存しようとしたら、すでに別の端末で消されていたとき */
   onRemoteDeleted?: () => void;
   onClose: () => void; onDirty?: (dirty: boolean) => void;
@@ -86,10 +102,14 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
   const [memo, setMemo] = useState(initial.memo);
   const [errors, setErrors] = useState<Partial<Record<string, string>>>({});
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState(notice);
+  const [message, setMessage] = useState(unsaved ? UNSAVED : notice);
   const [armed, setArmed] = useState(false);
   const [version, setVersion] = useState(record?.version ?? 0);
-  useEffect(() => () => onDirty?.(false), [onDirty]);
+  const live = useLive();
+  /** 入力した回数と、いまの入力。保存を待つ間に書き足したかを見る */
+  const edits = useRef(0), now = useRef<RecordInput>(initial);
+  now.current = { kind, zoneId, title, value: value.trim() === "" ? null : Number(value), status, memo };
+  useEffect(() => { if (unsaved) onDirty?.(true); return () => onDirty?.(false); }, [onDirty, unsaved]);
   // 作成して保存すると、編集のフォームに作り直されて、押した保存ボタンが消える。キーボードの位置を、新しい保存ボタンへ引き継ぐ
   const submit = useRef<HTMLButtonElement>(null), taken = useRef(!!notice);
   useEffect(() => { if (taken.current && document.activeElement === document.body) submit.current?.focus({ preventScroll: true }); }, []);
@@ -97,8 +117,7 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
   const save = async (e?: FormEvent) => {
     e?.preventDefault();
     if (busy) return;
-    const num = value.trim() === "" ? null : Number(value);
-    const body: RecordInput = { kind, zoneId, title, value: num, status, memo };
+    const body = now.current, started = edits.current;
     // 入力の誤りは送る前にその場で知らせる（APIでも同じ検査をする。こちらは待たせないため）
     const invalid = validate(body);
     if (Object.keys(invalid).length) { setErrors(invalid); setMessage("入力を確認してください"); return; }
@@ -107,11 +126,12 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
       const r = record
         ? await call("PATCH", `/records/${record.id}`, () => recordsApi.update(record.id, body, version))
         : await call("POST", "/records", () => recordsApi.create(body));
+      const more = edits.current !== started;
       setVersion(r.version);
-      setMessage("保存しました");
+      setMessage(more ? UNSAVED : "保存しました");
       setBusy(false);
-      onDirty?.(false);
-      onSaved(r);
+      if (live.current && !more) onDirty?.(false);
+      onSaved(r, more ? now.current : undefined);
     } catch (err) {
       setBusy(false);
       if (err instanceof ValidationError) { setErrors(err.fields); setMessage("入力を確認してください"); }
@@ -145,7 +165,7 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
   };
 
   return (
-    <form className="dcard" onSubmit={save} onKeyDown={onKey} onChange={() => onDirty?.(true)} noValidate aria-label={record ? KIND_LABEL[kind] : `${KIND_LABEL[kind]}を作る`}>
+    <form className="dcard" onSubmit={save} onKeyDown={onKey} onChange={() => { edits.current++; onDirty?.(true); }} noValidate aria-label={record ? KIND_LABEL[kind] : `${KIND_LABEL[kind]}を作る`}>
       <div className="dhead">
         <span className="sicon"><Icon name={REC_ICON[kind]} /></span>
         <div><h2>{record ? KIND_LABEL[kind] : `${KIND_LABEL[kind]}を作る`}</h2>

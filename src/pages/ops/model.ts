@@ -9,7 +9,7 @@ export type Role = "admin" | "collect" | "fisher";
 export type Tab = "zones" | "boats" | "records";
 export type Selection =
   /** step：業務の流れの3番目（見積もる・断面を読む）を押して開いたとき。その節を見せる */
-  | { type: "zone"; id: string; step?: 2 } | { type: "boat"; id: string } | { type: "record"; id: string; notice?: string }
+  | { type: "zone"; id: string; step?: 2 } | { type: "boat"; id: string } | { type: "record"; id: string; notice?: string; later?: RecordInput }
   | { type: "new"; kind: RecordKind; zoneId: string }
   /** 自分で引いた断面。a から b へ */
   | { type: "section"; a: Pt; b: Pt } | null;

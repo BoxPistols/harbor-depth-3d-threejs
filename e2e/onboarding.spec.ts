@@ -120,6 +120,22 @@ test.describe("キーボードの位置", () => {
     await expect(save).toBeFocused();
   });
 
+  test("Enterで選んだ所の水深は、時期を変えると出し直す", async ({ page }) => {
+    const depth = page.locator(".readout .ro-depth");
+    await page.goto("/");
+    await waitForScene(page);
+    await ui(page).item(/中の航路/).click();
+    await page.locator(".view canvas").focus();
+    await expect(async () => {
+      await page.keyboard.press("Enter");
+      await expect(depth).toContainText("水深", { timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    const before = await depth.textContent();
+    await page.getByRole("group", { name: "いつの見込みか" }).getByRole("slider").fill("5");
+    await expect(depth).toContainText("水深");
+    await expect(depth).not.toHaveText(before!);
+  });
+
   test("断面を引き始めると3Dへ移り、「引き直す」でも移る", async ({ page }) => {
     const u = ui(page), canvas = page.locator(".view canvas");
     await page.goto("/");

@@ -124,9 +124,9 @@
   .update-notice:not(.is-newer) .update-text, .update-kind { display: none; }
   /* 板が画面の下にあるときは、詳細のボタンやたたんだ板のタブをふさがないように、一覧へ戻るまで引っ込める。一覧の終わりは、知らせの上まで送れるようにする */
   @media (orientation: portrait), (max-width: 559px) {
-    .app:not(.is-wide):has(.board:is([data-view="detail"], [data-size="peek"])) .update-notice { visibility: hidden; }
-    .app:has(.update-notice) .board[data-view="list"] .board-in { padding-bottom: 116px; }
-    .app:has(.update-notice.is-newer) .board[data-view="list"] .board-in { padding-bottom: 152px; }
+    .ops:not(.is-wide):has(.board[data-view="detail"]) .update-notice, .app:not(.is-wide):has(.board[data-size="peek"]) .update-notice { visibility: hidden; }
+    .app:has(.update-notice) .board:not(.ops [data-view="detail"]) .board-in { padding-bottom: 116px; }
+    .app:has(.update-notice.is-newer) .board:not(.ops [data-view="detail"]) .board-in { padding-bottom: 152px; }
   }
 
   /* ---- 前に出る板：下から重ね、上に3Dの見える所を残す ---- */

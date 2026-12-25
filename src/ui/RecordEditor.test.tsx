@@ -8,7 +8,7 @@ import { useRecords } from "../react/useRecords";
 import { RecordPanel, type RecordTarget } from "./RecordEditor";
 
 // OpsPage と同じつなぎ方：保存したらその記録を選び直し、削除したら選択を外す
-function Harness({ start }: { start: RecordTarget }) {
+function Harness({ start, onDirty }: { start: RecordTarget; onDirty?: (dirty: boolean) => void }) {
   const store = useRecords();
   const [sel, setSel] = useState<RecordTarget | null>(start);
   return (
@@ -18,10 +18,10 @@ function Harness({ start }: { start: RecordTarget }) {
         <RecordPanel
           key={sel.type === "record" ? sel.id : "new"}
           target={sel} store={store}
-          onSaved={(r) => { if (sel.type === "new") setSel({ type: "record", id: r.id, notice: "保存しました" }); }}
+          onSaved={(r, later) => { if (sel.type === "new") setSel({ type: "record", id: r.id, notice: "保存しました", later }); }}
           onDeleted={() => setSel(null)}
           onZone={() => undefined}
-          onClose={() => setSel(null)}
+          onClose={() => setSel(null)} onDirty={onDirty}
         />
       ) : <p>選択なし</p>}
     </>
@@ -159,6 +159,45 @@ describe("記録の更新", () => {
     await recordsApi.remove("r-1");
     await user.click(saveButton());
     expect(await screen.findByText("記録が見つかりません")).toBeTruthy();
+  });
+});
+
+describe("保存を待つ間の操作", () => {
+  const memo = () => screen.getByRole("textbox", { name: /申し送り/ }) as HTMLTextAreaElement;
+
+  it("書き足した分は残り、保存していないことを知らせる。もう一度保存すると入る", async () => {
+    const user = userEvent.setup(), onDirty = vi.fn();
+    render(<Harness start={{ type: "record", id: "r-1" }} onDirty={onDirty} />);
+    await screen.findByText(/版 1/);
+    await user.click(saveButton());
+    await user.type(memo(), "追記");
+    expect(await screen.findByText(/あとから書き足した分は、まだ保存していません/)).toBeTruthy();
+    expect(onDirty).toHaveBeenLastCalledWith(true);
+    expect((await recordsApi.get("r-1")).memo).not.toContain("追記");
+    await user.click(saveButton());
+    expect(await screen.findByText(/版 3/)).toBeTruthy();
+    expect((await recordsApi.get("r-1")).memo).toContain("追記");
+    expect(onDirty).toHaveBeenLastCalledWith(false);
+  });
+
+  it("新しい記録でも、編集のフォームに替わったあとに書き足した分が残る", async () => {
+    const user = userEvent.setup(), onDirty = vi.fn();
+    render(<Harness start={{ type: "new", draft }} onDirty={onDirty} />);
+    await user.click(saveButton());
+    await user.type(memo(), "追記");
+    expect(await screen.findByText(/版 1/)).toBeTruthy();
+    expect(memo().value).toContain("追記");
+    expect(screen.getByRole("status").textContent).toContain("まだ保存していません");
+    expect(onDirty).toHaveBeenLastCalledWith(true);
+  });
+
+  it("閉じていたら、一覧にだけ入り、フォームは開き直さない", async () => {
+    const user = userEvent.setup();
+    render(<Harness start={{ type: "new", draft }} />);
+    await user.click(saveButton());
+    await user.click(screen.getByRole("button", { name: "閉じる" }));
+    await waitFor(() => expect(within(list()).getByText(draft.title)).toBeTruthy());
+    expect(screen.getByText("選択なし")).toBeTruthy();
   });
 });
 

@@ -255,6 +255,7 @@ test("業務の画面：画面の切り替え・立場・使い方・テーマ�
   await expect(u.tab("漁船")).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "使い方" }).click();
   await expect(page.getByRole("dialog", { name: "使い方" })).toContainText("「広く見る」のボタン"); // 携帯では文字の無いボタンなので、使い方に書く
+  await expect(page.getByRole("dialog", { name: "使い方" })).toContainText("断面のボタン");
   await page.keyboard.press("Escape");
   await menu.click();
   await page.getByRole("navigation", { name: "画面" }).getByRole("link", { name: "技術ガイド" }).click();
@@ -497,6 +498,16 @@ test.describe("更新の知らせ", () => {
     await page.getByRole("dialog", { name: "使い方" }).getByRole("button", { name: "閉じる" }).click();
     await notice.getByRole("button", { name: "更新の内容を見る" }).click();
     await expect(page.getByRole("dialog", { name: "お知らせ" })).toBeVisible();
+  });
+});
+
+test.describe("ほかの画面の更新の知らせ", () => {
+  test.use({ newsUnread: true });
+  test("技術ガイドと地震の隆起でも、板を開いている間は出る", async ({ page }) => {
+    for (const path of ["guide", "noto"]) {
+      await page.goto(`/?fps=1#/${path}`);
+      await expect(page.getByRole("region", { name: "更新の知らせ" })).toBeInViewport({ ratio: 1 });
+    }
   });
 });
 

@@ -674,8 +674,11 @@ export class PortScene {
     else if (e.key === "-") this.zoomBy(1.25);
     else if (e.key === "Enter" && !e.repeat) {
       const r = this.canvas.getBoundingClientRect(), c = this.rig.centre, p = this.pick({ clientX: r.left + c.x, clientY: r.top + c.y });
+      this.touched = p; // 指で触れた所と同じように覚え、時期を変えたら水深を出し直す
+      this.point(p);
       this.onHover(p, true);
       this.onPick(p);
+      this.dirty = true;
     }
   };
   private handleLost = (e: Event) => { e.preventDefault(); }; // 復帰を許す
