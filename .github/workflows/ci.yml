@@ -28,11 +28,12 @@ jobs:
 
   # 全画面・全ユースケース（業務の画面・技術ガイド・案内・テーマ・WebGLなし・携帯幅）。
   # 3Dをソフトウェア描画で描くので1件が重く、2コアの実行機では1本ずつしか流せない。
-  # CIを10分以内に収めるため、5つに分けて並列に流す（実行機が遅いと所要時間が約2倍に延びるので、普段は5分前後に収める）
+  # 5つに分けて並列に流し、普段は5分前後に収める。上限は20分。実行機が遅いとテストが約2倍に延び、
+  # 文字データの取り込みだけで7分かかった回もあるため
   e2e:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

@@ -55,25 +55,34 @@ test.describe("描く回数を抑えない", () => {
   });
 });
 
+// 潜る画面は、いちばん細かい描き方（?q=high）で開き、ふだんのシェーダーが組み立てられて描けることを確かめる。
+// ソフトウェア描画では、架空の海だと1コマに10〜20秒かかるので、画面を小さくし、次のコマは20秒あける
+const FINEST = "/?q=high&fps=0.05#/dive";
+/** 頼んだ描画が終わるまで待つ。待たずに閉じると、裏で描き続けて、次のテストの画面が何十秒も始まらない */
+const drawn = (page: Page) => page.locator(".dive canvas").evaluate((canvas: HTMLCanvasElement) => {
+  const gl = canvas.getContext("webgl2")!;
+  gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+});
+
 test("潜る画面（水中の光・構造物・魚の群れのシェーダー）でもThree.jsの警告が出ない", async ({ page }) => {
   const warnings = collectThreeWarnings(page);
-  // いちばん細かい描き方（?q=high）で開き、ふだんのシェーダーが組み立てられることを確かめる。
-  // ソフトウェア描画では重いので、画面を小さくする
   await page.setViewportSize({ width: 480, height: 320 });
-  await page.goto("/?q=high#/dive");
+  await page.goto(FINEST);
   await page.getByRole("dialog", { name: "潜るポイントを選ぶ" }).getByRole("button", { name: /沖の防波堤のすそ/ }).click();
   await expect(page.locator(".dive-gauges")).toBeVisible();
   await page.waitForTimeout(1500);
+  await drawn(page);
   expect(warnings).toEqual([]);
 });
 
 for (const [sea, name] of [["blue-cave", "青の洞窟"], ["tropical", "南国の海"]]) {
   test(`潜る画面の架空の海（${name}）でもThree.jsの警告が出ない`, async ({ page }) => {
     const warnings = collectThreeWarnings(page);
-    await page.setViewportSize({ width: 480, height: 320 });
-    await page.goto(`/?q=high#/dive?sea=${sea}`);
+    await page.setViewportSize({ width: 160, height: 110 });
+    await page.goto(`${FINEST}?sea=${sea}`);
     await expect(page.locator(".dive-gauges")).toContainText(`${name}（架空の海）`, { timeout: 60_000 });
     await page.waitForTimeout(1500);
+    await drawn(page);
     expect(warnings).toEqual([]);
   });
 }
