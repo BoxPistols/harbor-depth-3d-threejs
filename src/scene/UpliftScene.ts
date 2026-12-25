@@ -319,6 +319,7 @@ export class UpliftScene {
   private handleLeave = () => { this.hover = null; this.onHover(null); };
   private handleWheel = () => { this.rig.cancel(); this.touch(); };
   private handleKey = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // ブラウザの拡大・縮小などのキー
     this.touch();
     if (e.key.startsWith("Arrow")) this.rig.cancel();
     if (e.key === "+" || e.key === "=" || e.key === ";") this.zoomBy(0.8, 250);

@@ -64,8 +64,8 @@ const dredged = (points: ProfilePoint[], z: Zone): ProfilePoint[] => points.map(
 const DRAFT = "書きかけの記録です";
 /** 潜る画面や技術ガイドから戻ったときに、見ていた所から続けられるよう、画面を離れる前の状態を覚えておく（ページを開き直すまで） */
 let left: { role: Role; tab: Tab; sel: Selection; years: number; look: SeabedColor; layers: typeof DEFAULT_LAYERS; unitPrice: number } | null = null;
-/** 覚えておく選択。書きかけの下書きと「保存しました」の知らせは、開き直さない */
-const keepable = (s: Selection): Selection => (s?.type === "new" ? { type: "zone", id: s.zoneId } : s?.type === "record" ? { type: "record", id: s.id } : s);
+/** 覚えておく選択。書きかけの下書き・「保存しました」の知らせ・業務の流れで開いた節は、開き直さない */
+const keepable = (s: Selection): Selection => (s?.type === "new" ? { type: "zone", id: s.zoneId } : s?.type === "record" ? { type: "record", id: s.id } : s?.type === "zone" ? { type: "zone", id: s.id } : s);
 
 /** kiosk：展示会のブース用。開くとすぐ展示会モードになり、触られなくなったら戻る */
 export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof useTheme>; kiosk?: boolean }) {
@@ -130,6 +130,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     setBoard((b) => (b === "peek" ? "half" : b));
     setFold((f) => (f.right ? { ...f, right: false } : f));
     setWide(false);
+    setCutting(null); // 断面を引く途中のまま記録を書くと、3Dを押したときに入力が消える
   }, [sel, setWide]);
   useEffect(() => { if (cutting) setBoard("peek"); }, [!!cutting]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -176,7 +177,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       if (a && p && moved) port.ref.current?.setSection(a, [p.x, p.z]);
     },
     onPick: (p) => {
-      if (!p) return;
+      if (!p || showcase) return; // 展示会モードの間は、裏の業務の画面を動かさない
       const at: Pt = [p.x, p.z], c = cuttingRef.current;
       if (!c) { if (guard()) return; const z = zoneAt(p.x, p.z, zones); setSel(z ? { type: "zone", id: z.id } : null); return; }
       if (!c.a) { setCutting({ a: at }); return; }
@@ -222,7 +223,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   useEffect(() => {
     const view = viewRef.current, stage = stageRef.current;
     if (!view || !stage) return;
-    let caption = 0;
+    let caption = 0, width = 0;
     const tell = () => {
       const v = view.getBoundingClientRect(), s = stage.getBoundingClientRect();
       if (!v.width) return;
@@ -234,6 +235,8 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       if (tools && tools.width > s.width * 0.2) { if (tools.width > s.width * 0.5) bottom = tools.top; else right = tools.left; }
       // 展示会モードの携帯の画面では、説明の板の上を空いている所とみなす。説明の行数で板の高さが変わっても、眺めが跳ねないように、いちばん高いときに合わせる
       const panel = showcase && compact ? view.querySelector(".showcase")?.getBoundingClientRect() : undefined;
+      // 携帯を縦と横で持ち替えたら、測り直す。住所の欄の出し入れでは高さだけが変わるので、測り直さない
+      if (v.width !== width) { width = v.width; caption = 0; }
       caption = showcase ? Math.max(caption, panel ? v.bottom - panel.top : 0) : 0;
       sceneRef.current?.setInsets(showcase ? { left: 0, right: 0, top: 0, bottom: caption } : { left: s.left - v.left, right: v.right - right, top: top - v.top, bottom: v.bottom - bottom });
       sceneRef.current?.setCovers(panels().map((el) => el.getBoundingClientRect()).filter((r) => r.width).map((r) => [r.left - v.left, r.top - v.top, r.right - v.left, r.bottom - v.top]));
@@ -307,6 +310,11 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
 
   // ---- 操作 ----
   const goHome = () => { if (!dirty.current) setSel(null); setCutting(null); if (plan) setPlan(false); sceneRef.current?.go(HOME); };
+  /** 断面を引き始める。キーボードで始めたときは、そのまま3Dの真ん中の印で選べるよう、3Dへ移す */
+  const startCut = () => {
+    if (document.activeElement?.matches(":focus-visible")) canvasRef.current?.focus();
+    setSel(null); setCutting({ a: null });
+  };
   const pickZone = (id: string) => { if (guard()) return; setTab("zones"); setSel({ type: "zone", id }); };
   const roleDef = ROLES.find((r) => r.id === role)!;
   const jump = useRef(false);
@@ -334,14 +342,18 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const row = ownZoneId ? rowOf(ownZoneId) : undefined;
   /** 板の中身の名前。保存して作成から編集に切り替わったときは、同じフォームとして扱い、見ている所を動かさない */
   const boardView = !sel ? "list" : sel.type === "new" ? `form-${sel.zoneId}` : sel.type === "record" && sel.notice && record ? `form-${record.zoneId}` : sel.type === "zone" ? `zone-${sel.id}` : JSON.stringify(sel);
-  // 「見積もる」「断面を読む」を押したときに1回だけ、その節が見える所まで送る。携帯でたたんでいる板は、先に開く
+  // 広い画面の詳細は、別の物を選んでも前に送った所が残るので、先頭へ戻す（携帯の板は Board が戻す）
+  const step = sel?.type === "zone" ? sel.step : undefined;
+  useEffect(() => { if (!jump.current) viewRef.current?.closest(".app")?.querySelector(".detail")?.scrollTo(0, 0); }, [boardView, step]);
+  // 「見積もる」「断面を読む」を押したときに1回だけ、その節が見える所まで送る。たたんでいる板は、先に開く
   useEffect(() => {
     if (!jump.current || !rows.length) return;
     if (sel?.type !== "zone" || !sel.step) { jump.current = false; return; }
-    if (board === "peek") { setBoard("half"); return; }
+    if (compact && board === "peek") { setBoard("half"); return; }
+    if (!compact && fold.right) { setFold((f) => ({ ...f, right: false })); return; }
     jump.current = false;
     viewRef.current?.closest(".app")?.querySelector(`.detail [data-tour="${role === "admin" ? "estimate" : "profile"}"]`)?.scrollIntoView({ block: "start" });
-  }, [sel, board, role, rows.length]);
+  }, [sel, board, compact, fold.right, role, rows.length]);
   const close = () => { if (sel?.type === "zone" || sel?.type === "boat") goHome(); else setSel(null); };
 
   // 詳細をたたんでいる間も、何を選んでいるかと、その判定が分かるようにする
@@ -385,7 +397,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
               />
             )}
             {sel?.type === "section" && site && (
-              <SectionDetail a={sel.a} b={sel.b} years={years} profile={profile} compare={compare} geo={site.data.meta.geo} onProbe={probe} onAgain={() => { setSel(null); setCutting({ a: null }); }} onClose={() => setSel(null)} />
+              <SectionDetail a={sel.a} b={sel.b} years={years} profile={profile} compare={compare} geo={site.data.meta.geo} onProbe={probe} onAgain={startCut} onClose={() => setSel(null)} />
             )}
             {boat && rows.length > 0 && (
               <BoatDetail boat={boat} rows={rows} onZone={pickZone} track={track} onPlay={(p) => sceneRef.current?.playTracks(p)} onClose={goHome} />
@@ -416,7 +428,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
               {failed === "data" && <button type="button" className="btn" onClick={() => { track.set({ t: 1, playing: false }); setFailed(""); }}><Icon name="refresh" />もう一度読み込む</button>}
             </div>
           ) : (
-            <canvas ref={canvasRef} tabIndex={0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールか2本指で拡大、区画を押して選択、矢印キーで移動、Enterで真ん中の印の所を選択" />
+            <canvas ref={canvasRef} tabIndex={showcase ? -1 : 0} aria-label="福田漁港の3D表示。ドラッグで回転、ホイールか2本指で拡大、区画を押して選択、矢印キーで移動、Enterで真ん中の印の所を選択" />
           )}
           <div ref={labelRef} className="label-host" />
           {on?.uplift && !failed && <ShowcaseUplift dark={theme.dark} />}
@@ -439,9 +451,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
                 heading={heading} plan={plan} onPlan={setPlan} onNorth={() => sceneRef.current?.faceNorth()} onZoom={(k) => sceneRef.current?.zoomBy(k)} onHome={goHome}
                 cutting={!!cutting} onCut={() => {
                   if (guard()) return;
-                  setSel(null); setCutting(cutting ? null : { a: null });
-                  // キーボードで始めたときは、そのまま3Dの真ん中の印で選べるようにする
-                  if (!cutting && document.activeElement?.matches(":focus-visible")) canvasRef.current?.focus();
+                  if (cutting) setCutting(null); else startCut();
                 }}
               />
             )}

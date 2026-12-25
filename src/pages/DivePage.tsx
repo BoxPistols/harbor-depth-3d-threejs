@@ -11,6 +11,7 @@ import type { SoundScene } from "../lib/harbor-sound";
 import { blockDoubleTouch, blockTouch } from "../lib/touch";
 import { useSound } from "../react/useSound";
 import { hasNewer } from "../ui/news/newVersion";
+import { useBackdrop } from "../ui/useReturnFocus";
 import { DiveScene, type DiveHud } from "../scene/dive/DiveScene";
 import { openSea } from "../scene/dive/seas";
 import { BONUS, SITES, diveHrefOf, siteFromHash, startAt, type DiveSite, type SeaId } from "../scene/dive/sites";
@@ -37,6 +38,9 @@ export function DivePage() {
   // 業務の画面の区画や、架空の海のURLから来たときは、そこから潜る。ふつうに開いたときは、まず潜る所を選ぶ。
   // 同じ所を選び直しても潜り直せるよう、選ぶたびに新しい入れ物にする
   const [dive, setDive] = useState(() => ({ site: siteFromHash(window.location.hash) ?? SITES[0] as DiveSite }));
+  /** いま選んでいる海。画面を離れたらnull */
+  const latest = useRef<typeof dive | null>(dive);
+  useEffect(() => { latest.current = dive; return () => { latest.current = null; }; }, [dive]);
   /** 3Dに今出している所。別の海を用意できなかったときは、選んだ所と違い、前の海が残っている */
   const [shown, setShown] = useState<DiveSite | null>(null);
   const [picking, setPicking] = useState(() => !siteFromHash(window.location.hash));
@@ -129,7 +133,13 @@ export function DivePage() {
   }
   const swimming = progress === null && !failed;
   /** 読み直す。開いている間に新しい版が公開されていたら、古い部品はもう無いので、ページごと読み直す（選んだ海はURLに残る） */
-  const retry = async () => { if (await hasNewer()) window.location.reload(); else setDive({ site }); };
+  const retry = async () => {
+    setFailed("");
+    setProgress(0);
+    const newer = await hasNewer();
+    if (latest.current !== dive) return; // 確かめている間に、別の海を選んだか、この画面を離れた
+    if (newer) window.location.reload(); else setDive({ site });
+  };
   /** マウスでボタンを押したときは、続けてSpaceで浮上できるよう、入力を3Dに戻す。キーボードや読み上げで押したときは、ボタンに残す */
   const backToSea = (e: ReactMouseEvent) => { if ((e.nativeEvent as globalThis.PointerEvent).pointerType === "mouse") canvasRef.current?.focus(); };
   return (
@@ -216,6 +226,7 @@ function SiteDialog({ current, onChoose, onClose }: { current: DiveSite; onChoos
     // 一覧が長くて隠れるときも、今いる所の行が見えるようにする
     d.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }, []);
+  useBackdrop(ref, onClose);
   const row = (s: DiveSite, depth?: number) => (
     <li key={s.id}>
       <button type="button" className="dive-site-btn" aria-current={s.id === current.id ? "true" : undefined} onClick={() => onChoose(s)}>
@@ -226,7 +237,7 @@ function SiteDialog({ current, onChoose, onClose }: { current: DiveSite; onChoos
     </li>
   );
   return (
-    <dialog ref={ref} className="dive-sites" aria-labelledby="dive-sites-title" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className="dive-sites" aria-labelledby="dive-sites-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <div className="dive-sites-head">
         <h2 id="dive-sites-title"><Icon name="dive" size={18} />潜るポイントを選ぶ</h2>
         <button type="button" className="icon-btn plain" onClick={onClose} aria-label="閉じる"><Icon name="x" /></button>

@@ -178,6 +178,20 @@ test("モックAPIの呼び出しが記録される", async ({ page }) => {
   await expect(log.filter({ hasText: "GET" }).first()).toContainText("200");
 });
 
+test("断面を引いている途中で記録を開くと、断面は引き終える。3Dを押しても、入力が消えない", async ({ page }) => {
+  const u = ui(page), f = form(page);
+  await waitForScene(page);
+  await u.view.getByRole("button", { name: "断面を引く" }).click();
+  await expect(page.getByText("断面の初めの点を")).toBeVisible();
+  await u.tab("記録").click();
+  await u.item(/中の航路の浅い所/).click();
+  await expect(page.getByText("断面の初めの点を")).toHaveCount(0);
+  await f.memo.fill("書きかけの申し送り");
+  const box = (await page.locator(".view canvas").boundingBox())!;
+  for (const x of [0.45, 0.55]) await page.mouse.click(box.x + box.width * x, box.y + box.height * 0.6);
+  await expect(f.memo).toHaveValue("書きかけの申し送り");
+});
+
 test("書いている途中で3Dや一覧の別の物を押しても、入力が消えない。書きかけが無ければ、3Dで選べる", async ({ page }) => {
   const u = ui(page), f = form(page);
   await waitForScene(page);

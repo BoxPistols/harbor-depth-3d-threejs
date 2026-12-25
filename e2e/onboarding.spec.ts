@@ -1,6 +1,6 @@
 // はじめての人への案内：自動では開かない案内・立場ごとのツアー・使い方の引き出し
 import type { Page } from "@playwright/test";
-import { test, expect, ui } from "./fixtures";
+import { test, expect, ui, waitForScene } from "./fixtures";
 
 test.describe("はじめての方への案内", () => {
   const openWelcome = async (page: Page) => {
@@ -20,6 +20,21 @@ test.describe("はじめての方への案内", () => {
     await page.goto("/");
     const dialog = await openWelcome(page);
     await dialog.getByRole("button", { name: "案内なしで触る" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("窓の外を押すと閉じる。中の余白を押したときと、文字をなぞって外で離したときは、閉じない", async ({ page }) => {
+    await page.goto("/");
+    const dialog = await openWelcome(page), r = (await dialog.boundingBox())!;
+    await page.mouse.click(r.x + 10, r.y + r.height / 2); // 左の余白
+    await expect(dialog).toBeVisible();
+    const title = (await dialog.getByRole("heading", { level: 2 }).boundingBox())!;
+    await page.mouse.move(title.x + 5, title.y + title.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(r.x - 40, title.y);
+    await page.mouse.up();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(r.x - 40, r.y + 40);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 
@@ -78,6 +93,46 @@ test.describe("キーボードの位置", () => {
     await page.keyboard.press("Enter");
     await expect(ui(page).heading()).toHaveText("中の航路");
     await expect(ui(page).heading()).toBeFocused();
+    // 一覧で別の行を選んでから詳細を閉じると、その行へ戻る
+    const row = ui(page).item(/東の泊地/);
+    await row.focus();
+    await page.keyboard.press("Enter");
+    await ui(page).detail.getByRole("button", { name: "区画の選択をやめる" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(ui(page).heading()).toHaveText("港の全体");
+    await expect(row).toBeFocused();
+  });
+
+  test("記録を作って保存すると、保存ボタンに残る", async ({ page }) => {
+    const u = ui(page), save = u.detail.getByRole("button", { name: /^保存/ });
+    await page.goto("/");
+    await u.item(/中の航路/).click();
+    await u.detail.getByRole("button", { name: "しゅんせつ要望を作る" }).click();
+    await save.focus();
+    await page.keyboard.press("Enter");
+    await expect(u.detail).toContainText("保存しました");
+    await expect(save).toBeFocused();
+  });
+
+  test("断面を引き始めると3Dへ移り、「引き直す」でも移る", async ({ page }) => {
+    const u = ui(page), canvas = page.locator(".view canvas");
+    await page.goto("/");
+    await waitForScene(page);
+    await u.view.getByRole("button", { name: "断面を引く" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(canvas).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("断面の終わりの点を")).toBeVisible();
+    for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+    const again = u.detail.getByRole("button", { name: "引き直す" });
+    await expect(async () => {
+      await page.keyboard.press("Enter");
+      await expect(again).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20_000 });
+    await again.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("断面の初めの点を")).toBeVisible();
+    await expect(canvas).toBeFocused();
   });
 });
 

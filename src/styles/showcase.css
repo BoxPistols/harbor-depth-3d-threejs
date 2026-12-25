@@ -1,5 +1,6 @@
 /* 展示会モード：一覧・詳細・操作を隠して、3Dだけを見せる。状態の帯はデータの断りを持つので残す */
 .is-showcase :is(.bar, .board, .browser, .detail, .stage) { display: none; }
+.is-showcase .aim { display: none; }
 .is-showcase .statusbar .readout, .is-showcase .statusbar dl { display: none; }
 .showcase { position: absolute; z-index: 3; left: 24px; bottom: 56px; width: min(520px, calc(100% - 48px)); padding: 18px 22px; display: flex; flex-direction: column; gap: 4px; }
 .showcase .end { position: absolute; top: 6px; right: 8px; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--r-ctl); background: none; font-size: 13px; color: var(--muted); cursor: pointer; }

@@ -16,9 +16,30 @@ export function useReturnFocus() {
   }, []);
 }
 
+/** 窓の外（暗い所）を押したら閉じる。窓の中の余白を押したときと、文字をなぞって外で離したときは、閉じない */
+export function useBackdrop(ref: RefObject<HTMLDialogElement | null>, onClose: () => void) {
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    let began = false;
+    const outside = (e: MouseEvent) => {
+      const r = d.getBoundingClientRect();
+      return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
+    };
+    const down = (e: MouseEvent) => { began = outside(e); };
+    const click = (e: MouseEvent) => { if (began && outside(e)) close.current(); began = false; };
+    d.addEventListener("pointerdown", down);
+    d.addEventListener("click", click);
+    return () => { d.removeEventListener("pointerdown", down); d.removeEventListener("click", click); };
+  }, [ref]);
+}
+
 /** dialogを開く。first を渡すと、はじめにそこへ移る（渡さなければ、中の最初のボタン） */
-export function useModal(ref: RefObject<HTMLDialogElement | null>, first?: RefObject<HTMLElement | null>) {
+export function useModal(ref: RefObject<HTMLDialogElement | null>, onClose: () => void, first?: RefObject<HTMLElement | null>) {
   useReturnFocus();
+  useBackdrop(ref, onClose);
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();

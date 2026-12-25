@@ -323,11 +323,12 @@ vec3 judged = over < 0. ? mix(uDanger, uDanger * vec3(.62, .5, .56), clamp(-over
     where: "業務の画面と、この技術ガイドの3D。",
     tryIt: "同じ所を見たまま、段だけが変わります。切り替えるたびに「この条件で測る」を押して、三角形の数と速さを比べてください。",
     file: "src/scene/engine/pace.ts",
-    code: `const mean = this.total / FRAMES, { before } = this;
+    code: `const typical = this.frames.sort((a, b) => a - b)[FRAMES >> 1], { before } = this;
 …
-if (before && mean > before.ms * …) { this.settled = true; this.ratio = before.ratio; return true; }
-if (mean <= SLOW || this.ratio <= MIN_RATIO) return false;
-this.before = { ratio: this.ratio, ms: mean };
+if (before && typical > before.ms * …) { this.held = before.ms; this.ratio = before.ratio; return true; }
+…
+if (typical <= Math.max(SLOW, …) || this.ratio <= MIN_RATIO) return false;
+this.before = { ratio: this.ratio, ms: typical };
 this.ratio = Math.max(…, this.ratio * STEP);`,
     show: WHOLE, compare: { off: "低の段", on: "この端末の段", without: { light: true } },
     low: { text: "この環境は、GPUを使わない低の段で描いています。GPUのある端末で開くと見比べられます。", usable: false },

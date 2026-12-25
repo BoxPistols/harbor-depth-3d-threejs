@@ -73,6 +73,33 @@ test.describe("業務の流れの番号で移る", () => {
     await step(1).click();
     await expect(u.heading()).toHaveText("港の全体");
   });
+  test("3で節へ動いたあと、別の区画を選ぶと先頭から見せる。詳細をたたんでいれば、開いてから動く", async ({ page }) => {
+    const u = ui(page), step = (n: number) => u.flow.getByRole("button").nth(n - 1);
+    const estimate = u.detail.getByRole("heading", { name: /しゅんせつの見積もり/ });
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await expect(u.item(/中の航路/)).toBeVisible(); // 港のデータを読み終えるまで待つ
+    await step(3).click();
+    await expect(estimate).toBeInViewport();
+    await u.item(/東の泊地/).click();
+    await expect(u.heading()).toHaveText("東の泊地");
+    await expect(u.heading()).toBeInViewport({ ratio: 1 });
+    await step(3).click();
+    await expect(estimate).toBeInViewport();
+    await step(2).click();
+    await expect(u.heading()).toBeInViewport({ ratio: 1 });
+    // 技術ガイドから戻ると、区画の先頭（2番目）から始まる
+    await step(3).click();
+    const nav = page.getByRole("navigation", { name: "画面" });
+    await nav.getByRole("link", { name: "技術ガイド" }).click();
+    await nav.getByRole("link", { name: "業務の画面" }).click();
+    await expect(step(2)).toHaveAttribute("aria-current", "step");
+    await expect(u.heading()).toBeInViewport({ ratio: 1 });
+    // たたんだ詳細は、開いてから見積もりの節へ動く
+    await page.locator(".fold.is-right").click();
+    await expect(u.detail).toBeHidden();
+    await step(3).click();
+    await expect(estimate).toBeInViewport();
+  });
   test("データ収集：3は漁船を選ぶ", async ({ page }) => {
     const u = ui(page);
     await u.role("データ収集").click();

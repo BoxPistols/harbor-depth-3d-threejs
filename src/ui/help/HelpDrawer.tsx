@@ -64,11 +64,11 @@ const BOARD_OP: [string, string] = ["板の上の端", "引くか押すと、板
 
 export function HelpDrawer({ onClose, onTour, page }: { onClose: () => void; onTour?: (r: RoleId) => void; page: Page }) {
   const ref = useRef<HTMLDialogElement>(null), compact = useCompact(), coarse = useCoarse();
-  useModal(ref);
+  useModal(ref, onClose);
   const ops = page === "guide" ? guideOps(coarse, compact) : page === "noto" ? notoOps(coarse) : coarse ? TOUCH_OPS : OPS;
 
   return (
-    <dialog ref={ref} className="drawer" aria-labelledby="help-title" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className="drawer" aria-labelledby="help-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <div className="drawer-in">
         <div className="drawer-head">
           <h2 id="help-title"><Icon name="info" />使い方</h2>

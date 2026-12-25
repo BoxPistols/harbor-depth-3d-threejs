@@ -170,7 +170,7 @@ export function NotoPage({ theme }: { theme: ReturnType<typeof useTheme> }) {
           {loadError ? (
             <div className="fallback">
               <p><Icon name="alert" size={20} />地形のデータを読めませんでした。通信の状態を確かめてください。</p>
-              <button type="button" className="btn" onClick={() => { setLoadError(false); setTries((n) => n + 1); }}><Icon name="refresh" />もう一度読み込む</button>
+              <button type="button" className="btn" onClick={() => { setLoadError(false); setSoundings(""); points.current = []; setTries((n) => n + 1); }}><Icon name="refresh" />もう一度読み込む</button>
             </div>
           ) : failed ? (
             <div className="fallback">この環境ではWebGLが使えないため、3Dを表示できません。</div>

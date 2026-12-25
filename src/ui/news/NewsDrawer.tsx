@@ -6,10 +6,10 @@ import { useModal } from "../useReturnFocus";
 
 export function NewsDrawer({ updates, unread, onClose }: { updates: Update[]; unread: number; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useModal(ref);
+  useModal(ref, onClose);
 
   return (
-    <dialog ref={ref} className="drawer" aria-labelledby="news-title" onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} className="drawer" aria-labelledby="news-title" onCancel={(e) => { e.preventDefault(); onClose(); }}>
       <div className="drawer-in">
         <div className="drawer-head">
           <h2 id="news-title"><Icon name="bell" />お知らせ</h2>

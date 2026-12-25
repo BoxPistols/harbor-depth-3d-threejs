@@ -126,9 +126,15 @@ test("展示会モード：番号・前後・キーで場面を選べ、一時�
   await expect(cap).toHaveText("福田漁港");
   await page.keyboard.press("Tab");
   await expect(show).toBeVisible();
+  // 3Dにキーボードの位置が残っていても、Enterで裏の業務の画面の区画を選ばない
+  await page.locator(".view canvas").focus();
+  await expect(page.locator(".view .aim")).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(show).toBeVisible();
   // Escで終える
   await page.keyboard.press("Escape");
   await expect(show).toBeHidden();
+  await expect(u.heading()).toHaveText("港の全体");
 });
 
 for (const [width, height] of [[390, 664], [750, 342]]) {

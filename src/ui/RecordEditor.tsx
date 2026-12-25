@@ -1,5 +1,5 @@
 // 記録（しゅんせつ要望・再測深依頼・操業メモ）の作成・編集・削除
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ZONES } from "../site/zones";
 import {
   ConflictError, NotFoundError, ValidationError, recordsApi, validate,
@@ -90,6 +90,9 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
   const [armed, setArmed] = useState(false);
   const [version, setVersion] = useState(record?.version ?? 0);
   useEffect(() => () => onDirty?.(false), [onDirty]);
+  // 作成して保存すると、編集のフォームに作り直されて、押した保存ボタンが消える。キーボードの位置を、新しい保存ボタンへ引き継ぐ
+  const submit = useRef<HTMLButtonElement>(null), taken = useRef(!!notice);
+  useEffect(() => { if (taken.current && document.activeElement === document.body) submit.current?.focus({ preventScroll: true }); }, []);
 
   const save = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -173,7 +176,7 @@ export function RecordEditor({ initial, record, call, log, notice = "", onSaved,
         <textarea rows={3} maxLength={500} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder={coarse ? undefined : `Enterで改行。保存は ${SAVE_KEY}`} />
       </label>
       <div className="actions">
-        <button type="submit" className="btn primary" disabled={busy}><Icon name="save" />保存{!coarse && <kbd>{SAVE_KEY}</kbd>}</button>
+        <button ref={submit} type="submit" className="btn primary" disabled={busy}><Icon name="save" />保存{!coarse && <kbd>{SAVE_KEY}</kbd>}</button>
         <button type="button" className="btn" onClick={() => onZone(zoneId)}><Icon name="target" />区画を見る</button>
         {record && <button type="button" className={`btn push${armed ? " danger" : ""}`} onClick={remove} disabled={busy}><Icon name="trash" />{armed ? "もう一度押すと削除" : "削除"}</button>}
       </div>

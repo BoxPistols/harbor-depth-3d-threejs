@@ -240,6 +240,26 @@ test.describe("別の海を用意できなかったとき", () => {
     await page.getByRole("button", { name: /ポイント/ }).click();
     await expect(sites(page).locator('[aria-current="true"]')).toContainText("南の漁場の砂地");
   });
+
+  test("読み直している間に別の所を選ぶと、そちらを出したままにする", async ({ page }) => {
+    await page.route(/\/reef-[^/]*\.js$/, (r) => r.abort());
+    // 読み直す前の、新しい版が出ていないかの確かめを遅らせる
+    let asked = 0;
+    await page.route((u) => u.pathname === "/", async (r) => {
+      if (r.request().resourceType() === "fetch") { asked++; await new Promise((done) => setTimeout(done, 2500)); }
+      await r.continue();
+    });
+    await page.goto("/?fps=2#/dive?sea=tropical");
+    await page.getByRole("button", { name: "もう一度読み込む" }).click({ timeout: 30_000 });
+    await expect(page.getByRole("status")).toContainText("南国の海（架空の海）を用意しています");
+    await page.getByRole("button", { name: /ポイント/ }).click();
+    await sites(page).getByRole("button", { name: /南の漁場の砂地/ }).click();
+    await expect(gauge(page, "現在地")).toHaveText("外海", { timeout: 60_000 });
+    await page.waitForTimeout(3000);
+    expect(asked).toBe(1);
+    await expect(gauge(page, "現在地")).toHaveText("外海");
+    await expect(page).not.toHaveURL(/sea=/);
+  });
 });
 
 test("「サウンド」はOFFから始まり、押すと曲と息の音が鳴る。海を変えても続き、「戻る」と止まる", async ({ page }) => {

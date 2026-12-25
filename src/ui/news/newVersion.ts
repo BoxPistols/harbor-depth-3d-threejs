@@ -18,10 +18,10 @@ export const isNewer = (running: string | null, html: string): boolean => {
 
 /** いま動いている入口のファイル名。ページを開いたときのものなので、変わらない */
 const running = () => document.querySelector('script[type="module"][src]')?.getAttribute("src") ?? null;
-/** 新しい版が公開されているかを、その場で確かめる。つながらないときは false */
+/** 新しい版が公開されているかを、その場で確かめる。つながらないときと、4秒待っても返らないときは false */
 export async function hasNewer(): Promise<boolean> {
   try {
-    const res = await fetch(location.pathname, { cache: "no-store" });
+    const res = await fetch(location.pathname, { cache: "no-store", signal: AbortSignal.timeout(4000) });
     return res.ok && isNewer(running(), await res.text());
   } catch { return false; }
 }

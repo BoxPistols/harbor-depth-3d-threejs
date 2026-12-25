@@ -15,10 +15,10 @@ const CHOICES: { id: RoleId; icon: IconName; label: string; goal: string; steps:
 export function Welcome({ onStart, onSkip }: { onStart: (r: RoleId) => void; onSkip: () => void }) {
   const ref = useRef<HTMLDialogElement>(null), title = useRef<HTMLHeadingElement>(null), compact = useCompact(), coarse = useCoarse();
   // 最初のボタンは下の方にあるので、題へ移して、先頭から見せる
-  useModal(ref, title);
+  useModal(ref, onSkip, title);
 
   return (
-    <dialog ref={ref} className="welcome" aria-labelledby="welcome-title" onCancel={(e) => { e.preventDefault(); onSkip(); }} onClick={(e) => { if (e.target === ref.current) onSkip(); }}>
+    <dialog ref={ref} className="welcome" aria-labelledby="welcome-title" onCancel={(e) => { e.preventDefault(); onSkip(); }}>
       <div className="w-head">
         <span className="w-mark"><Icon name="anchor" size={22} /></span>
         <div>
