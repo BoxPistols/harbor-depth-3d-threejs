@@ -90,6 +90,8 @@
   .legend .ramp { width: 72px; }
   .tools { bottom: 56px; }
   .tools button { width: 42px; height: 40px; }
+  .stage .hint { gap: 2px; padding: 8px 2px 8px 12px; }
+  .stage .hint button { flex: none; min-width: 40px; min-height: 40px; margin: -8px 0; }
   .dock { width: 100%; height: 44px; }
   .dock .when { flex: 1; }
   .dock input { flex: 1; width: auto; height: 44px; }
@@ -156,15 +158,18 @@
 }
 
 /* 板に隠れていない3Dが低いとき（板を広げた・画面が小さい）は、操作を減らして3Dを残す */
-@container (max-height: 370px) { .is-sheet ~ .view .tools { display: grid; grid-template-columns: 1fr 1fr; } .is-sheet ~ .view .show-entry { width: calc(100cqw - 100px); } }
+/* 操作の列が知らせの高さまで上がるので、知らせは左に寄せて、その分を空ける */
+@container (max-height: 460px) { .is-sheet ~ .view .stage .hint { align-self: flex-start; max-width: calc(100cqw - 56px); } }
+@container (max-height: 370px) { .is-sheet ~ .view .stage .hint { max-width: calc(100cqw - 100px); } .is-sheet ~ .view .tools { display: grid; grid-template-columns: 1fr 1fr; } .is-sheet ~ .view .show-entry { width: calc(100cqw - 100px); } }
 @container (max-width: 320px) { .stage-row { gap: 4px; } .looks button { padding: 2px 4px; } }
 @container (max-height: 240px) {
   .is-sheet ~ .view .legend { display: none; }
+  .is-sheet ~ .view .stage .hint { max-width: calc(100cqw - 142px); }
   .is-sheet ~ .view .tools { grid-template-columns: repeat(3, 1fr); bottom: 50px; }
   .is-sheet ~ .view .stage-read .readout { max-width: calc(100% - 146px); }
   .is-sheet ~ .view .show-entry { width: calc(100cqw - 142px); }
 }
-@container (max-height: 194px) { .is-sheet ~ .view :is(.tools, .stage-read) { display: none; } }
+@container (max-height: 194px) { .is-sheet ~ .view :is(.tools, .stage-read) { display: none; } .is-sheet ~ .view .stage .hint { max-width: none; } }
 @media (forced-colors: active) { .grip-bar i { background: ButtonText; opacity: 1; forced-color-adjust: none; } }
 
 @media (max-width: 900px) and (orientation: landscape) and (min-width: 560px), (max-height: 520px) and (orientation: landscape) and (min-width: 560px) {

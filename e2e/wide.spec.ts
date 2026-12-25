@@ -119,7 +119,7 @@ test("潜る：広く見ると計器と説明が消え、架空の海の断り�
   await enter(page).click();
   await expect(page.getByText("最大水深")).toBeHidden();
   await expect(page.locator(".dive-keys")).toBeHidden();
-  await expect(page.getByText("南国の海（架空の海）", { exact: false })).toBeVisible();
+  await expect(page.locator("dd", { hasText: "南国の海（架空の海）" })).toBeVisible();
   await expect(page.locator(".dive canvas")).toBeFocused(); // そのままキーで泳げる
   await exit(page).click();
   await expect(page.getByText("最大水深")).toBeVisible();

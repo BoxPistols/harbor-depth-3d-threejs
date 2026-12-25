@@ -61,6 +61,7 @@ const PEEK = { list: 148, zone: 184, boat: 164, section: 112, record: 112, new: 
 const dredged = (points: ProfilePoint[], z: Zone): ProfilePoint[] => points.map((p) =>
   (Number.isNaN(p.depth) || z.need === null ? p : { ...p, depth: Math.max(p.depth, Math.min(z.need + OVERDIG, p.depth + edgeDistance(z.poly, p.x, p.z) * 0.5)) }));
 
+const DRAFT = "書きかけの記録です";
 /** 潜る画面や技術ガイドから戻ったときに、見ていた所から続けられるよう、画面を離れる前の状態を覚えておく（ページを開き直すまで） */
 let left: { role: Role; tab: Tab; sel: Selection; years: number; look: SeabedColor; layers: typeof DEFAULT_LAYERS; unitPrice: number } | null = null;
 /** 覚えておく選択。書きかけの下書きと「保存しました」の知らせは、開き直さない */
@@ -80,7 +81,9 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const [unitPrice, setUnitPrice] = useState(was?.unitPrice ?? 6000);
   useEffect(() => { if (!kiosk) left = { role, tab, sel: keepable(sel), years, look, layers, unitPrice }; }, [kiosk, role, tab, sel, years, look, layers, unitPrice]);
   /** 記録に、書きかけの入力があるか */
-  const dirty = useRef(false), onDirty = useCallback((v: boolean) => { dirty.current = v; }, []);
+  const dirty = useRef(false);
+  /** 保存するか閉じたら、書きかけの知らせも消す */
+  const onDirty = useCallback((v: boolean) => { dirty.current = v; if (!v) setNotice((n) => (n.startsWith(DRAFT) ? "" : n)); }, []);
   /** 断面を引いている途中。a は、先に押した点 */
   const [cutting, setCutting] = useState<{ a: Pt | null } | null>(null);
   /** 3Dを出せないわけ。webgl は環境のせい、data は通信のせいなので読み直せる */
@@ -159,9 +162,9 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
     zones: on ? on.zones : layers.zones, tracks: on ? on.tracks : layers.tracks, places: on ? on.places : layers.places,
     base: on ? "photo" : layers.base, soundings: on ? false : layers.soundings,
   };
-  /** 書いている途中で3Dに触れても、入力を消さない。止めたらtrueを返す */
+  /** 書いている途中で、3Dや一覧の別の物を選んでも、入力を消さない。止めたらtrueを返す */
   const guard = () => {
-    if (dirty.current) setNotice(`書きかけの記録があります。保存するか、${compact ? "「一覧」" : "記録の右上の×"}で閉じてください`);
+    if (dirty.current) setNotice(`${DRAFT}。保存するか、${compact ? "「一覧」" : "右上の×"}で閉じてください`);
     return dirty.current;
   };
   const cuttingRef = useRef(cutting);
@@ -303,11 +306,12 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const closeEntry = () => { flushSync(finishIntro); document.querySelector<HTMLElement>(".show-btn")?.focus({ preventScroll: true }); };
 
   // ---- 操作 ----
-  const goHome = () => { setSel(null); setCutting(null); if (plan) setPlan(false); sceneRef.current?.go(HOME); };
-  const pickZone = (id: string) => { setTab("zones"); setSel({ type: "zone", id }); };
+  const goHome = () => { if (!dirty.current) setSel(null); setCutting(null); if (plan) setPlan(false); sceneRef.current?.go(HOME); };
+  const pickZone = (id: string) => { if (guard()) return; setTab("zones"); setSel({ type: "zone", id }); };
   const roleDef = ROLES.find((r) => r.id === role)!;
   const jump = useRef(false);
   const onFlow = (i: number) => {
+    if (guard()) return;
     const id = ownZoneId ?? urgent?.id;
     if (i === 0) { setTab(roleDef.tab); goHome(); }
     if (id && i === 1) pickZone(id);
@@ -349,7 +353,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       <AppHeader page="ops" choice={theme.choice} setChoice={theme.setChoice} onHelp={() => setHelp(true)} onWide={failed ? undefined : () => setWide(true)} quiet={introOpen && !kiosk}>
         <div className="seg roles" role="group" aria-label="使う人の立場" data-tour="roles">
           {ROLES.map((r) => (
-            <button key={r.id} type="button" aria-pressed={role === r.id} onClick={() => changeRole(r.id)} title={r.label}><Icon name={r.icon} /><span>{r.label}</span></button>
+            <button key={r.id} type="button" aria-pressed={role === r.id} onClick={() => { if (!guard()) changeRole(r.id); }} title={r.label}><Icon name={r.icon} /><span>{r.label}</span></button>
           ))}
         </div>
       </AppHeader>
@@ -357,7 +361,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
       <main className="ops-layout">
         <Board size={board} onSize={setBoard} view={boardView} peek={PEEK[sel?.type ?? "list"]} onBack={sel ? close : undefined}>
           <Browser
-            role={role} tab={tab} setTab={setTab} sel={sel} setSel={setSel} rows={rows} records={records} zoneName={zoneName} onFlow={onFlow}
+            role={role} tab={tab} setTab={setTab} sel={sel} setSel={(s) => { if (!guard()) setSel(s); }} rows={rows} records={records} zoneName={zoneName} onFlow={onFlow}
             loading={state.status === "loading"} place={site?.data.meta ?? null}
             action={compact && !entry && !broken ? <ShowcaseButton scenes={scenes} onStart={() => setShowcase(true)} className="btn small" /> : undefined}
           />
@@ -434,6 +438,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
               <ViewTools
                 heading={heading} plan={plan} onPlan={setPlan} onNorth={() => sceneRef.current?.faceNorth()} onZoom={(k) => sceneRef.current?.zoomBy(k)} onHome={goHome}
                 cutting={!!cutting} onCut={() => {
+                  if (guard()) return;
                   setSel(null); setCutting(cutting ? null : { a: null });
                   // キーボードで始めたときは、そのまま3Dの真ん中の印で選べるようにする
                   if (!cutting && document.activeElement?.matches(":focus-visible")) canvasRef.current?.focus();
