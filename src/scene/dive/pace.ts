@@ -18,7 +18,8 @@ export class Pace {
   private before: { ratio: number; ms: number } | null = null;
   private settled = false;
 
-  constructor(public ratio: number) {}
+  /** baseは、ふだんの密度。それより細かく描き始めたときは、まずbaseまで下げて、追いつくかを見る */
+  constructor(public ratio: number, private base = ratio) {}
 
   /** 1コマにかかった時間を伝える。密度を変えたらtrueを返す */
   push(ms: number): boolean {
@@ -28,10 +29,11 @@ export class Pace {
     const mean = this.total / FRAMES, { before } = this;
     this.total = this.count = 0;
     this.before = null;
-    if (before && mean > before.ms * 0.88) { this.settled = true; this.ratio = before.ratio; return true; }
+    // 速くなったとみなす境。baseまでの1段は下げ幅がまちまちなので、減らした画素の割合に合わせる
+    if (before && mean > before.ms * (this.ratio < this.base ? 0.88 : 1 - 0.24 * (1 - (this.ratio / before.ratio) ** 2))) { this.settled = true; this.ratio = before.ratio; return true; }
     if (mean <= SLOW || this.ratio <= MIN_RATIO) return false;
     this.before = { ratio: this.ratio, ms: mean };
-    this.ratio = Math.max(MIN_RATIO, this.ratio * STEP);
+    this.ratio = Math.max(this.ratio > this.base ? this.base : MIN_RATIO, this.ratio * STEP);
     return true;
   }
 }

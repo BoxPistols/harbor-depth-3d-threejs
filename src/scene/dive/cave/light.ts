@@ -3,7 +3,7 @@
 // 値は「開けた浅い海での明るさ」を1とする。水で減る分（色の変化）は、描くときに光の来た道の長さから掛ける
 import type { Vec3 } from "../terrain";
 import { lookup, type DistanceGrid } from "./grid";
-import { CRACK, PORTALS, inCave, openSky } from "./shape";
+import { CRACK, CRACK_MAP, PORTALS, inCave, openSky } from "./shape";
 
 interface LightField {
   nx: number; ny: number; nz: number;
@@ -103,6 +103,36 @@ export function bakeLight(g: DistanceGrid, sunDown: Vec3, step: number, rays: nu
     spread(f, water);
   }
   return f;
+}
+
+/** 天井の割れ目を抜けた日が、海面のどこに届くか */
+export interface CrackLight {
+  /** 割れ目の中心のまわりの正方形を上から見た絵（0〜255） */
+  map: Uint8Array;
+  /** 日の届く所を囲む円の、中心と半径（m） */
+  x: number; z: number; r: number;
+}
+
+/**
+ * 割れ目を抜けた日が、海面のどこに届くかを調べる。
+ * 日の柱の中の点は、日差しをさかのぼって海面へ写せばこの絵で調べられるので、柱の明るさを、少ない点でもなめらかに足し合わせられる
+ */
+export function crackMap(g: DistanceGrid, sunDown: Vec3): CrackLight {
+  const { half, size } = CRACK_MAP, px = (half * 2) / size, FINE = 3, map = new Uint8Array(size * size), at = (i: number) => (i + 0.5) * px - half;
+  for (let k = 0; k < size; k++) for (let i = 0; i < size; i++) {
+    let lit = 0;
+    for (let n = 0; n < FINE * FINE; n++) {
+      const x = CRACK.x + at(i - 0.5 + ((n % FINE) + 0.5) / FINE), z = CRACK.z + at(k - 0.5 + (Math.floor(n / FINE) + 0.5) / FINE);
+      if (march(g, x, 0, z, -sunDown.x, -sunDown.y, -sunDown.z, 6 / -sunDown.y) < 0) lit++;
+    }
+    map[k * size + i] = Math.round((lit / (FINE * FINE)) * 255);
+  }
+  let sum = 0, x = 0, z = 0, r = 0;
+  map.forEach((v, o) => { sum += v; x += v * at(o % size); z += v * at(Math.floor(o / size)); });
+  if (sum) { x /= sum; z /= sum; }
+  // ぼかして引いても縁が切れないよう、少し広げる
+  map.forEach((v, o) => { if (v) r = Math.max(r, Math.hypot(at(o % size) - x, at(Math.floor(o / size)) - z) + 0.5); });
+  return { map, x: CRACK.x + x, z: CRACK.z + z, r };
 }
 
 /** 点pから向きdを見たときの明るさ */

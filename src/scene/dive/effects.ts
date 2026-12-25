@@ -27,6 +27,11 @@ float swell(vec2 p) {
 
 void main() {
   vec3 v = normalize(vDir), col;
+  // 仕上げで、ずらした跡をまわりと平均して消してよいか（0なら消す、1なら残す）。真上に近い海面の細かい波は、ぼかさずに残す
+  float keep = 1.0;
+#ifndef DIVE_LOW
+  keep = smoothstep(0.12, 0.4, v.y);
+#endif
   if (v.y > 0.002) {
     // 見上げた向き：視線が海面に当たる所まで進む
     float s = max(-cameraPosition.y, 0.0) / v.y;
@@ -48,7 +53,7 @@ void main() {
     // 水平より下：どこまでも水が続く
     col = waterLight(v, 200.0);
   }
-  gl_FragColor = vec4(max(col, 0.0), 1.0);
+  gl_FragColor = vec4(max(col, 0.0), keep);
   ${OUTPUT}
 }`;
 
@@ -68,6 +73,11 @@ export function makeBackdrop(o: Optics): THREE.Mesh<THREE.BufferGeometry, THREE.
   mesh.renderOrder = -10;
   return mesh;
 }
+
+/** 粒と泡は、後ろの色に光を足して描く。仕上げで水と一緒にならすと薄くなるので、その画素には「残す」印（a）も付ける */
+const ADD_LIGHT = /* glsl */ `
+  gl_FragColor = vec4(gl_FragColor.rgb * a, min(a * 6.0, 1.0));`;
+const ADD_BLEND = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
 
 /** 漂う粒を置く箱の一辺（m）。目のまわりで繰り返す */
 const SNOW_BOX = 16;
@@ -99,8 +109,9 @@ void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
   float a = (1.0 - smoothstep(0.35, 1.0, r)) * vAlpha;
   if (a < 0.004) discard;
-  gl_FragColor = vec4(uParticle * vLight * 0.5, a);
+  gl_FragColor = vec4(uParticle * vLight * 0.5, 1.0);
   ${OUTPUT}
+  ${ADD_LIGHT}
 }`;
 
 /** 漂う粒（プランクトンや、沈んでいく有機物）。奥行きと水の流れが分かる */
@@ -124,9 +135,7 @@ export class Snow {
       vertexShader: SNOW_VERTEX,
       fragmentShader: SNOW_FRAGMENT,
       uniforms: { uParticle: c(COLOR.particle), uPixels: { value: 600 } },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      ...ADD_BLEND,
     });
     this.points = new THREE.Points(geo, material);
     this.points.frustumCulled = false;
@@ -145,7 +154,7 @@ export class Snow {
 const BUBBLE_MAX = 96;
 /** 息を吐く間隔（秒）と、吐いている時間（秒） */
 const BREATH_EVERY = 4.6;
-const BREATH_OUT = 1.3;
+export const BREATH_OUT = 1.3;
 /** 泡が上る速さ（m/秒）。大きい泡ほど速い */
 const BUBBLE_RISE = 0.42;
 
@@ -178,8 +187,9 @@ void main() {
   float top = smoothstep(-0.1, 0.9, -q.y) * (1.0 - ball * 0.75);
   float rim = smoothstep(0.8, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r));
   float a = (0.03 + 0.5 * top + 0.22 * rim) * vAlpha;
-  gl_FragColor = vec4(uBubble * vLight, a);
+  gl_FragColor = vec4(uBubble * vLight, 1.0);
   ${OUTPUT}
+  ${ADD_LIGHT}
 }`;
 
 /** 吐く息の泡。数秒おきに口元から出て、揺れながら海面へ上る */
@@ -202,9 +212,7 @@ export class Bubbles {
       vertexShader: BUBBLE_VERTEX,
       fragmentShader: BUBBLE_FRAGMENT,
       uniforms: { uBubble: c(COLOR.bubble), uPixels: { value: 600 } },
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      ...ADD_BLEND,
     });
     this.points = new THREE.Points(geo, material);
     this.points.frustumCulled = false;
@@ -220,10 +228,11 @@ export class Bubbles {
     this.owed = 0;
   }
 
-  /** dt秒だけ進める。mouthは口元の位置、rightは右を向く単位ベクトル、tは経った時間（揺れに使う） */
+  /** dt秒だけ進める。mouthは口元の位置、rightは右を向く単位ベクトル、tは経った時間（揺れに使う）。息を吐き始めたらtrueを返す */
   update(dt: number, t: number, mouth: THREE.Vector3, right: { x: number; z: number }) {
     this.breath += dt;
-    if (this.breath > BREATH_EVERY) this.breath -= BREATH_EVERY;
+    const began = this.breath > BREATH_EVERY;
+    if (began) this.breath -= BREATH_EVERY;
     if (this.breath < BREATH_OUT) {
       // 吐いている間は、1秒に26個ほど出す
       this.owed += dt * 26;
@@ -261,6 +270,7 @@ export class Bubbles {
     const geo = this.points.geometry;
     geo.attributes.position.needsUpdate = true;
     geo.attributes.aSize.needsUpdate = true;
+    return began;
   }
 
   dispose() {

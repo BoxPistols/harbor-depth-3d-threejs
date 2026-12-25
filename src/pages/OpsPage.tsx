@@ -2,12 +2,12 @@
 // 3Dを画面いっぱいに敷き、その上に、左：対象物の一覧　右：選んだ対象物の詳細と操作　中央：地図の操作 を浮かべる
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { HarborSound } from "../lib/harbor-sound";
 import { usePortScene } from "../react/usePortScene";
 import { createSignal } from "../react/signal";
 import { useNeeds } from "../react/useNeeds";
 import { useRecords } from "../react/useRecords";
 import { useSite } from "../react/useSite";
+import { useSound } from "../react/useSound";
 import { diveHrefOfZone } from "../scene/dive/sites";
 import type { PickResult, PortOptions, TrackState } from "../scene/port/PortScene";
 import type { SeabedColor } from "../scene/port/seabed";
@@ -86,8 +86,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   // はじめて開いた人には、展示会モードの大きい入口を出す。見るか閉じるかすると、小さいボタンになる
   const [introOpen, finishIntro] = useIntro();
   // 展示会モードの音。ブラウザは操作なしに音を出せないので、既定は出さない
-  const sound = useMemo(() => new HarborSound(), []), [soundOn, setSoundOn] = useState(false);
-  useEffect(() => () => sound.dispose(), [sound]);
+  const { sound, on: soundOn, turn: turnSound } = useSound();
 
   // 細かく変わる値は、画面全体を描き直さずに、読む部品だけへ渡す
   const [hover, heading, scale, track] = useMemo(() => [
@@ -269,13 +268,13 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
   const wasShow = useRef(false);
   useEffect(() => {
     if (wasShow.current && !showcase) {
-      sound.disable(); setSoundOn(false);
+      turnSound(false);
       if (!ownZoneId) { setPlan(false); sceneRef.current?.go(HOME); }
       // 始めたときに押したボタンは隠れていたので、キーボードの位置を入口に戻す
       if (document.activeElement === document.body) document.querySelector<HTMLElement>(".show-entry .go, .show-btn")?.focus({ preventScroll: true });
     }
     wasShow.current = showcase;
-  }, [showcase, ownZoneId, sound, sceneRef]);
+  }, [showcase, ownZoneId, turnSound, sceneRef]);
 
   // 途中まで見れば十分とみなす。1つ目や2つ目の場面で3Dに触れてしまった人には、入口を残す
   useEffect(() => { if (showcase && ready && showState.step >= SEEN_STEP) finishIntro(); }, [showcase, ready, showState.step, finishIntro]);
@@ -422,7 +421,7 @@ export function OpsPage({ theme, kiosk = false }: { theme: ReturnType<typeof use
           {show && (
             <ShowcasePanel
               scenes={scenes} state={showState} caption={show.caption} sub={show.sub} go={go} pause={pause}
-              sound={soundOn} onSound={() => { if (soundOn) sound.disable(); else sound.enable(); setSoundOn(!soundOn); }} onEnd={() => setShowcase(false)} waiting={!ready}
+              sound={soundOn} onSound={() => turnSound(!soundOn)} onEnd={() => setShowcase(false)} waiting={!ready}
             />
           )}
         </section>

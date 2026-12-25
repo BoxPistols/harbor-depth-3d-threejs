@@ -1,5 +1,6 @@
 // 潜る画面（#/dive）：見出しから開き、ポイントを選んで潜り、キーで泳ぎ、業務の画面へ戻る
-import { test, expect } from "./fixtures";
+import { test, expect, listen } from "./fixtures";
+import { SCORE } from "../src/lib/harbor-sound";
 import type { Page } from "@playwright/test";
 
 test.beforeEach(() => { test.slow(); });
@@ -185,7 +186,7 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
       const still = () => page.evaluate(() => [document.scrollingElement!.scrollTop, document.scrollingElement!.scrollHeight <= window.innerHeight, document.scrollingElement!.scrollWidth <= window.innerWidth]);
       expect(await still()).toEqual([0, true, true]);
       // 操作の部品どうしと計器が、重ならない
-      const parts = [".dive-gauges", ".dive-stick", ".dive-rise", ".dive-drift", ".dive-top", ".compass"];
+      const parts = [".dive-gauges", ".dive-stick", ".dive-rise", ".dive-drift", ".compass", ".dive-sound", ...[1, 2, 3].map((n) => `.dive-top > .btn:nth-child(${n})`)];
       const boxes = await Promise.all(parts.map(async (s) => (await page.locator(s).first().boundingBox())!));
       boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b, k) => {
         const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
@@ -198,6 +199,11 @@ for (const [width, height] of [[390, 844], [844, 390]]) {
       await expect.poll(() => meters(page, "水深"), { timeout: 30_000 }).toBeLessThan(start - 0.5);
       await up.dispatchEvent("pointerup", { pointerId: 1 });
       expect(await still()).toEqual([0, true, true]);
+
+      // 画面が低い横向き（小さめの携帯や、ブラウザのバーが出ているとき）でも、サウンドと浮上は重ならない
+      await page.setViewportSize({ width: 692, height: 280 });
+      const [sound, rise] = await Promise.all([".dive-sound", ".dive-rise"].map(async (s) => (await page.locator(s).boundingBox())!));
+      expect(sound.y + sound.height <= rise.y || sound.x + sound.width <= rise.x).toBe(true);
     });
   });
 }
@@ -223,6 +229,41 @@ test.describe("別の海を用意できなかったとき", () => {
     await page.getByRole("button", { name: /ポイント/ }).click();
     await expect(sites(page).locator('[aria-current="true"]')).toContainText("南の漁場の砂地");
   });
+});
+
+test("「サウンド」はOFFから始まり、押すと曲と息の音が鳴る。海を変えても続き、「戻る」と止まる", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 500 });
+  const { chord, breaths, states } = await listen(page);
+  await page.goto("/?fps=2#/dive/z-east");
+  await expect(gauge(page, "現在地")).toHaveText("港の中", { timeout: 60_000 });
+  const sound = page.getByRole("button", { name: "サウンド" });
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await expect(sound).toContainText("OFF");
+  expect(await states()).toEqual([]);
+
+  await sound.click();
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await expect(sound).toContainText("ON");
+  // 最初の和音と、画面の泡に合わせた息の音が鳴る
+  await expect.poll(chord, { timeout: 15_000 }).toEqual(SCORE["dive-harbor"].chords[0].slice(1));
+  await expect.poll(breaths, { timeout: 30_000 }).toBeGreaterThanOrEqual(1);
+  // マウスで押したあとは入力が3Dに戻る。続けて浮上のSpaceを押しても、サウンドは切れない
+  await expect(page.locator(".dive canvas")).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+
+  // 別の海を選ぶと、ONのまま、その海の和音が始まる
+  await page.getByRole("button", { name: /ポイント/ }).click();
+  await sites(page).getByRole("button", { name: /南国の海/ }).click();
+  await expect.poll(chord, { timeout: 5_000 }).toEqual(SCORE["dive-reef"].chords[0].slice(1));
+  await expect(gauge(page, "現在地")).toHaveText(/南国の海/, { timeout: 60_000 });
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  expect(await states()).toEqual(["running"]);
+
+  // 業務の画面へ戻ると、音は残らない
+  await page.getByRole("link", { name: "戻る" }).click();
+  await expect(page).toHaveTitle("港の水深管理");
+  await expect.poll(states).toEqual(["closed"]);
 });
 
 test("架空の海を用意している間に福田漁港のポイントを選び直しても、選んだ海で泳げる", async ({ page }) => {

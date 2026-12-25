@@ -1,18 +1,24 @@
 // 潜る画面（#/dive）。業務の画面とは別の、遊びの画面。水の中を、泳ぐ人の目の高さから実寸で見る。
 // 福田漁港の実測の海底のほかに、架空の海（青の洞窟・南国の海）を選べる。架空の海では、いつも「架空の海」と出す。
 // 3Dを全面に出し、計器（水深・海底まで・時間・方位）を重ねる。計器の値は、泳ぐ人の実際の位置から求める
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type SyntheticEvent } from "react";
 import { Compass } from "../ui/Compass";
 import { Icon } from "../ui/Icon";
 import { WideButton, WideExit } from "../ui/wide/WideButton";
 import { useWide } from "../ui/wide/useWide";
+import { SoundButton } from "../ui/SoundButton";
+import type { SoundScene } from "../lib/harbor-sound";
 import { blockDoubleTouch, blockTouch } from "../lib/touch";
+import { useSound } from "../react/useSound";
 import { DiveScene, type DiveHud } from "../scene/dive/DiveScene";
 import { openSea } from "../scene/dive/seas";
 import { BONUS, SITES, diveHrefOf, siteFromHash, startAt, type DiveSite, type SeaId } from "../scene/dive/sites";
 
 /** スティックを端まで倒したときの、中心からの距離（px） */
 const STICK_REACH = 44;
+
+/** 海ごとの音 */
+const TUNES: Record<SeaId, SoundScene> = { harbor: "dive-harbor", "blue-cave": "dive-cave", tropical: "dive-reef" };
 
 const meters = (v: number) => `${Math.max(0, v).toFixed(1)}m`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -35,6 +41,7 @@ export function DivePage() {
   const [picking, setPicking] = useState(() => !siteFromHash(window.location.hash));
   const [drifting, setDrifting] = useState(false);
   const [wide, setWide] = useWide(!!failed);
+  const { sound, on: soundOn, turn: turnSound } = useSound();
   const { site } = dive, here = progress === null && shown ? shown : site, made = (s: DiveSite) => s.sea !== "harbor";
 
   useEffect(() => {
@@ -49,11 +56,15 @@ export function DivePage() {
     }
     // ?fps=2のように付けると描く回数を抑える（e2e用）
     scene.setMaxFps(Number(new URLSearchParams(window.location.search).get("fps")) || 0);
-    scene.onHud = setHud;
+    scene.onHud = (h) => { setHud(h); sound.setDepth(h.depth); };
+    scene.onBreath = (seconds) => sound.breathe(seconds);
     scene.onDriftEnd = () => setDrifting(false);
     stage.current = { scene, sea: null };
     return () => { stage.current = null; scene.dispose(); };
-  }, []);
+  }, [sound]);
+
+  // 音は、海を選んだところで、その海のものへ移る
+  useEffect(() => sound.setScene(TUNES[here.sea]), [sound, here.sea]);
 
   useEffect(() => {
     const now = stage.current;
@@ -114,6 +125,8 @@ export function DivePage() {
     );
   }
   const swimming = progress === null && !failed;
+  /** マウスでボタンを押したときは、続けてSpaceで浮上できるよう、入力を3Dに戻す。キーボードや読み上げで押したときは、ボタンに残す */
+  const backToSea = (e: ReactMouseEvent) => { if ((e.nativeEvent as globalThis.PointerEvent).pointerType === "mouse") canvasRef.current?.focus(); };
   return (
     <div className={`dive${wide ? " is-wide" : ""}`}>
       <canvas ref={canvasRef} tabIndex={0} aria-label={`${made(here) ? `${here.name}（架空の海）` : "水中の港"}の3D表示。ドラッグか矢印キーで見回し、W・A・S・Dで泳ぐ。Spaceで浮上、Shiftで潜降`} />
@@ -122,6 +135,7 @@ export function DivePage() {
         <BackLink />
         <button type="button" className="btn glass-btn" onClick={() => setPicking(true)}><Icon name="pin" />ポイント<span className="dive-site">{here.name}</span></button>
         {!failed && <WideButton className="btn glass-btn" onClick={() => setWide(true)} />}
+        <SoundButton className="btn glass-btn dive-sound" on={soundOn} onClick={(e) => { turnSound(!soundOn); backToSea(e); }} />
       </nav>
 
       {swimming && hud && (
@@ -153,8 +167,7 @@ export function DivePage() {
         <button type="button" className="btn glass-btn dive-drift" aria-pressed={drifting} onClick={(e) => {
           stage.current?.scene.setDrift(!drifting);
           setDrifting(!drifting);
-          // マウスで押したときは、続けてSpaceで浮上できるよう、入力を3Dに戻す
-          if ((e.nativeEvent as globalThis.PointerEvent).pointerType === "mouse") canvasRef.current?.focus();
+          backToSea(e);
         }}>
           <Icon name="waves" />流れに乗る
         </button>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { CRACK, caveDistance, caveFloorBelow, inCave, openSky, sandAt, swimDistance, DRIFT as CAVE_DRIFT, OUTSIDE } from "./cave/shape";
+import { BOX, CRACK, CRACK_MAP, caveDistance, caveFloorBelow, inCave, openSky, sandAt, swimDistance, DRIFT as CAVE_DRIFT, OUTSIDE } from "./cave/shape";
 import { sampleDistance } from "./cave/grid";
-import { bakeLight } from "./cave/light";
+import { bakeLight, crackMap } from "./cave/light";
 import { surfaceNets } from "./cave/mesh";
 import { plantWall } from "./cave/plant";
 import { SWIM_SPEED, stepDiver, type DiverState } from "./diver";
@@ -173,5 +173,28 @@ describe("その場に留まる魚", () => {
   it("外を回遊する魚は、岬の岩を避ける", () => {
     expect(OUTSIDE.floorAt(0, 0)).toBeGreaterThan(0);
     expect(OUTSIDE.floorAt(4, 30)).toBeLessThan(-8);
+  });
+});
+
+describe("青の洞窟の、天井の割れ目から差す日", () => {
+  const sun = { x: 0.21, y: -0.853, z: -0.479 }; // 水の中を進む日差しの向き
+  const { map, x, z, r } = crackMap(sampleDistance(caveDistance, BOX, 0.5), sun);
+  const { half, size } = CRACK_MAP, px = (half * 2) / size, at = (i: number) => (i + 0.5) * px - half;
+
+  it("割れ目の下の海面だけに日が届き、岩の下には届かない", () => {
+    const lit = map.reduce((a, v) => a + v / 255, 0) * px * px;
+    expect(lit).toBeGreaterThan(1);
+    expect(lit).toBeLessThan(Math.PI * CRACK.rx * CRACK.rz);
+  });
+
+  it("日の届く所は、描くときに調べる円の中に収まり、絵の端で切れない", () => {
+    map.forEach((v, o) => {
+      if (v) expect(Math.hypot(CRACK.x + at(o % size) - x, CRACK.z + at(Math.floor(o / size)) - z)).toBeLessThan(r);
+    });
+    for (let i = 0; i < size; i++) for (const o of [i, (size - 1) * size + i, i * size, i * size + size - 1]) expect(map[o]).toBe(0);
+  });
+
+  it("横へ寝た日差しは岩に当たり、どこにも届かない", () => {
+    expect(crackMap(sampleDistance(caveDistance, BOX, 0.5), { x: 0.999, y: -0.02, z: 0 }).map.every((v) => v === 0)).toBe(true);
   });
 });

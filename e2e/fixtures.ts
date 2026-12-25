@@ -46,6 +46,27 @@ export const test = base.extend<Options & Fixtures>({
 });
 export { expect };
 
+/** 音そのものは聞けないので、作られた音の数で確かめる。ページを開く前に呼ぶ */
+export async function listen(page: Page) {
+  await page.addInitScript(() => {
+    const s = { notes: [] as number[], breaths: 0, all: [] as AudioContext[] };
+    Object.assign(window, { __sound: s });
+    const proto = AudioContext.prototype, { createOscillator, createBiquadFilter } = proto, { start } = OscillatorNode.prototype;
+    proto.createOscillator = function () { if (!s.all.includes(this as AudioContext)) s.all.push(this as AudioContext); return createOscillator.call(this); };
+    proto.createBiquadFilter = function () { const f = createBiquadFilter.call(this); queueMicrotask(() => { if (f.type === "bandpass") s.breaths++; }); return f; };
+    OscillatorNode.prototype.start = function (when) { if (this.type === "triangle") s.notes.push(Math.round(69 + 12 * Math.log2(this.frequency.value / 440))); return start.call(this, when); };
+  });
+  const read = () => page.evaluate(() => { const { notes, breaths, all } = (window as unknown as { __sound: { notes: number[]; breaths: number; all: AudioContext[] } }).__sound; return { notes, breaths, states: all.map((c) => String(c.state)) }; });
+  return {
+    /** 最後に鳴らした和音（MIDIの番号）。三角波を使うのは和音だけで、いちばん低い音のほかの4つを、2つずつ重ねる */
+    chord: async () => [...new Set((await read()).notes.slice(-8))].sort((a, b) => a - b),
+    /** 息の音の数。帯で切り取るフィルターを使うのは、息の音だけ */
+    breaths: async () => (await read()).breaths,
+    /** 音の出口の状態（running・suspended・closed） */
+    states: async () => (await read()).states,
+  };
+}
+
 // ---- 画面の部品を探す（役割と名前で探し、見た目の変更に強くする） ----
 export const ui = (page: Page) => ({
   header: page.getByRole("banner"),

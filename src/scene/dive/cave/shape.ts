@@ -19,6 +19,8 @@ const WINDOW: Vec3 = { x: -10.5, y: -5.4, z: 13 };
 export const PORTALS = [{ ...MOUTH, rx: 6.6, ry: 4.1 }, { ...WINDOW, z: MOUTH.z, rx: 2.5, ry: 2.2 }];
 /** 奥の天井の割れ目：中心と、東西・南北の半分の幅（m） */
 export const CRACK = { x: -3.2, z: -6.2, rx: 4, rz: 2.5 };
+/** 割れ目を抜けた日が海面のどこに届くかを表す絵（light.ts の crackMap）：一辺の半分の長さ（m）と、一辺の画素の数 */
+export const CRACK_MAP = { half: 8, size: 96 };
 /** 割れ目の縁までのおよその距離（m。割れ目の中が負） */
 export const crackAt = (x: number, z: number) => (Math.hypot((x - CRACK.x - 0.5 * (z - CRACK.z)) / CRACK.rx, (z - CRACK.z) / CRACK.rz) - 1) * CRACK.rz + 1.4 * Math.max(0, noise3(x * 0.55 + 2, 3.3, z * 0.55));
 
